@@ -14,6 +14,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: "ui-sdk", test: /node_modules[\\/]@ui-sdk[\\/]/ },
             { name: "ogl", test: /node_modules[\\/]ogl[\\/]/ },
             { name: "gsap", test: /node_modules[\\/]gsap[\\/]/ },
             { name: "glass-engine", test: /[\\/]liquid-glass[\\/]engine\.ts$/ },
