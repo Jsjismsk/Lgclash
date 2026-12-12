@@ -14,7 +14,13 @@ import (
 	"github.com/metacubex/mihomo/log"
 )
 
-func parseProfile(text, home string) (cfg *config.Config, err error) {
+type parsedProfile struct {
+	*config.Config
+	groupOrder     []string
+	implicitGlobal bool
+}
+
+func parseProfile(text, home string) (cfg *parsedProfile, err error) {
 	// Never expose subscription fragments, credentials or download URLs over JNI.
 	defer func() {
 		if recover() != nil {
@@ -35,26 +41,35 @@ func parseProfile(text, home string) (cfg *config.Config, err error) {
 			useLocalAddressRules(rules)
 		}
 	}
-	// ParseRawConfig topologically sorts groups in place. Preserve the user's
-	// first policy group before that sort.
+	// ParseRawConfig sorts groups by dependencies in place. Save the user's
+	// order first and append GLOBAL only when the profile didn't define it.
+	cfg = &parsedProfile{implicitGlobal: true}
+	for _, group := range raw.ProxyGroup {
+		name, _ := group["name"].(string)
+		cfg.groupOrder = append(cfg.groupOrder, name)
+		if name == "GLOBAL" {
+			cfg.implicitGlobal = false
+		}
+	}
 	var preferred string
-	if len(raw.ProxyGroup) != 0 {
-		preferred, _ = raw.ProxyGroup[0]["name"].(string)
+	if len(cfg.groupOrder) != 0 {
+		preferred = cfg.groupOrder[0]
 	} else if len(raw.Proxy) != 0 {
 		preferred, _ = raw.Proxy[0]["name"].(string)
 	}
-	cfg, err = config.ParseRawConfig(raw)
+	if cfg.implicitGlobal {
+		cfg.groupOrder = append(cfg.groupOrder, "GLOBAL")
+	}
+	if len(raw.ProxyGroup) == 0 && len(raw.ProxyProvider) != 0 {
+		raw.ProxyGroup = []map[string]any{{"name": "GLOBAL", "type": "select", "include-all": true}}
+	}
+	cfg.Config, err = config.ParseRawConfig(raw)
 	if err != nil {
 		return nil, errProfile
 	}
 	// Mihomo's implicit GLOBAL selector defaults to DIRECT. Prefer the profile's
 	// first policy group or first node until the user explicitly switches it.
-	if sel, ok := cfg.Proxies["GLOBAL"].Adapter().(*outboundgroup.Selector); ok {
-		for _, g := range raw.ProxyGroup {
-			if g["name"] == "GLOBAL" {
-				return cfg, nil
-			}
-		}
+	if sel, ok := cfg.Proxies["GLOBAL"].Adapter().(*outboundgroup.Selector); ok && cfg.implicitGlobal && preferred != "" {
 		_ = sel.Set(preferred)
 	}
 	return cfg, nil
@@ -111,9 +126,6 @@ func sanitized(text string) (*config.RawConfig, error) {
 	dst.FindProcessMode = process.FindProcessOff
 	dst.ETagSupport = false
 
-	if len(dst.ProxyGroup) == 0 && len(dst.ProxyProvider) != 0 {
-		dst.ProxyGroup = []map[string]any{{"name": "GLOBAL", "type": "select", "include-all": true}}
-	}
 	if len(dst.Rule) == 0 {
 		dst.Rule = []string{"MATCH,GLOBAL"}
 	}

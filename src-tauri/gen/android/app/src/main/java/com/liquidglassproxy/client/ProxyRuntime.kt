@@ -48,18 +48,21 @@ internal object ProxyRuntime {
     }
 
     fun status(): JSObject {
-        val result = stats().put("mode", profiles.mode)
+        val result = stats().put("mode", profiles.mode).put("profiles", profiles.list())
         profiles.profile?.let { result.put("profile", it) }
         return result.put("groups", groups())
     }
 
     private fun groups() = if (service == null) profiles.groups() else JSONArray(Mobilecore.groups())
 
-    fun editProfile(action: ProfileStore.() -> Unit) {
+    fun profileSource(id: String): String = profiles.readSource(id)
+
+    fun <T> editProfile(action: ProfileStore.() -> T): T {
         if (service != null || pending != null) throw ProxyError("请先断开代理再修改配置。")
         Mobilecore.cancelDelayTest("")
-        profiles.action()
+        val result = profiles.action()
         error = null
+        return result
     }
 
     fun beginDelayTest(group: String, name: String): String {
@@ -78,7 +81,8 @@ internal object ProxyRuntime {
         val items = groups()
         val valid = (0 until items.length()).any { index ->
             val item = items.getJSONObject(index)
-            item.getString("name") == group && item.getJSONArray("options").containsName(name)
+            item.getString("name") == group && item.optBoolean("selectable", true) &&
+                item.getJSONArray("options").containsName(name)
         }
         if (!valid) throw ProxyError("节点不可用，请刷新配置。")
         if (service != null) Mobilecore.selectProxy(group, name)

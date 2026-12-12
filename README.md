@@ -6,14 +6,22 @@
 
 ## 首次连接
 
-1. 打开「配置」，粘贴可信来源的 HTTPS 链接，点「导入配置」。链接应直接返回完整的 Mihomo YAML，大小上限为 4 MiB。纯节点链接、Base64 节点列表需要先转换为 YAML。
-2. 在「代理」选择规则、全局或直连模式。规则模式采用配置中的分流规则，全局模式采用 GLOBAL 组。使用远程节点提供器时，部分节点会在首次启动后出现。
-3. 在「主页」点「启动代理」，同意 Android 的 VPN 请求。Android 13 及以上还会询问是否允许通知。授权后可从通知栏断开连接。
-4. 在「设置」开启或关闭流量卡片，选择每 1、2 或 5 秒刷新。离开主页后暂停流量卡片采样。切入后台后暂停流量采样，连接由原生服务维持。
+1. 在「配置」点右上角的加号，选择「从链接添加」，粘贴可信的 HTTPS 订阅链接。也可以从空白主页直接进入添加页。链接应返回完整的 Mihomo YAML，大小上限为 4 MiB。纯节点链接、Base64 节点列表需要先转换为 YAML。
+2. 在主页切换规则、全局或直连模式。规则模式采用配置中的分流规则，全局模式使用 GLOBAL 策略组。
+3. 添加配置后，底部导航会出现「代理」。展开策略组可查看节点名称和类型。手动组可点选节点，自动组遵循配置。部分远程提供器的节点需在启动后加载。
+4. 在「主页」向右滑动「滑动启动代理」，同意 Android 的 VPN 请求。Android 13 及以上还会询问是否允许通知。可从主页或通知栏断开连接。
+5. 「设置 → 常规」可以控制主页流量卡片及刷新频率。离开主页或切入后台后暂停流量采样，连接由原生服务维持。「关于」展示版本及项目地址。其他设置入口目前只提供子页面导航。
 
-在「代理」点「测试延迟」可测试当前策略组的可用选项，点节点右侧波形或毫秒数可单独测试。使用 Mihomo 统一延迟，测试目标为 `https://www.gstatic.com/generate_204`，单节点超时 5 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
+## 管理配置
 
-当前保留一份配置。断开后可以更新、替换或删除。下载和校验成功后才切换到新配置。配置和源链接保存在应用私有的 `noBackupFilesDir`，未额外加密。请仅在可信设备上测试，避免在截图或日志中暴露带令牌的链接。
+- 可以保存多份订阅。新增后自动启用，重复添加同一链接会更新并启用对应配置。点配置名称切换，节点选择独立保存。升级时沿用原有单份配置。
+- 断开代理后可以修改配置。点每一行的同步按钮单独更新，点顶部同步按钮更新全部。每份配置下载和校验成功后才替换本地副本。更新失败会保留原配置。
+- 行尾菜单提供「查看原文」和「删除配置」。删除当前配置后自动启用列表中的第一份，删完最后一份后隐藏代理页。配置和订阅链接保存在应用私有的 `noBackupFilesDir`，未额外加密。原文可能含密钥，请勿分享。
+- 策略组按 YAML 顺序显示。配置中的 HTTPS 图标会在显示相应组时按需加载，加载失败或未指定时显示组类型图标。
+
+## 统一延迟
+
+在「代理」展开策略组后点「测试延迟」可测试组内的可用选项，点节点右侧波形或毫秒数可单独测试。使用 Mihomo 统一延迟，测试目标为 `https://www.gstatic.com/generate_204`，单节点超时 5 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
 
 VPN 只接管其他应用的 IPv4 流量，IPv6 未启用。应用接管 TUN、监听端口和控制器等设置。内置 GeoSite 和国家级 GeoIP 数据库，常规规则校验无需额外访问 GitHub。显式使用 `geodata-mode: true` 的 GeoIP 规则、ASN 数据和远程提供器仍可能需要联网下载。详见 [内核说明](mobile-core/README.md)。
 
@@ -53,8 +61,8 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-`@/` 指向 `src/`。应用控件来自 `src/components/liquid-glass/`。切页时先淡出并卸载原页，再挂载并淡入目标页，保留订阅草稿和滚动位置。底栏使用 GlassTabs，代理节点在同一块 GlassButtonGroup 内连续滚动。策略组在 GlassDialog 中选择。样式约定位于 [design.md](design.md)。
+`@/` 指向 `src/`。应用控件来自 `src/components/liquid-glass/`。切页时先淡出并卸载原页，再挂载并淡入目标页，保留订阅草稿和滚动位置。底栏使用 GlassTabs，策略组用 GlassAccordion 展开，每组节点在独立的 GlassButtonGroup 内连续滚动。样式约定位于 [design.md](design.md)。
 
-性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。动画结束后应用会停止绘制，整段测试的总帧数受空闲时间影响。
+性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。首页滑块有提示动画，整段测试的总帧数受页面内容和空闲时间影响。
 
 [Mihomo 源码与许可证](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) · [Tauri Android 环境配置](https://v2.tauri.app/start/prerequisites/#android)

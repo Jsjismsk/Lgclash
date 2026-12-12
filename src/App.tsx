@@ -2,7 +2,9 @@ import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { FileSliders, House, Settings2, Waypoints } from "lucide-react";
 import { GlassCard, GlassTabs, setGlassTempo } from "@/components/liquid-glass";
 import { Home as HomeScreen } from "@/Home";
-import * as Screens from "@/Pages";
+import { Profiles, AddProfile, ProfileSource } from "@/Profiles";
+import { Proxies } from "@/Nodes";
+import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
 import { intervals, useProxy } from "@/proxy";
 
@@ -16,6 +18,14 @@ const pages = [
 ] as const;
 type Page = (typeof pages)[number]["value"];
 
+type Route = Page | "add" | `source:${string}` | SettingKey;
+
+function tab(route: Route): Page {
+  if (route === "home" || route === "proxy") return route;
+  if (route === "profiles" || route === "add" || route.startsWith("source:")) return "profiles";
+  return "settings";
+}
+
 const navigation = pages.map(({ value, title, Icon }) => ({
   value,
   label: title,
@@ -23,26 +33,25 @@ const navigation = pages.map(({ value, title, Icon }) => ({
 }));
 
 const Home = memo(HomeScreen);
-const Profiles = memo(Screens.Profiles);
-const Proxies = memo(Screens.Proxies);
-const Settings = memo(Screens.Settings);
+const withoutProxy = navigation.filter((item) => item.value !== "proxy");
 
 export default function App() {
-  const [{ page, shown }, setRoute] = useState<{ page: Page; shown: Page }>({
+  const [{ page, shown }, setRoute] = useState<{ page: Route; shown: Route }>({
     page: "home", shown: "home",
   });
   const [url, setUrl] = useState("");
-  const [groupName, setGroupName] = useState("");
+  const [expanded, setExpanded] = useState<string[]>([]);
   const pane = useRef<HTMLDivElement>(null);
-  const offsets = useRef(new Map<Page, number>());
+  const offsets = useRef(new Map<Route, number>());
   const nodeOffsets = useRef(new Map<string, number>());
   const [traffic, setTraffic] = useState(() => localStorage.getItem("traffic") !== "off");
   const [interval, setInterval] = useState(
     () => intervals.find((item) => item.value === localStorage.getItem("interval"))?.value ?? "1000",
   );
   const client = useProxy(page === "home" && traffic);
-  const group = Screens.selectedGroup(client.status, groupName);
-  const delay = useDelayTest(client.status, group?.name);
+  const delay = useDelayTest(client.status);
+  const { profile } = client.status;
+  const currentTab = tab(shown);
   const exiting = shown !== page;
 
   // Only one page owns glass surfaces. A tap during the exit replaces the
@@ -61,18 +70,24 @@ export default function App() {
 
   useLayoutEffect(() => {
     nodeOffsets.current.clear();
-    setGroupName("");
-  }, [client.status.profile?.updatedAt]);
+    offsets.current.delete("proxy");
+    setExpanded([]);
+  }, [profile?.id, profile?.updatedAt]);
 
-  const navigate = useCallback((next: Page) => {
-    client.clearError();
+  useLayoutEffect(() => {
+    if (!profile && page === "proxy") setRoute({ page: "profiles", shown: "profiles" });
+  }, [profile, page]);
+
+  const { clearError } = client;
+  const navigate = useCallback((next: Route) => {
+    clearError();
     const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setRoute(({ shown }) => ({ page: next, shown: instant ? next : shown }));
-  }, [client]);
+  }, [clearError]);
 
   const openProfile = useCallback(() => navigate("profiles"), [navigate]);
-  const openProxy = useCallback(() => navigate("proxy"), [navigate]);
-  const goHome = useCallback(() => navigate("home"), [navigate]);
+  const openSettings = useCallback(() => navigate("settings"), [navigate]);
+  const addProfile = useCallback(() => navigate("add"), [navigate]);
   const changeTraffic = useCallback((next: boolean) => {
     setTraffic(next);
     localStorage.setItem("traffic", next ? "on" : "off");
@@ -83,7 +98,7 @@ export default function App() {
   }, []);
 
   return (
-    <div className="scene shell" data-page={shown}>
+    <div className="scene shell" data-page={currentTab} data-route={shown}>
       <main>
         <div
           className="pane"
@@ -95,27 +110,34 @@ export default function App() {
             <Home
               client={client}
               live={client.status.phase === "running"}
-              openProfile={openProfile}
-              openProxy={openProxy}
+              openProfile={profile ? openProfile : addProfile}
               traffic={traffic}
               interval={Number(interval)}
             />
           )}
-          {shown === "proxy" && (
+          {shown === "proxy" && profile && (
             <Proxies
               client={client}
-              openProfile={openProfile}
-              group={group}
-              setGroupName={setGroupName}
+              expanded={expanded}
+              onExpand={setExpanded}
               offsets={nodeOffsets}
               delay={delay}
             />
           )}
           {shown === "profiles" && (
-            <Profiles client={client} goHome={goHome} url={url} setUrl={setUrl} />
+            <Profiles client={client} add={addProfile} view={(id) => navigate(`source:${id}`)} />
           )}
-          {shown === "settings" && (
+          {shown === "add" && (
+            <AddProfile client={client} back={openProfile} url={url} setUrl={setUrl} />
+          )}
+          {shown.startsWith("source:") && (
+            <ProfileSource id={shown.slice("source:".length)} back={openProfile} />
+          )}
+          {currentTab === "settings" && (
             <Settings
+              detail={shown === "settings" ? undefined : shown as SettingKey}
+              open={navigate}
+              back={openSettings}
               traffic={traffic}
               interval={interval}
               setTraffic={changeTraffic}
@@ -133,10 +155,10 @@ export default function App() {
         <GlassTabs
           aria-label="页面"
           size="lg"
-          options={navigation}
-          value={page}
+          options={profile ? navigation : withoutProxy}
+          value={tab(page)}
           onValueChange={navigate}
-          className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:gap-1! [&_[role=radio]]:px-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
+          className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:flex-col [&_[role=radio]]:min-h-12 [&_[role=radio]]:gap-0.5! [&_[role=radio]]:px-1! [&_[role=radio]]:text-xs! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
           highlightClassName="bg-white shadow-sm"
         />
       </nav>

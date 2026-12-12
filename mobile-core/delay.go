@@ -12,7 +12,6 @@ import (
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/common/utils"
-	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 )
 
@@ -50,7 +49,7 @@ type delayTest struct {
 	completed int
 }
 
-// StartDelayTest tests one option or an entire selector when name is empty.
+// StartDelayTest tests one option or an entire policy group when name is empty.
 // Pass empty yaml and home for a running VPN. Only an offline profile uses
 // the saved JSON selections. It starts no listeners or provider updaters.
 func StartDelayTest(yaml, home, group, name, selections string) (string, error) {
@@ -64,7 +63,7 @@ func StartDelayTest(yaml, home, group, name, selections string) (string, error) 
 	}
 	cancelDelayLocked()
 	cfg := active
-	var offline *config.Config
+	var offline *parsedProfile
 	if cfg == nil {
 		var saved map[string]string
 		if selections != "" && json.Unmarshal([]byte(selections), &saved) != nil {
@@ -109,7 +108,7 @@ func delayTargets(proxies map[string]C.Proxy, key, name string) []delayTarget {
 	if group == nil {
 		return nil
 	}
-	s, ok := group.Adapter().(*outboundgroup.Selector)
+	s, ok := group.Adapter().(outboundgroup.ProxyGroup)
 	if !ok || s.Hidden() {
 		return nil
 	}
@@ -151,7 +150,7 @@ func testableProxy(node C.Proxy, meta *C.Metadata, remaining int) C.Proxy {
 	return nil
 }
 
-func (job *delayTest) run(ctx context.Context, targets []delayTarget, offline *config.Config) {
+func (job *delayTest) run(ctx context.Context, targets []delayTarget, offline *parsedProfile) {
 	defer close(job.finished)
 	defer job.cancel()
 	if offline != nil {

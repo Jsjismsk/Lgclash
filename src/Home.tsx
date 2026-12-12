@@ -1,10 +1,10 @@
 import {
-  ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined, ChevronRight,
+  ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined,
   CloudDownload, LoaderCircle, Shield, ShieldCheck, Waypoints,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import relay from "@/assets/relay.webp";
-import { GlassButton, GlassCard, GlassCounter } from "@/components/liquid-glass";
+import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -149,14 +149,12 @@ function ConnectionDetails({ status }: { status: Status }) {
 export function Home({
   client,
   openProfile,
-  openProxy,
   interval,
   traffic,
   live,
 }: {
   client: ProxyClient;
   openProfile: () => void;
-  openProxy: () => void;
   interval: number;
   traffic: boolean;
   live: boolean;
@@ -168,43 +166,67 @@ export function Home({
     <section className="home" data-active={active}>
       <header className="topbar">
         <h1>Liquid Glass</h1>
-        <GlassButton
-          material="tinted"
-          className="ml-auto bg-ice text-ink px-3!"
-          icon={<ChevronRight />}
-          onClick={openProxy}
-        >
-          {modes.find((m) => m.value === status.mode)?.label}模式
-        </GlassButton>
-        <ConnectionDetails status={status} />
-      </header>
-      <div className="connection">
-        <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />
         {status.profile && (
           <GlassButton
-            size="md"
             material="tinted"
-            className="max-w-full bg-ice text-ink"
+            aria-label={`当前配置 ${status.profile.name}`}
+            className="ml-auto min-w-0! shrink! bg-ice px-3! text-ink"
             icon={<Waypoints />}
             iconPosition="start"
             onClick={openProfile}
           >
-            <span className="block max-w-[56vw] truncate">{status.profile.name}</span>
+            <span className="block min-w-0 truncate">{status.profile.name}</span>
           </GlassButton>
         )}
-        <GlassButton
-          size="lg"
-          material="tinted"
-          className="min-w-[58%] bg-graphite text-white"
-          icon={locked ? <LoaderCircle className="animate-spin" /> : !status.profile ? <CloudDownload /> : undefined}
-          iconPosition="start"
-          disabled={locked}
-          onClick={() =>
-            status.profile ? void run({ action: active ? "stop" : "start" }) : openProfile()
-          }
-        >
-          {!status.profile ? "导入配置" : active ? "断开代理" : "启动代理"}
-        </GlassButton>
+        <ConnectionDetails status={status} />
+      </header>
+      {status.profile && (
+        <div className="mode-picker" inert={locked} aria-disabled={locked}>
+          <GlassTabs
+            aria-label="代理模式"
+            size="lg"
+            options={modes}
+            value={status.mode}
+            className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
+            highlightClassName="bg-white shadow-sm"
+            onValueChange={(mode) => {
+              if (!locked && mode !== status.mode) void run({ action: "setMode", mode });
+            }}
+          />
+        </div>
+      )}
+      <div className="connection">
+        <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />
+        {status.profile && !active ? (
+          <GlassSlideToConfirm
+            key={status.profile.id + (status.phase === "error" ? "-failed" : "")}
+            size="lg"
+            className="w-full max-w-80 bg-glacier text-ink"
+            fillClassName="bg-graphite text-white"
+            disabled={locked && busy !== "start"}
+            resetAfter={1500}
+            pendingLabel="等待授权"
+            successLabel="正在连接"
+            errorLabel="滑动重试"
+            onConfirm={async () => {
+              if (!(await run({ action: "start" }))) throw new Error("无法启动代理");
+            }}
+          >
+            滑动启动代理
+          </GlassSlideToConfirm>
+        ) : (
+          <GlassButton
+            size="lg"
+            material="tinted"
+            className="min-w-[58%] bg-graphite text-white"
+            icon={locked ? <LoaderCircle className="animate-spin" /> : !active ? <CloudDownload /> : undefined}
+            iconPosition="start"
+            disabled={locked}
+            onClick={() => active ? void run({ action: "stop" }) : openProfile()}
+          >
+            {active ? "断开代理" : "添加配置"}
+          </GlassButton>
+        )}
       </div>
       {traffic && (
         <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />

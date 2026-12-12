@@ -20,40 +20,122 @@ import javax.net.ssl.SSLException
 
 internal class ProxyError(message: String) : Exception(message)
 
-// Each import is staged separately. Only the small, atomically written pointer selects
-// a profile, so a failed download or validation never overwrites the active profile.
+// An id follows the subscription. Its folder is a specific validated revision.
+private data class Profile(
+    val id: String,
+    val folder: String,
+    val name: String,
+    val updatedAt: Long,
+    val source: String,
+    val selections: JSONObject
+) {
+    // Keep credentials and private storage paths out of all status responses.
+    fun summary(): JSONObject = JSONObject().put("id", id)
+        .put("name", name).put("updatedAt", updatedAt)
+
+    fun record(): JSONObject = summary().put("folder", folder)
+        .put("source", source).put("selections", selections)
+
+    companion object {
+        fun read(item: JSONObject): Profile {
+            // v0.1.4 stored a single subscription with its own id as the folder.
+            val info = item.optJSONObject("profile") ?: item
+            val id = item.getString("id")
+            val folder = item.optString("folder", id)
+            require(folder.matches(Regex("[A-Za-z0-9_-]+")))
+            return Profile(
+                id, folder, info.getString("name"), info.getLong("updatedAt"),
+                item.optString("source"), item.optJSONObject("selections") ?: JSONObject()
+            )
+        }
+    }
+}
+
+// ProxyRuntime serializes every access. Files are staged before the atomic
+// index commit, so a failed download or validation leaves every entry intact.
 internal class ProfileStore(context: Context) {
     private val assets = context.assets
     private val root = File(context.noBackupFilesDir, "profiles").apply { mkdirs() }
     private val pointer = AtomicFile(File(root, "current.json"))
-    private var settings = try {
-        JSONObject(pointer.readFully().toString(Charsets.UTF_8))
-    } catch (_: java.io.FileNotFoundException) {
-        JSONObject()
-    }
-
-    private val active: File?
-        get() = settings.optString("id").takeIf { it.isNotEmpty() }?.let { File(root, it) }
-
+    private var entries = emptyList<Profile>()
+    private var current: Profile? = null
+    private var legacyCache: String? = null
+    var mode: String = "rule"
+        private set
     val profile: JSONObject?
-        get() = settings.optJSONObject("profile")
-    val mode: String
-        get() = settings.optString("mode", "rule")
+        get() = current?.summary()
+    private val active: File?
+        get() = current?.let { File(root, it.folder) }
     private val selections: JSONObject
-        get() = settings.optJSONObject("selections") ?: JSONObject()
+        get() = current?.selections ?: JSONObject()
 
     init {
-        root.listFiles()?.filter { it.isDirectory && it != active }?.forEach { it.deleteRecursively() }
+        val index = try {
+            JSONObject(pointer.readFully().toString(Charsets.UTF_8))
+        } catch (_: java.io.FileNotFoundException) {
+            JSONObject()
+        }
+        mode = index.optString("mode", mode)
+        val records = index.optJSONArray("profiles")
+        if (records != null) {
+            entries = List(records.length()) { Profile.read(records.getJSONObject(it)) }
+            current = entries.find { it.id == index.optString("id") } ?: entries.firstOrNull()
+        } else if (index.has("profile")) {
+            val legacy = Profile.read(index)
+            persist(listOf(legacy), legacy)
+            legacyCache = legacy.folder
+        }
+        val retained = entries.mapTo(mutableSetOf()) { it.folder }
+        root.listFiles()?.filter { it.isDirectory && it.name !in retained }?.forEach { it.deleteRecursively() }
     }
 
-    fun refresh() {
-        val source = settings.optString("source")
-        if (source.isEmpty()) throw ProxyError("请先导入配置。")
-        download(source)
+    fun list(): JSONArray = JSONArray(entries.map { it.summary() })
+
+    private fun find(id: String): Profile =
+        entries.find { it.id == id } ?: throw ProxyError("找不到此配置，请刷新后重试。")
+
+    fun readSource(id: String): String {
+        val folder = File(root, find(id).folder)
+        return File(folder, "config.yaml").readText()
+    }
+
+    fun activate(id: String) = persist(entries, find(id))
+
+    fun refresh(id: String) {
+        val item = find(id)
+        replace(secureUrl(item.source), item, current?.id == id)
+    }
+
+    fun refreshAll(): String? {
+        if (entries.isEmpty()) throw ProxyError("请先导入配置。")
+        val ids = entries.map { it.id }
+        var failed = 0
+        for (id in ids) {
+            try {
+                refresh(id)
+            } catch (_: Exception) {
+                failed++
+            }
+        }
+        if (failed == ids.size) throw ProxyError("所有配置更新失败，已保留原配置。")
+        return if (failed == 0) null
+            else "已更新 ${ids.size - failed} 份配置，$failed 份更新失败，已保留原配置。"
     }
 
     fun download(source: String) {
         val url = secureUrl(source)
+        replace(url, entries.find { it.source == url.toString() }, true)
+    }
+
+    private fun nextName(host: String): String {
+        val used = entries.mapTo(mutableSetOf()) { it.name }
+        var name = host
+        var number = 2
+        while (name in used) name = "$host (${number++})"
+        return name
+    }
+
+    private fun replace(url: URL, previous: Profile?, activate: Boolean) {
         val yaml = try {
             fetchYaml(url)
         } catch (error: ProxyError) {
@@ -71,7 +153,6 @@ internal class ProfileStore(context: Context) {
         }
         val candidate = File(root, UUID.randomUUID().toString())
         val home = File(candidate, "core")
-        val previous = active
         try {
             check(home.mkdirs())
             installGeoData(home)
@@ -82,36 +163,83 @@ internal class ProfileStore(context: Context) {
             }
             File(candidate, "config.yaml").writeText(yaml)
             File(candidate, "groups.json").writeText(groups.toString())
-            val meta = JSONObject().put("name", url.host).put("updatedAt", System.currentTimeMillis())
-            // The source may contain credentials. Only expose meta to the WebView.
-            val next = JSONObject().put("mode", mode).put("id", candidate.name)
-                .put("source", url.toString()).put("profile", meta)
-            if (settings.optString("source") == url.toString()) next.put("selections", selections)
-            persist(next)
+            val replacement = Profile(
+                previous?.id ?: candidate.name, candidate.name,
+                previous?.name ?: nextName(url.host), System.currentTimeMillis(),
+                url.toString(), previous?.selections ?: JSONObject()
+            )
+            val next = if (previous == null) entries + replacement
+                else entries.map { if (it.id == previous.id) replacement else it }
+            persist(next, if (activate) replacement else current)
         } finally {
-            if (active != candidate) candidate.deleteRecursively()
+            if (entries.none { it.folder == candidate.name }) candidate.deleteRecursively()
         }
-        previous?.deleteRecursively()
+        previous?.let { File(root, it.folder).deleteRecursively() }
     }
 
-    fun remove() {
-        val previous = active
-        persist(JSONObject().put("mode", mode))
-        previous?.deleteRecursively()
+    fun remove(id: String) {
+        val deleted = find(id)
+        val remaining = entries.filterNot { it.id == id }
+        persist(remaining, if (current?.id == id) remaining.firstOrNull() else current)
+        File(root, deleted.folder).deleteRecursively()
     }
 
-    fun updateMode(value: String) = persist(JSONObject(settings.toString()).put("mode", value))
+    fun updateMode(value: String) = persist(entries, current, value)
 
     fun select(group: String, name: String) {
-        val updated = JSONObject(selections.toString()).put(group, name)
-        persist(JSONObject(settings.toString()).put("selections", updated))
+        val item = current ?: throw ProxyError("请先导入配置。")
+        val selected = item.copy(selections = JSONObject(item.selections.toString()).put(group, name))
+        persist(entries.map { if (it.id == item.id) selected else it }, selected)
+    }
+
+    // Upgrade legacy cached selectors once. Provider-backed options from a
+    // previous live session may not yet exist in an offline validation.
+    private fun cachedGroups(folder: File): JSONArray {
+        val cache = AtomicFile(File(folder, "groups.json"))
+        val old = try {
+            JSONArray(cache.readFully().toString(Charsets.UTF_8))
+        } catch (_: Exception) {
+            null
+        }
+        if (old != null && folder.name != legacyCache &&
+            (old.length() == 0 || old.getJSONObject(0).has("selectable"))) return old
+        legacyCache = null
+        val groups = try {
+            val home = File(folder, "core")
+            installGeoData(home)
+            JSONArray(Mobilecore.validate(File(folder, "config.yaml").readText(), home.absolutePath))
+        } catch (_: Exception) {
+            return old ?: throw ProxyError("无法读取策略组，请更新配置。")
+        }
+        if (old != null) {
+            val saved = (0 until old.length()).map { old.getJSONObject(it) }.associateBy { it.getString("name") }
+            for (i in 0 until groups.length()) {
+                val group = groups.getJSONObject(i)
+                val before = saved[group.getString("name")] ?: continue
+                val options = before.getJSONArray("options")
+                val count = group.getJSONArray("options").length()
+                if (group.getBoolean("selectable") && options.length() > count) {
+                    val names = (0 until options.length()).map { options.getString(it) }.distinct()
+                    if (names.size > count) {
+                        group.put("options", JSONArray(names)).put("selected", before.optString("selected"))
+                    }
+                }
+            }
+        }
+        try {
+            cache.replace(groups.toString())
+        } catch (_: IOException) {
+            // The cache is optional.
+        }
+        return groups
     }
 
     fun groups(): JSONArray {
         val folder = active ?: return JSONArray()
-        val items = JSONArray(AtomicFile(File(folder, "groups.json")).readFully().toString(Charsets.UTF_8))
+        val items = cachedGroups(folder)
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
+            if (!item.optBoolean("selectable", true)) continue
             val preferred = selections.optString(item.getString("name"))
             if (preferred.isNotEmpty() && item.getJSONArray("options").containsName(preferred)) {
                 item.put("selected", preferred)
@@ -152,6 +280,7 @@ internal class ProfileStore(context: Context) {
         val items = JSONArray(groups)
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
+            if (!item.optBoolean("selectable", true)) continue
             val group = item.getString("name")
             val choice = saved.optString(group)
             if (choice.isNotEmpty() && item.getJSONArray("options").containsName(choice)) {
@@ -187,9 +316,13 @@ internal class ProfileStore(context: Context) {
         }
     }
 
-    private fun persist(replacement: JSONObject) {
-        pointer.replace(replacement.toString())
-        settings = replacement
+    private fun persist(next: List<Profile>, selected: Profile?, nextMode: String = mode) {
+        val index = JSONObject().put("mode", nextMode).put("id", selected?.id)
+            .put("profiles", JSONArray(next.map { it.record() }))
+        pointer.replace(index.toString())
+        entries = next
+        current = selected
+        mode = nextMode
     }
 
     private fun AtomicFile.replace(data: String) {

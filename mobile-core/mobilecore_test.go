@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,9 +77,58 @@ proxy-providers:
 		if err := json.Unmarshal([]byte(data), &groups); err != nil || len(groups) == 0 {
 			t.Fatalf("no groups: %s", data)
 		}
-		if global := groups[len(groups)-1]; global.Name != "GLOBAL" || global.Selected != name {
+		if global := groups[len(groups)-1]; global.Name != "GLOBAL" || global.Selected != name || !global.Implicit {
 			t.Fatalf("unexpected initial selection: %s", data)
 		}
+	}
+}
+
+func TestPolicyGroups(t *testing.T) {
+	const profile = `
+proxies:
+  - {name: Local, type: socks5, server: 127.0.0.1, port: 1080}
+proxy-groups:
+  - {name: Z, type: select, proxies: [Pool, Auto, Backup, Local, DIRECT], icon: "https://example.invalid/select.png"}
+  - {name: GLOBAL, type: select, proxies: [Local, Z]}
+  - {name: Private, type: select, proxies: [Local], hidden: true}
+  - {name: Pool, type: load-balance, proxies: [Local], icon: "file:///secret"}
+  - {name: Auto, type: url-test, proxies: [Local, Local], icon: "https://user:secret@example.invalid/a.png"}
+  - {name: Backup, type: fallback, proxies: [Local], icon: "http://example.invalid/secret"}
+`
+	cfg, err := parseProfile(profile, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release(cfg)
+	data := cfg.groupsJSON()
+	var groups []group
+	if err := json.Unmarshal([]byte(data), &groups); err != nil || len(groups) != 5 || strings.Contains(data, "secret") {
+		t.Fatalf("unexpected groups: %s", data)
+	}
+	for i, name := range []string{"Z", "GLOBAL", "Pool", "Auto", "Backup"} {
+		g := groups[i]
+		if g.Name != name || g.Implicit || g.Selectable != (i < 2) {
+			t.Fatalf("unexpected policy order or mode: %+v", groups)
+		}
+		if i >= 2 {
+			if !slices.Equal(g.Options, []string{"Local"}) || g.Types["Local"] != "Socks5" {
+				t.Fatalf("unexpected automatic options: %+v", g)
+			}
+			if targets := delayTargets(cfg.Proxies, name, ""); len(targets) != 1 || targets[0].name != "Local" {
+				t.Fatalf("cannot measure %s: %+v", name, targets)
+			}
+		}
+	}
+	if g := groups[0]; g.Icon != "https://example.invalid/select.png" || g.Type != "Selector" ||
+		!slices.Equal(g.Options, []string{"Pool", "Auto", "Backup", "Local", "DIRECT"}) ||
+		g.Types["Pool"] != "LoadBalance" || g.Types["Auto"] != "URLTest" || g.Types["Backup"] != "Fallback" {
+		t.Fatalf("group metadata missing: %+v", g)
+	}
+	if groups[1].Selected != "Local" || groups[2].Selected != "" || groups[3].Selected != "Local" {
+		t.Fatalf("unexpected policy choices: %+v", groups)
+	}
+	if targets := delayTargets(cfg.Proxies, "Private", ""); len(targets) != 0 {
+		t.Fatal("hidden group can be tested")
 	}
 }
 

@@ -21,38 +21,55 @@ export type Stats = {
   upTotal: number;
   downTotal: number;
 };
+export type Profile = { id: string; name: string; updatedAt: number };
+export type ProxyGroup = {
+  name: string;
+  selected: string;
+  options: string[];
+  icon?: string;
+  type: string;
+  selectable: boolean;
+  implicit?: boolean;
+  types?: Record<string, string>;
+};
 export type Status = Stats & {
-  profile?: { name: string; updatedAt: number };
+  profile?: Profile;
+  profiles: Profile[];
   mode: Mode;
-  groups: { name: string; selected: string; options: string[] }[];
+  groups: ProxyGroup[];
+  warning?: string;
 };
 
 type Command =
-  | { action: "start" | "stop" | "refreshProfile" | "removeProfile" }
+  | { action: "start" | "stop" | "refreshAllProfiles" }
+  | { action: "refreshProfile" | "removeProfile" | "selectProfile"; id: string }
   | { action: "importProfile"; url: string }
   | { action: "selectProxy"; group: string; name: string }
   | { action: "setMode"; mode: Mode };
 
 const initial: Status = {
   phase: "stopped",
+  profiles: [],
   groups: [],
   mode: "rule",
   downTotal: 0,
   upTotal: 0,
 };
-const android = isTauri() && /Android/i.test(navigator.userAgent);
+export const android = isTauri() && /Android/i.test(navigator.userAgent);
 
 type DelayCommand =
   | { action: "startDelayTest"; group: string; name: string }
   | { action: "delayResults" | "cancelDelayTest"; id: string };
 
-export function request<T>(request: Command | DelayCommand | { action: "stats" | "status" }) {
+type Query = { action: "stats" | "status" | "openRepository" } | { action: "profileSource"; id: string };
+
+export function request<T>(request: Command | DelayCommand | Query) {
   return invoke<T>("proxy_request", { request });
 }
 
 export function useProxy(trafficVisible: boolean) {
   const [status, setStatus] = useState(initial);
-  const [busy, setBusy] = useState<Command["action"] | null>(null);
+  const [busy, setBusy] = useState<Command | null>(null);
   const [error, setError] = useState("");
   const pending = useRef(false);
   const revision = useRef(0);
@@ -76,10 +93,12 @@ export function useProxy(trafficVisible: boolean) {
     }
     ++revision.current;
     pending.current = true;
-    setBusy(command.action);
+    setBusy(command);
     setError("");
     try {
-      setStatus(await request<Status>(command));
+      const next = await request<Status>(command);
+      setStatus(next);
+      if (next.warning) setError(next.warning);
       return true;
     } catch (cause) {
       setError(typeof cause === "string" ? cause : "操作失败，请重试。");
@@ -122,15 +141,17 @@ export function useProxy(trafficVisible: boolean) {
     };
   }, [transitioning, reload, status.phase, trafficVisible]);
 
+  const clearError = useCallback(() => setError(""), []);
   return useMemo(() => ({
     status,
     run,
     reload,
-    busy,
+    busy: busy?.action,
+    busyId: busy && "id" in busy ? busy.id : undefined,
     locked: !!busy || transitioning,
     error: error || status.error,
-    clearError: () => setError(""),
-  }), [status, run, reload, busy, transitioning, error]);
+    clearError,
+  }), [status, run, reload, busy, transitioning, error, clearError]);
 }
 
 export type ProxyClient = ReturnType<typeof useProxy>;

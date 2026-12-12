@@ -8,7 +8,7 @@ type Report = {
   results: { name: string; ms: number }[];
 };
 type Job = { id?: string; timer?: number };
-type Progress = { name: string; total: number; completed: number };
+type Progress = { group: string; name: string; total: number; completed: number };
 
 function cancel(job: Job) {
   clearTimeout(job.timer);
@@ -16,7 +16,7 @@ function cancel(job: Job) {
 }
 
 // Owned by the app so a tab switch can unmount the node list without losing a test.
-export function useDelayTest(status: Status, group?: string) {
+export function useDelayTest(status: Status) {
   const current = useRef<Job | null>(null);
   const [delays, setDelays] = useState(new Map<string, number>());
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -30,7 +30,7 @@ export function useDelayTest(status: Status, group?: string) {
       if (current.current) cancel(current.current);
       current.current = null;
     };
-  }, [group, status.mode, status.profile?.updatedAt, status.startedAt]);
+  }, [status.profile?.id, status.profile?.updatedAt, status.startedAt]);
 
   function stop() {
     if (current.current) cancel(current.current);
@@ -38,16 +38,16 @@ export function useDelayTest(status: Status, group?: string) {
     setProgress(null);
   }
 
-  async function test(name = "") {
+  async function test(group: string, name = "") {
     if (!group || current.current) return;
     const job: Job = {};
     current.current = job;
     setError("");
-    setProgress({ name, total: 0, completed: 0 });
+    setProgress({ group, name, total: 0, completed: 0 });
     setDelays((old) => {
-      if (!name) return new Map();
       const next = new Map(old);
-      next.delete(name);
+      if (name) next.delete(name);
+      else for (const key of status.groups.find((item) => item.name === group)?.options ?? []) next.delete(key);
       return next;
     });
 
@@ -72,7 +72,7 @@ export function useDelayTest(status: Status, group?: string) {
           current.current = null;
           setProgress(null);
         } else {
-          setProgress({ name, total: report.total, completed: report.completed });
+          setProgress({ group, name, total: report.total, completed: report.completed });
           job.timer = window.setTimeout(() => void poll(id), 200);
         }
       } catch {

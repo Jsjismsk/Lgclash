@@ -3,7 +3,9 @@ package com.liquidglassproxy.client
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import androidx.activity.result.ActivityResult
@@ -44,13 +46,45 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun selectProfile(invoke: Invoke) = command(invoke) {
+        editProfile { activate(invoke.getArgs().getString("id")) }
+    }
+
+    @Command
     fun refreshProfile(invoke: Invoke) = command(invoke) {
-        editProfile { refresh() }
+        editProfile { refresh(invoke.getArgs().getString("id")) }
+    }
+
+    @Command
+    fun refreshAllProfiles(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val warning = editProfile { refreshAll() }
+        val result = status()
+        warning?.let { result.put("warning", it) }
+        invoke.resolve(result)
     }
 
     @Command
     fun removeProfile(invoke: Invoke) = command(invoke) {
-        editProfile { remove() }
+        editProfile { remove(invoke.getArgs().getString("id")) }
+    }
+
+    @Command
+    fun profileSource(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val yaml = profileSource(invoke.getArgs().getString("id"))
+        invoke.resolve(JSObject().put("yaml", yaml))
+    }
+
+    @Command
+    fun openRepository(invoke: Invoke) {
+        host.runOnUiThread {
+            try {
+                val uri = Uri.parse("https://github.com/Jsjismsk/Lscla")
+                host.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                invoke.resolve(JSObject())
+            } catch (_: Exception) {
+                invoke.reject("无法打开项目地址，请检查是否已安装浏览器。")
+            }
+        }
     }
 
     @Command

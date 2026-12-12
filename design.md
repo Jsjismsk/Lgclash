@@ -4,9 +4,9 @@
 
 - 主页、代理、配置、设置共享纯白背景、石墨灰文字和 Liquid Glass UI 控件。页面负责布局和内容，玻璃折射、透镜和操作反馈由组件库绘制。
 - 桌面和启动图标使用镂空透明的中继环，通知使用单色轮廓。桌面图标的底色由系统启动器决定。
-- 主页的中继环展示连接状态。外侧 60 个刻度表示秒数。环下方是连接时长，实际操作放在独立文字按钮中。
+- 主页的中继环展示连接状态。外侧 60 个刻度表示秒数。环下方是连接时长，代理模式在主页切换，启动使用 GlassSlideToConfirm，断开使用 GlassButton。
 - 只显示真实状态和流量采样。用户的订阅地址仅在录入时出现在表单中。
-- 底部导航用 GlassTabs 展示图标和文字，切换时由组件库移动选中透镜。
+- 底部导航使用 GlassTabs，图标在上、文字在下。没有配置时隐藏代理标签。
 
 ## Tokens
 
@@ -29,8 +29,10 @@
 - 使用项目中的原版 Liquid Glass UI。通过组件属性和 className 定制内容与配色，保持库文件原样。
 - 主要操作用 48px 的 GlassButton，顶栏用 40px 的 GlassButton 和 GlassDialogTrigger。同一行控件保持相同规格。白底上的按钮和信息卡采用 tinted 材质。
 - 订阅输入使用 GlassInput。GlassInputError 与说明文字共享预留空间，错误提示出现时隐藏说明。
-- 节点列表使用一个固定的纵向 GlassButtonGroup。只渲染视口内和附近的行，列表独立滚动。每行用 GlassButtonGroupItem 分开选择节点和测试延迟。策略组选择使用 GlassDialog 和纵向 GlassTabs。
-- 流量开关使用 Switch，刷新频率和代理模式使用 GlassTabs，计时使用 GlassCounter。连接详情、删除确认和策略组选择均使用 GlassDialog。
+- 代理页用 GlassAccordion 的 tiles 样式按配置顺序展示策略组，支持同时展开多个组。每组使用固定的纵向 GlassButtonGroup，只渲染视口内和附近的节点。GlassButtonGroupItem 分别用于选择和测试延迟。
+- 流量开关使用 Switch，刷新频率和代理模式使用 GlassTabs，计时使用 GlassCounter。连接详情和删除确认采用 GlassDialog。
+- 配置页顶部的 GlassButtonGroup 收纳更新全部和添加菜单，每个配置右侧的按钮组提供同步与更多操作。使用 GlassMenu 连接添加、查看原文及删除流程。
+- 设置页分为工具、偏好设置和其他，采用带图标的纵向按钮组，二级页面支持左上角和系统返回。
 
 ## Motion
 

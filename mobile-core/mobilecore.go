@@ -6,7 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"sort"
+	"net/url"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -15,7 +16,6 @@ import (
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/component/trie"
-	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	P "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/hub/executor"
@@ -31,7 +31,7 @@ type Protector interface {
 
 var (
 	mu         sync.Mutex // Mihomo configuration, routing and home are process-wide.
-	active     *config.Config
+	active     *parsedProfile
 	device     *vpnDevice
 	guard      atomic.Pointer[Protector]
 	errRunning = errors.New("请先断开当前连接")
@@ -74,7 +74,7 @@ func Validate(yaml, home string) (string, error) {
 		return "", err
 	}
 	defer release(cfg)
-	return groupsJSON(cfg.Proxies), nil
+	return cfg.groupsJSON(), nil
 }
 
 // Start borrows the VpnService descriptor. The caller retains ownership.
@@ -108,7 +108,7 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 	}
 	cfg.General.Mode = m
 	active = cfg
-	executor.ApplyConfig(cfg, true)
+	executor.ApplyConfig(cfg.Config, true)
 	// ApplyConfig only logs failed provider downloads. A fallback to DIRECT
 	// for an empty provider would silently bypass the intended policy.
 	for _, p := range cfg.Providers {
@@ -169,7 +169,7 @@ func stopLocked() {
 	statistic.DefaultManager.ResetStatistic()
 }
 
-func release(cfg *config.Config) {
+func release(cfg *parsedProfile) {
 	for _, p := range cfg.Providers {
 		if closer, ok := p.(io.Closer); ok {
 			_ = closer.Close()
@@ -199,34 +199,56 @@ func Stats() string {
 }
 
 type group struct {
-	Name     string   `json:"name"`
-	Options  []string `json:"options"`
-	Selected string   `json:"selected"`
+	Name       string            `json:"name"`
+	Options    []string          `json:"options"`
+	Selected   string            `json:"selected"`
+	Type       string            `json:"type"`
+	Selectable bool              `json:"selectable"`
+	Implicit   bool              `json:"implicit,omitempty"`
+	Icon       string            `json:"icon,omitempty"`
+	Types      map[string]string `json:"types,omitempty"`
 }
 
-func groupsJSON(proxies map[string]C.Proxy) string {
-	groups := make([]group, 0)
-	for name, proxy := range proxies {
-		s, ok := proxy.Adapter().(*outboundgroup.Selector)
+func groupIcon(value string) string {
+	value = strings.TrimSpace(value)
+	u, err := url.Parse(value)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Contains(value, "\\") {
+		return ""
+	}
+	return u.String()
+}
+
+func (cfg *parsedProfile) groupsJSON() string {
+	groups := make([]group, 0, len(cfg.groupOrder))
+	for _, name := range cfg.groupOrder {
+		proxy := cfg.Proxies[name]
+		if proxy == nil {
+			continue
+		}
+		s, ok := proxy.Adapter().(outboundgroup.ProxyGroup)
 		if !ok || s.Hidden() {
 			continue
 		}
-		g := group{Name: name, Options: []string{}}
+		g := group{
+			Name: name, Type: s.Type().String(), Icon: groupIcon(s.Icon()),
+			Selectable: s.Type() == C.Selector,
+			Implicit:   cfg.implicitGlobal && name == "GLOBAL",
+			Options:    []string{}, Types: make(map[string]string),
+		}
 		for _, p := range s.Proxies() {
-			// Provider entries become available after ApplyConfig.
-			if p.Type() != C.Compatible {
-				g.Options = append(g.Options, p.Name())
+			// Remote providers may be empty before ApplyConfig or repeat names.
+			// Mihomo resolves selections by name to the first matching proxy.
+			if p.Type() == C.Compatible || g.Types[p.Name()] != "" {
+				continue
 			}
+			g.Options = append(g.Options, p.Name())
+			g.Types[p.Name()] = p.Type().String()
 		}
 		if len(g.Options) > 0 {
 			g.Selected = s.Now()
 		}
 		groups = append(groups, g)
 	}
-	sort.Slice(groups, func(i, j int) bool {
-		a, b := groups[i].Name, groups[j].Name
-		return a != "GLOBAL" && (b == "GLOBAL" || a < b)
-	})
 	data, _ := json.Marshal(groups)
 	return string(data)
 }
@@ -237,7 +259,7 @@ func Groups() string {
 	if active == nil {
 		return "[]"
 	}
-	return groupsJSON(active.Proxies)
+	return active.groupsJSON()
 }
 
 func SelectProxy(group, name string) error {
@@ -247,7 +269,7 @@ func SelectProxy(group, name string) error {
 		return errStopped
 	}
 	if p := active.Proxies[group]; p != nil {
-		if s, ok := p.Adapter().(*outboundgroup.Selector); ok && s.Set(name) == nil {
+		if s, ok := p.Adapter().(*outboundgroup.Selector); ok && !s.Hidden() && s.Set(name) == nil {
 			return nil
 		}
 	}
