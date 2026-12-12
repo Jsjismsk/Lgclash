@@ -38,6 +38,10 @@ type requestEntry struct {
 	Duration    int64    `json:"duration"`
 	QueryType   string   `json:"queryType,omitempty"`
 	Answers     []string `json:"answers,omitempty"`
+	FakeIP      string   `json:"fakeIp,omitempty"`
+	Aliases     []string `json:"aliases,omitempty"`
+	Lookup      string   `json:"lookup,omitempty"`
+	question    dns.Question
 }
 
 type requestSnapshot struct {
@@ -63,6 +67,7 @@ var history struct {
 	running bool
 	normal  requestRing
 	dns     requestRing
+	lookups *dnsLookups
 }
 
 func (r *requestRing) clear() {
@@ -71,10 +76,20 @@ func (r *requestRing) clear() {
 
 func resetHistory(running bool) {
 	history.Lock()
-	defer history.Unlock()
+	previous := history.lookups
+	history.lookups = nil
+	if r, ok := resolver.DefaultResolver.(logResolver); running && ok && resolver.FakeIPEnabled() {
+		history.lookups = newDNSLookups(r)
+	}
 	history.running = running
 	history.normal.clear()
 	history.dns.clear()
+	history.Unlock()
+	// Drain jobs before the active profile's resolver and sockets are released.
+	if previous != nil {
+		previous.cancel()
+		previous.workers.Wait()
+	}
 }
 
 // The cutoff also covers in-flight DNS lookups and dials that started before
@@ -135,6 +150,9 @@ func RequestLog(kind string, revision int64) string {
 	r := &history.normal
 	if kind == "dns" {
 		r = &history.dns
+		if history.lookups != nil {
+			history.lookups.schedule(r)
+		}
 	} else if kind != "normal" {
 		history.Unlock()
 		return `{"running":false,"revision":0,"normalCount":0,"dnsCount":0,"items":[]}`
@@ -163,6 +181,9 @@ func ClearRequestLog(kind string) {
 		history.normal.clear()
 	case "dns":
 		history.dns.clear()
+		if history.lookups != nil {
+			history.lookups.reset()
+		}
 	}
 }
 
@@ -259,7 +280,8 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 		done = make(chan struct{})
 		owner = flow.lookup(done)
 	}
-	reply, err := s.Service.ServeMsg(ctx, msg)
+	trace := &dnsTrace{Context: ctx}
+	reply, err := s.Service.ServeMsg(trace, msg)
 	entry := &requestEntry{
 		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")), owner: owner,
 		QueryType: dns.Type(q.Qtype).String(), Duration: time.Since(start).Milliseconds(),
@@ -270,17 +292,21 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 		if entry.Status == "" {
 			entry.Status = "RCODE" + strconv.Itoa(reply.Rcode)
 		}
-		for _, rr := range reply.Answer {
-			switch v := rr.(type) {
-			case *dns.A:
-				entry.Answers = append(entry.Answers, v.A.String())
-			case *dns.AAAA:
-				entry.Answers = append(entry.Answers, v.AAAA.String())
-			case *dns.CNAME:
-				entry.Answers = append(entry.Answers, logLabel(strings.TrimSuffix(v.Target, ".")))
-			}
-			if len(entry.Answers) >= 16 {
-				break
+		if trace.fake && reply.Rcode == dns.RcodeSuccess {
+			entry.recordFakeAnswer(q, reply)
+		} else {
+			for _, rr := range reply.Answer {
+				switch v := rr.(type) {
+				case *dns.A:
+					entry.Answers = append(entry.Answers, v.A.String())
+				case *dns.AAAA:
+					entry.Answers = append(entry.Answers, v.AAAA.String())
+				case *dns.CNAME:
+					entry.Answers = append(entry.Answers, logLabel(strings.TrimSuffix(v.Target, ".")))
+				}
+				if len(entry.Answers) >= 16 {
+					break
+				}
 			}
 		}
 	}

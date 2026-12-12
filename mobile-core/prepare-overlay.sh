@@ -40,7 +40,19 @@ if [[ "$(shasum -a 256 < "$tools/tunnel.go" | cut -d' ' -f1)" != c90dea960e37f87
   echo "Unexpected request observer output." >&2
   exit 1
 fi
-printf '{"Replace":{"%s":"%s","%s":"%s"}}\n' "$executor" "$tools/executor.go" "$tunnel" "$tools/tunnel.go" > "$tools/overlay.json"
+# Distinguish synthesized answers from ordinary private IPs. Keep diagnostic
+# lookups on the profile's resolver without changing its cache or the TUN reply.
+service="$tools/mihomo/dns/service.go"
+if [[ "$(shasum -a 256 < "$service" | cut -d' ' -f1)" != 2d5803377be49be45192d3aae77952deb251efcbd620657f19c6ecd1bbbf43e3 ]]; then
+  echo "Unexpected DNS service. Review the Fake-IP observer." >&2
+  exit 1
+fi
+patch -s -o "$tools/service.go" "$service" < dns-log.patch
+if [[ "$(shasum -a 256 < "$tools/service.go" | cut -d' ' -f1)" != eae96d61e87c4bc3516694d0b93930ac920c2750871642509b80391faf176cd0 ]]; then
+  echo "Unexpected DNS observer output." >&2
+  exit 1
+fi
+printf '{"Replace":{"%s":"%s","%s":"%s","%s":"%s"}}\n' "$executor" "$tools/executor.go" "$tunnel" "$tools/tunnel.go" "$service" "$tools/service.go" > "$tools/overlay.json"
 tags=with_gvisor,mihomo_overlay
 
 mkdir "$tools/core"

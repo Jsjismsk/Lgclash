@@ -45,23 +45,11 @@ func vpnPair(t *testing.T) [2]int {
 	return fds
 }
 
-func TestVpnDNS(t *testing.T) {
-	release := holdOwner(t, func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
-		if protocol == unix.IPPROTO_UDP && sport == 41000 && dport == 53 &&
-			net.IP(src).String() == "172.19.0.1" && net.IP(dst).String() == vpnDNS {
-			return 10123
-		}
-		return -1
-	})
-	pair := vpnPair(t)
-	profile := sample + "hosts: {test.invalid: 192.0.2.5}\n"
-	if err := Start(profile, t.TempDir(), int64(pair[0]), guardFunc(func(int64) bool { return false }), "rule"); err != nil {
-		t.Fatal(err)
-	}
-
+func vpnA(t *testing.T, pair [2]int, host string) netip.Addr {
+	t.Helper()
 	// Exercise the TUN read loop, gVisor, and the embedded DNS handler. On
 	// macOS utun frames also have a four-byte address family prefix.
-	query := new(dns.Msg).SetQuestion("test.invalid.", dns.TypeA)
+	query := new(dns.Msg).SetQuestion(dns.Fqdn(host), dns.TypeA)
 	body, err := query.Pack()
 	if err != nil {
 		t.Fatal(err)
@@ -88,8 +76,15 @@ func TestVpnDNS(t *testing.T) {
 		t.Fatal(err)
 	}
 	poll := []unix.PollFd{{Fd: int32(pair[1]), Events: unix.POLLIN}}
-	if n, err := unix.Poll(poll, 3000); err != nil || n != 1 {
-		t.Fatalf("no DNS response: %v", err)
+	for deadline := time.Now().Add(3 * time.Second); ; {
+		n, err := unix.Poll(poll, max(1, int(time.Until(deadline).Milliseconds())))
+		if err == unix.EINTR && time.Now().Before(deadline) {
+			continue
+		}
+		if err != nil || n != 1 {
+			t.Fatalf("no DNS response for %s: %v", host, err)
+		}
+		break
 	}
 	response := make([]byte, 1500)
 	n, err := unix.Read(pair[1], response)
@@ -100,8 +95,32 @@ func TestVpnDNS(t *testing.T) {
 	if err := answer.Unpack(header.UDP(header.IPv4(response[prefix:n]).Payload()).Payload()); err != nil {
 		t.Fatal(err)
 	}
-	if answer.Id != query.Id || len(answer.Answer) != 1 || !answer.Answer[0].(*dns.A).A.Equal(net.IPv4(192, 0, 2, 5)) {
+	if answer.Id != query.Id || answer.Rcode != dns.RcodeSuccess || len(answer.Answer) != 1 {
 		t.Fatalf("unexpected DNS response: %v", answer)
+	}
+	record, ok := answer.Answer[0].(*dns.A)
+	if !ok {
+		t.Fatalf("no A record in %v", answer)
+	}
+	return netip.AddrFrom4([4]byte(record.A.To4()))
+}
+
+func TestVpnDNS(t *testing.T) {
+	release := holdOwner(t, func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
+		if protocol == unix.IPPROTO_UDP && sport == 41000 && dport == 53 &&
+			net.IP(src).String() == "172.19.0.1" && net.IP(dst).String() == vpnDNS {
+			return 10123
+		}
+		return -1
+	})
+	pair := vpnPair(t)
+	profile := sample + "hosts: {test.invalid: 192.0.2.5}\n"
+	if err := Start(profile, t.TempDir(), int64(pair[0]), guardFunc(func(int64) bool { return false }), "rule"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := vpnA(t, pair, "test.invalid"); got.String() != "192.0.2.5" {
+		t.Fatalf("unexpected DNS response: %v", got)
 	}
 	log := readRequests(t, "dns", 0)
 	if log.NormalCount != 0 || log.DNSCount != 1 || len(*log.Items) != 1 {

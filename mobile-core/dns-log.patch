@@ -1,0 +1,24 @@
+--- service.go
++++ service.go
+@@ -5,0 +6 @@
++	"time"
+@@ -22 +23,7 @@
+-	r, err := s.handler(icontext.NewDNSContext(ctx), msg)
++	query := icontext.NewDNSContext(ctx)
++	r, err := s.handler(query, msg)
++	if query.Type() == icontext.DNSTypeFakeIP {
++		if log, ok := ctx.(interface{ MarkFakeIP() }); ok {
++			log.MarkFakeIP()
++		}
++	}
+@@ -45,0 +53,10 @@
++
++// ExchangeForLog reads a live cache entry, or queries the profile's normal
++// IP policy. Unlike ExchangeContext this does not write back to the resolver
++// cache, detach from the caller's context or retry after cancellation.
++func (r *Resolver) ExchangeForLog(ctx context.Context, q D.Question) (*D.Msg, error) {
++	if msg, expires, ok := getMsgFromCache(r.cache, q); ok && expires.After(time.Now()) {
++		return msg, nil
++	}
++	return r.ipExchange(ctx, new(D.Msg).SetQuestion(q.Name, q.Qtype))
++}
