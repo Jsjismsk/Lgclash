@@ -1,6 +1,9 @@
 <resources>
-    <style name="Theme.liquid_glass_proxy" parent="Theme.Material3.Light.NoActionBar">
+    <color name="launch_background">#FFFFFF</color>
+    <bool name="light_system_bars">true</bool>
+    <style name="Theme.liquid_glass_proxy" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@drawable/launch_screen</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_system_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_system_bars</item>
     </style>
 </resources>

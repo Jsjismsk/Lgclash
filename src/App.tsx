@@ -153,7 +153,7 @@ export default function App() {
         </div>
       </main>
       {client.error && (
-        <GlassCard role="alert" material="tinted" className="error-banner bg-rose-50 text-rose-800">
+        <GlassCard role="alert" material="tinted" className="error-banner bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-200">
           {client.error}
         </GlassCard>
       )}
@@ -165,7 +165,7 @@ export default function App() {
           value={tab(page)}
           onValueChange={navigate}
           className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:flex-col [&_[role=radio]]:min-h-12 [&_[role=radio]]:gap-0.5! [&_[role=radio]]:px-1! [&_[role=radio]]:text-xs! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
-          highlightClassName="bg-white shadow-sm"
+          highlightClassName="bg-paper shadow-sm"
         />
       </nav>
     </div>

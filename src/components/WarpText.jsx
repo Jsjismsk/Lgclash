@@ -214,6 +214,7 @@ const createSurface = () => {
   function rasterize(label, text) {
     const rect = label.getBoundingClientRect();
     const style = getComputedStyle(label);
+    uniforms.uBackdrop.value = document.documentElement.classList.contains('dark') ? 0 : 1;
     const pad = 10;
     const width = rect.width + 2 * pad;
     const height = rect.height + 2 * pad;
@@ -277,6 +278,9 @@ export default function WarpText({ text }) {
     // Sweep the glass lens once. Hand the last frames back to native text
     // so static titles stay crisp and no idle animation loop is needed.
     function frame(now) {
+      if (uniforms.uBackdrop.value !== (document.documentElement.classList.contains('dark') ? 0 : 1)) {
+        rasterize(label, text);
+      }
       const elapsed = Math.max(0, now - start);
       const progress = Math.min(1, elapsed / INTRO_MS);
       let rippling = false;

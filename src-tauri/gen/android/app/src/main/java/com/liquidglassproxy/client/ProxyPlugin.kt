@@ -88,6 +88,23 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun setAppearance(invoke: Invoke) {
+        val mode = invoke.getArgs().optString("mode")
+        if (mode != "system" && mode != "light" && mode != "dark") {
+            invoke.reject("不支持的主题模式。")
+            return
+        }
+        host.runOnUiThread {
+            try {
+                val dark = (host as MainActivity).setAppearance(mode)
+                invoke.resolve(JSObject().put("dark", dark))
+            } catch (_: Exception) {
+                invoke.reject("无法调整系统栏颜色。")
+            }
+        }
+    }
+
+    @Command
     fun setMode(invoke: Invoke) = command(invoke) {
         changeMode(invoke.getArgs().getString("mode"))
     }

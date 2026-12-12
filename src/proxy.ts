@@ -61,7 +61,10 @@ type DelayCommand =
   | { action: "startDelayTest"; group: string; name: string }
   | { action: "delayResults" | "cancelDelayTest"; id: string };
 
-type Query = { action: "stats" | "status" | "openRepository" } | { action: "profileSource"; id: string };
+type Query =
+  | { action: "stats" | "status" | "openRepository" }
+  | { action: "profileSource"; id: string }
+  | { action: "setAppearance"; mode: "system" | "light" | "dark" };
 
 export function request<T>(request: Command | DelayCommand | Query) {
   return invoke<T>("proxy_request", { request });

@@ -10,6 +10,8 @@ import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { DetailHeader } from "@/Detail";
 import { android, intervals, request } from "@/proxy";
+import { useAppearance } from "@/theme/appearance";
+import { ThemePanel } from "@/theme/ThemePanel";
 
 const sections = [
   {
@@ -55,6 +57,8 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
   back: () => void;
 }) {
   const entry = entries.find((item) => item.id === detail);
+  const { prefs } = useAppearance();
+  if (detail === "theme") return <ThemePanel back={back} />;
   if (entry) return (
     <section className="page">
       <DetailHeader title={entry.label} back={back} />
@@ -80,6 +84,12 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
                   <Icon aria-hidden size={20} strokeWidth={1.8} />
                   <span className="flex-1 text-left">{label}</span>
                   {id === "language" && <span className="text-sm text-muted">简体中文</span>}
+                  {id === "theme" && (
+                    <span className="flex items-center gap-2 text-sm text-muted">
+                      <span className="size-3 rounded-full ring-1 ring-rule" style={{ background: prefs.accent }} />
+                      {{ light: "浅色", dark: "深色", system: "跟随系统" }[prefs.mode]}
+                    </span>
+                  )}
                   <ChevronRight aria-hidden size={17} />
                 </button>
               </li>
@@ -137,11 +147,13 @@ function General({
   interval,
   setInterval,
 }: Preferences) {
+  const { dark, ink } = useAppearance();
   return (
     <div className="block-section">
       <div className="grid pb-3 [&_[data-theme]]:justify-between">
         <Switch
-          theme="light"
+          theme={dark ? "dark" : "light"}
+          color={ink}
           label="主页显示实时流量"
           labelSide="left"
           size="lg"
@@ -157,7 +169,7 @@ function General({
           options={intervals}
           value={interval}
           className={tabs}
-          highlightClassName="bg-white shadow-sm"
+          highlightClassName="bg-paper shadow-sm"
           onValueChange={setInterval}
         />
       </div>

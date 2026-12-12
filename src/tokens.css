@@ -29,4 +29,28 @@
   --marks: #b4bcc7;
   --container-app: 520px;
   --gutter: clamp(16px, 6vw, 32px);
+  --color-focus: var(--color-accent);
+  --color-accent-2: color-mix(in srgb, var(--color-accent) 22%, var(--color-paper));
+}
+
+:root.dark {
+  color-scheme: dark;
+  --color-paper: #10141c;
+  --color-ink: #f1f4fa;
+  --color-muted: #b1bdcf;
+  --color-rule: #394250;
+  --color-list: #1d2430;
+  --color-list-icon: #d1dbec;
+  --color-chevron: #929db1;
+  --color-ice: #202a38;
+  --color-glacier: #263246;
+  --color-graphite: #36527e;
+  --color-success: #62debf;
+  --marks: #78889f;
+}
+
+:root[data-custom-accent] {
+  --color-ice: color-mix(in srgb, var(--color-accent) 7%, var(--color-paper));
+  --color-glacier: color-mix(in srgb, var(--color-accent) 14%, var(--color-paper));
+  --color-graphite: var(--accent-fill);
 }

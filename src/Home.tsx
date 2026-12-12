@@ -140,7 +140,7 @@ function ConnectionDetails({ status }: { status: Status }) {
           <dt>网络接口</dt><dd>Android VPN (IPv4)</dd>
         </dl>
         <GlassDialogFooter>
-          <GlassDialogClose variant="solid">关闭</GlassDialogClose>
+          <GlassDialogClose variant="solid" className="bg-graphite!">关闭</GlassDialogClose>
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
@@ -226,7 +226,7 @@ export function Home({
             options={modes}
             value={client.pendingMode ?? status.mode}
             className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
-            highlightClassName="bg-white shadow-sm"
+            highlightClassName="bg-paper shadow-sm"
             onValueChange={(mode) => {
               if (!locked && mode !== status.mode) void run({ action: "setMode", mode });
             }}

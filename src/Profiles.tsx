@@ -154,7 +154,7 @@ export function Profiles({ client, add, view }: {
           <GlassDialogFooter>
             <GlassDialogClose>取消</GlassDialogClose>
             <GlassDialogClose
-              variant="solid"
+              variant="destructive"
               onClick={() => {
                 if (removing) void run({ action: "removeProfile", id: removing.id });
               }}

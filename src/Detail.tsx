@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { ChevronLeft } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
@@ -21,7 +21,7 @@ export function useBack(back?: () => void) {
   }, [back]);
 }
 
-export function DetailHeader({ title, back }: { title: string; back: () => void }) {
+export function DetailHeader({ title, back, children }: { title: string; back: () => void; children?: ReactNode }) {
   useBack(back);
   return (
     <header className="flex items-center gap-3">
@@ -33,6 +33,7 @@ export function DetailHeader({ title, back }: { title: string; back: () => void 
         onClick={back}
       />
       <PageTitle>{title}</PageTitle>
+      {children}
     </header>
   );
 }

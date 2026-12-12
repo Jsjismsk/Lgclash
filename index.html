@@ -3,6 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Resolve the initial surface before the WebView's first paint.
+      try {
+        const { mode } = JSON.parse(localStorage.getItem("appearance") || "{}");
+        if (mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches)) {
+          document.documentElement.classList.add("dark");
+        }
+      } catch {}
+    </script>
+    <style>html.dark { background-color: #10141c; color-scheme: dark; }</style>
     <meta name="description" content="在 Android 上导入远程配置、选择代理节点，查看连接状态和实时流量。" />
     <link rel="icon" href="/src/assets/icon.webp" />
     <meta

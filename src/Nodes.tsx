@@ -61,7 +61,7 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
           </GlassButton>
         ) : <span className="min-w-0 truncate text-sm text-muted">{profile?.name}</span>}
       </header>
-      {delay.error && <p className="text-sm text-rose-700" role="alert">{delay.error}</p>}
+      {delay.error && <p className="text-sm text-rose-700 dark:text-rose-300" role="alert">{delay.error}</p>}
       {visible.length === 0 ? <p className="hint">当前配置没有可用的策略组。</p> : (
         <GlassAccordion
           variant="tiles" bounce={false} multiple
@@ -190,7 +190,7 @@ function Nodes({ group, client, offsets, delay }: GroupProps & { group: ProxyGro
                     if (group.selectable !== false && !active) void run({ action: "selectProxy", group: group.name, name });
                   }}
                 >
-                  {active ? <CircleCheck className="fill-accent stroke-white" aria-hidden /> : <Globe2 className="text-muted" aria-hidden />}
+                  {active ? <CircleCheck className="fill-accent stroke-paper" aria-hidden /> : <Globe2 className="text-muted" aria-hidden />}
                   <span className="grid min-w-0 text-left">
                     <span className="truncate">{name}</span>
                     {protocol && (
@@ -210,7 +210,7 @@ function Nodes({ group, client, offsets, delay }: GroupProps & { group: ProxyGro
                     {ms === undefined
                       ? pending ? "…" : <Activity className="text-muted" aria-hidden />
                       : ms > 0 ? <span className="text-success">{ms} ms</span>
-                      : <span className="text-rose-700">失败</span>}
+                      : <span className="text-rose-700 dark:text-rose-300">失败</span>}
                   </GlassButtonGroupItem>
                 )}
               </div>

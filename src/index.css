@@ -5,14 +5,17 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 #root { isolation: isolate; }
-.dot-grid.app-background {
+.app-background {
   position: fixed;
   inset: 0;
   z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
 }
+.effect-scene, .app-background > img { width: 100%; height: 100%; object-fit: cover; }
 /* Keep exposed text legible as a wave passes behind it. */
-.shell :is(h1, h2, .hint, .timer, .phase) {
-  text-shadow: 0 0 3px white, 0 0 6px white;
+.shell :is(h1, h2, .hint, .timer, .phase, .theme-heading > span) {
+  text-shadow: 0 0 3px var(--color-paper), 0 0 6px var(--color-paper);
 }
 
 .shell {
@@ -221,7 +224,7 @@
 }
 .page.source { height: 100%; gap: 16px; }
 .source-code {
-  background: rgb(255 255 255 / 75%);
+  background: color-mix(in srgb, var(--color-paper) 85%, transparent);
   flex: 1;
   min-height: 0;
   overflow: auto;
