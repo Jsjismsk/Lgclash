@@ -51,6 +51,8 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-`@/` 指向 `src/`。界面组件位于 `src/components/liquid-glass/`。应用按需加载次级页面，保留已访问页面的玻璃画布。性能测试应分别记录设备、分辨率和刷新率。在同一设备连续切换四页，结合 WebView 的帧间隔和 `adb shell dumpsys gfxinfo com.liquidglassproxy.client` 检查掉帧。
+`@/` 指向 `src/`。四个页面在启动时挂载，切换页面会保留表单内容和列表位置。连接详情与删除确认使用 `src/components/liquid-glass/` 中的对话框。底栏和分段选择器由 CSS 合成图层绘制，节点列表按滚动位置分段渲染，支持搜索。样式约定位于 [design.md](design.md)。
+
+性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。动画结束后应用会停止绘制，整段测试的总帧数受空闲时间影响。
 
 [Mihomo 源码与许可证](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) · [Tauri Android 环境配置](https://v2.tauri.app/start/prerequisites/#android)

@@ -1,5 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export const intervals = [
   { value: "1000", label: "每秒" },
@@ -118,7 +118,8 @@ export function useProxy(trafficVisible: boolean) {
     };
   }, [transitioning, reload, status.phase, trafficVisible]);
 
-  return {
+  // A tab change must not invalidate every inactive screen and its node list.
+  return useMemo(() => ({
     status,
     run,
     reload,
@@ -126,7 +127,7 @@ export function useProxy(trafficVisible: boolean) {
     locked: !!busy || transitioning,
     error: error || status.error,
     clearError: () => setError(""),
-  };
+  }), [status, run, reload, busy, transitioning, error]);
 }
 
 export type ProxyClient = ReturnType<typeof useProxy>;

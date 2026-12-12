@@ -1,8 +1,9 @@
-import { useState } from "react";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
-import { Download, FileCheck2, Link2, RefreshCw, Trash2, Waypoints } from "lucide-react";
-import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
-import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { memo, useMemo, useRef, useState } from "react";
+import {
+  Check, ChevronDown, CloudDownload, FileCheck2, Globe2, Link2, LocateFixed,
+  RefreshCw, Search, Trash2, Waypoints, X,
+} from "lucide-react";
+import appIcon from "@/assets/icon.webp";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -12,9 +13,37 @@ import {
   GlassDialogTitle,
   GlassDialogTrigger,
 } from "@/components/liquid-glass/glass-dialog";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
-import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { intervals, modes, type ProxyClient } from "@/proxy";
+import { intervals, modes, type ProxyClient, type Status } from "@/proxy";
+
+function Segments<T extends string>({
+  label, options, value, disabled, onValueChange,
+}: {
+  label: string;
+  options: readonly { value: T; label: string }[];
+  value: T;
+  disabled: boolean;
+  onValueChange: (next: T) => void;
+}) {
+  return (
+    <div className="segments" role="group" aria-label={label}>
+      <span
+        aria-hidden
+        className="segment-lens"
+        style={{ transform: `translateX(${options.findIndex((o) => o.value === value) * 100}%)` }}
+      />
+      {options.map((choice) => (
+        <button
+          key={choice.value}
+          disabled={disabled}
+          aria-pressed={choice.value === value}
+          onClick={() => { if (choice.value !== value) onValueChange(choice.value); }}
+        >
+          {choice.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () => void }) {
   const { status, run, locked, busy, clearError } = client;
@@ -41,51 +70,39 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
   }
 
   return (
-    <section className="page">
+    <section className="page profiles">
       <h1>配置</h1>
       {profile && (
-        <div className="grid gap-3">
-          <GlassCard material="tinted" className="flex items-center gap-4 bg-mist p-5">
-            <FileCheck2 className="shrink-0 text-accent" />
+        <div className="block-section">
+          <h2>当前配置</h2>
+          <div className="summary-row">
+            <FileCheck2 size={24} aria-hidden />
             <div className="min-w-0">
-              <div className="truncate font-semibold">{profile.name}</div>
-              <p className="mt-1 text-xs text-muted">
-                更新于 {new Date(profile.updatedAt).toLocaleString("zh-CN", { hour12: false })}
-              </p>
+              <strong className="block truncate">{profile.name}</strong>
+              <p className="hint">更新于 {new Date(profile.updatedAt).toLocaleString("zh-CN", { hour12: false })}</p>
             </div>
-          </GlassCard>
+          </div>
           {connected ? (
             <>
               <p className="hint">断开代理后才能更改配置。</p>
-              <GlassButton
-                size="lg"
-                material="tinted"
-                className="bg-accent text-white"
-                onClick={goHome}
-              >
-                返回主页
-              </GlassButton>
+              <button className="action glass" onClick={goHome}>返回主页</button>
             </>
           ) : (
-            <div className="flex gap-3">
-              <GlassButton
-                material="tinted"
-                className="flex-1 bg-mist text-accent"
-                icon={<RefreshCw />}
-                iconPosition="start"
+            <div className="actions">
+              <button
+                className="action glass"
                 disabled={locked}
                 onClick={() => void run({ action: "refreshProfile" })}
               >
+                <RefreshCw size={17} aria-hidden />
                 {busy === "refreshProfile" ? "正在更新…" : "更新配置"}
-              </GlassButton>
+              </button>
               <GlassDialog alert>
-                <GlassDialogTrigger
-                  aria-label="删除配置"
-                  material="tinted"
-                  className="w-10 bg-rose-50 px-0! text-rose-700"
-                  disabled={locked}
-                  icon={<Trash2 />}
-                />
+                <GlassDialogTrigger asChild>
+                  <button aria-label="删除配置" className="icon-button glass danger" disabled={locked}>
+                    <Trash2 size={19} aria-hidden />
+                  </button>
+                </GlassDialogTrigger>
                 <GlassDialogContent>
                   <GlassDialogTitle>删除当前配置？</GlassDialogTitle>
                   <GlassDialogDescription>
@@ -94,7 +111,7 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
                   <GlassDialogFooter>
                     <GlassDialogClose>取消</GlassDialogClose>
                     <GlassDialogClose
-                      variant="solid"
+                      variant="destructive"
                       onClick={() => {
                         setUrl("");
                         setInvalid(false);
@@ -112,55 +129,60 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
       )}
       {!connected && (
         <form
-          className="flex flex-col gap-5"
+          className="block-section"
           noValidate
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <Field name="subscription" className="grid gap-2.5" invalid={invalid}>
-            <FieldLabel className="text-sm font-medium">远程配置链接</FieldLabel>
-            <GlassInput
-              material="tinted"
-              className="w-full bg-mist"
-              size="lg"
+          <label htmlFor="subscription">远程配置链接</label>
+          <div className="field">
+            <Link2 size={19} aria-hidden />
+            <input
+              id="subscription"
+              name="subscription"
               type="url"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
               placeholder="https://"
-              start={<Link2 />}
-              clearLabel="清空链接"
+              aria-invalid={invalid}
+              aria-describedby="url-note"
               value={url}
               disabled={locked}
-              onValueChange={(next) => {
-                setUrl(next);
+              onChange={(event) => {
+                setUrl(event.target.value);
                 setInvalid(false);
                 clearError();
               }}
             />
-            {invalid ? (
-              <p role="alert" className="text-sm font-medium text-rose-700">
-                请输入有效的 HTTPS 链接。
-              </p>
-            ) : (
-              <p className="hint">
-                请使用可信来源的完整 Mihomo YAML 配置。{profile && "导入成功后将替换当前配置。"}
-              </p>
+            {url && (
+              <button
+                type="button"
+                disabled={locked}
+                aria-label="清空链接"
+                onClick={() => {
+                  setUrl("");
+                  setInvalid(false);
+                  clearError();
+                }}
+              >
+                <X size={18} aria-hidden />
+              </button>
             )}
-          </Field>
-          <GlassButton
-            type="submit"
-            size="lg"
-            className="bg-accent text-white"
-            material="tinted"
-            icon={<Download />}
-            iconPosition="start"
-            disabled={locked}
-          >
+          </div>
+          {invalid ? (
+            <p id="url-note" role="alert" className="hint danger">请输入有效的 HTTPS 链接。</p>
+          ) : (
+            <p id="url-note" className="hint">
+              请使用可信来源的完整 Mihomo YAML 配置。{profile && "导入成功后将替换当前配置。"}
+            </p>
+          )}
+          <button className="action primary" type="submit" disabled={locked}>
+            <CloudDownload size={19} aria-hidden />
             {busy === "importProfile" ? "正在下载并校验…" : profile ? "替换配置" : "导入配置"}
-          </GlassButton>
+          </button>
         </form>
       )}
     </section>
@@ -173,9 +195,97 @@ const descriptions = {
   direct: "所有流量直接连接，不经过代理节点。",
 };
 
-function option(name: string) {
-  return { value: name, label: <span className="block truncate">{name}</span> };
-}
+// The scroller is at most 640px tall. Render its visible rows plus a full
+// viewport on either side. Cross a block boundary before scheduling a render.
+const rowHeight = 52;
+const blockSize = 16;
+
+const Nodes = memo(function Nodes({ group, locked, run }: {
+  group: Status["groups"][number];
+  locked: boolean;
+  run: ProxyClient["run"];
+}) {
+  const [query, setQuery] = useState("");
+  const [block, setBlock] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const nodes = useMemo(() => {
+    const filter = query.trim().toLowerCase();
+    return filter ? group.options.filter((name) => name.toLowerCase().includes(filter)) : group.options;
+  }, [group.options, query]);
+  // A provider refresh may replace a long list with a shorter one.
+  const currentBlock = Math.min(block, Math.floor(nodes.length / blockSize));
+  const offset = Math.max(0, currentBlock - 1) * blockSize;
+  const visible = nodes.slice(offset, (currentBlock + 3) * blockSize);
+  const selected = useMemo(() => nodes.indexOf(group.selected), [nodes, group.selected]);
+  function locateSelected() {
+    const scroller = list.current;
+    if (!scroller || selected < 0) return;
+    const top = (selected + 0.5) * rowHeight - scroller.clientHeight / 2;
+    scroller.scrollTop = Math.max(0, top);
+    setBlock(Math.floor(scroller.scrollTop / (rowHeight * blockSize)));
+  }
+  return (
+    <div className="node-browser">
+      <div className="node-heading">
+        <h2>代理节点 <span className="count">{nodes.length}</span></h2>
+        {selected >= 0 && (
+          <button
+            aria-label={`定位当前节点 ${group.selected}`}
+            className="locate"
+            onClick={locateSelected}
+          >
+            <LocateFixed size={16} aria-hidden />
+            <span className="truncate">{group.selected}</span>
+          </button>
+        )}
+      </div>
+      {group.options.length > 0 ? (
+        <>
+          <label className="field">
+            <Search size={18} aria-hidden />
+            <input
+              type="search"
+              aria-label="搜索节点"
+              placeholder="搜索节点"
+              value={query}
+              onChange={(event) => {
+                if (list.current) list.current.scrollTop = 0;
+                setBlock(0);
+                setQuery(event.target.value);
+              }}
+            />
+          </label>
+          {!nodes.length && <p className="hint" role="status">没有匹配的节点。</p>}
+          <div
+            className="nodes"
+            ref={list}
+            onScroll={(event) => {
+              const next = Math.floor(event.currentTarget.scrollTop / (rowHeight * blockSize));
+              if (next !== block) setBlock(next);
+            }}
+          >
+            <ul style={{ height: nodes.length * rowHeight, paddingTop: offset * rowHeight }}>
+              {visible.map((name, index) => (
+                <li key={name} aria-posinset={offset + index + 1} aria-setsize={nodes.length}>
+                  <button
+                    style={{ height: rowHeight }}
+                    disabled={locked}
+                    aria-pressed={name === group.selected}
+                    onClick={() => void run({ action: "selectProxy", group: group.name, name })}
+                  >
+                    <Globe2 size={17} aria-hidden />
+                    <span className="truncate">{name}</span>
+                    {name === group.selected && <Check size={19} aria-hidden />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      ) : <p className="hint">启动代理后加载节点。</p>}
+    </div>
+  );
+});
 
 export function Proxies({ client, openProfile }: { client: ProxyClient; openProfile: () => void }) {
   const { status, run, locked } = client;
@@ -189,75 +299,50 @@ export function Proxies({ client, openProfile }: { client: ProxyClient; openProf
         groups[0]);
 
   return (
-    <section className="page">
+    <section className="page proxy">
       <h1>代理</h1>
-      <div className="grid gap-3">
-        <h2 className="text-sm font-medium">代理模式</h2>
-        <GlassTabs
-          aria-label="代理模式"
-          size="lg"
+      <div className="block-section">
+        <h2>代理模式</h2>
+        <Segments
+          label="代理模式"
           options={modes}
           value={mode}
+          disabled={locked}
           onValueChange={(value) => {
             if (!locked) void run({ action: "setMode", mode: value });
           }}
-          className="w-full bg-mist! [&_[role=radio]]:flex-1 [&_[aria-checked=false]]:text-muted! [&_[aria-checked=true]]:text-accent!"
-          highlightClassName="bg-white shadow-sm"
         />
         <p className="hint">{descriptions[mode]}</p>
       </div>
       {!status.profile ? (
-        <div className="grid gap-4">
-          <GlassCard className="flex items-center gap-4 bg-mist p-5" material="tinted">
-            <Waypoints className="shrink-0 text-accent" />
-            <div>
-              <h2 className="font-semibold">暂无节点</h2>
-              <p className="hint mt-1">导入远程配置后即可选择代理节点。</p>
-            </div>
-          </GlassCard>
-          <GlassButton
-            size="lg"
-            material="tinted"
-            className="bg-accent text-white"
-            onClick={openProfile}
-            icon={<Download />}
-            iconPosition="start"
-          >
+        <div className="empty-state">
+          <Waypoints size={48} strokeWidth={1.25} aria-hidden />
+          <h2>暂无节点</h2>
+          <p className="hint">导入远程配置后即可选择代理节点。</p>
+          <button className="action primary" onClick={openProfile}>
+            <CloudDownload size={19} aria-hidden />
             导入配置
-          </GlassButton>
+          </button>
         </div>
-      ) : (
-        mode !== "direct" &&
-        (group ? (
-          <div className="grid min-w-0 gap-5">
+      ) : mode !== "direct" && (
+        group ? (
+          <>
             {mode === "rule" && (
-              <GlassSelect
-                label="策略组"
-                className="w-full! min-w-0"
-                value={group.name}
-                disabled={locked}
-                options={groups.map(({ name }) => option(name))}
-                onValueChange={(value) => {
-                  if (value) setGroupName(value);
-                }}
-              />
+              <label className="group-select">
+                策略组
+                <select
+                  value={group.name}
+                  disabled={locked}
+                  onChange={(event) => setGroupName(event.target.value)}
+                >
+                  {groups.map(({ name }) => <option key={name} value={name}>{name}</option>)}
+                </select>
+                <ChevronDown size={16} aria-hidden />
+              </label>
             )}
-            <GlassSelect
-              key={group.name}
-              className="w-full! min-w-0"
-              label={`代理节点 · ${group.options.length}`}
-              value={group.selected || null}
-              placeholder="启动代理后加载节点"
-              disabled={locked || !group.options.length}
-              options={group.options.map(option)}
-              onValueChange={(name) => {
-                if (name) void run({ action: "selectProxy", group: group.name, name });
-              }}
-            />
-          </div>
-        ) : (
-          <p className="hint">当前配置没有可手动切换的策略组。</p>
-        ))
+            <Nodes key={group.name} group={group} locked={locked} run={run} />
+          </>
+        ) : <p className="hint">当前配置没有可手动切换的策略组。</p>
       )}
     </section>
   );
@@ -275,36 +360,40 @@ export function Settings({
   setInterval: (value: string) => void;
 }) {
   return (
-    <section className="page">
+    <section className="page settings">
       <h1>设置</h1>
-      <div className="grid gap-5 [&_[data-theme]]:justify-between">
-        <Switch
-          size="lg"
-          theme="light"
-          labelSide="left"
-          label="主页显示实时流量"
-          checked={traffic}
-          onChange={setTraffic}
-        />
-        <GlassSelect
-          className="w-full!"
+      <div className="block-section">
+        <label className="switch-row">
+          主页显示实时流量
+          <input
+            role="switch"
+            type="checkbox"
+            checked={traffic}
+            onChange={(event) => setTraffic(event.target.checked)}
+          />
+        </label>
+        <h2>流量刷新频率</h2>
+        <Segments
           label="流量刷新频率"
           options={intervals}
           value={interval}
           disabled={!traffic}
-          onValueChange={(next) => {
-            if (next) setInterval(next);
-          }}
+          onValueChange={setInterval}
         />
         <p className="hint">离开主页后暂停流量刷新，不影响 VPN 连接。</p>
       </div>
-      <GlassCard className="grid gap-2 bg-mist p-5" material="tinted">
-        <h2 className="font-semibold">Liquid Glass Proxy</h2>
-        <p className="text-sm">Android · Mihomo 1.19.35</p>
+      <div className="about">
+        <div className="summary-row">
+          <img src={appIcon} width="52" height="52" alt="" />
+          <div>
+            <h2>Liquid Glass Proxy</h2>
+            <p className="hint">Android 版 / Mihomo 1.19.35</p>
+          </div>
+        </div>
         <p className="hint">
           VPN 在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。
         </p>
-      </GlassCard>
+      </div>
     </section>
   );
 }

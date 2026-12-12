@@ -1,0 +1,55 @@
+@font-face {
+  font-family: "Chivo Mono";
+  src: url("@fontsource-variable/chivo-mono/files/chivo-mono-latin-wght-normal.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 100 900;
+}
+
+html, body {
+  overflow-x: clip;
+  scrollbar-color: var(--color-rule) var(--color-paper);
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  caret-color: var(--color-accent);
+}
+
+::selection { background: var(--color-accent-2); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+h1, h2 {
+  font-weight: 650;
+  overflow-wrap: break-word;
+  min-width: 0;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+h1 { font-size: var(--text-display); }
+h2 { font-size: var(--text-md); }
+p { text-wrap: pretty; }
+button, select, input[type=checkbox] { cursor: pointer; touch-action: manipulation; }
+button, label { user-select: none; }
+button { transition: transform var(--dur-tap) var(--ease-glide); }
+button:enabled:active { transform: scale(.966); }
+button:disabled, select:disabled {
+  cursor: not-allowed;
+  color: var(--color-muted);
+  background: var(--color-rail);
+}
+svg { flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+  button:enabled:active { transform: none; }
+}
