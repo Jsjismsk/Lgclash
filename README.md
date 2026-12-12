@@ -73,6 +73,8 @@ mise exec -- pnpm android:release
 
 [AnimatedContent](src/components/AnimatedContent.tsx) 改编自 React Bits 的挂载动画。四个主页面、详情页及返回列表时，GSAP 让可见组件从下方依次上移淡入。底栏和全局背景保持挂载。开启系统减少动态效果后，页面直接显示。
 
+策略组展开时，[AnimatedList](src/components/AnimatedList.tsx) 使用 React Bits 的 `pop` 弹入效果。列表复用策略组的玻璃背景和现有节点按钮，只渲染可见行及附近的节点。滚动时新进入的行单独弹入，大幅跳转直接显示目标。切换节点和更新延迟不会重播列表动画。
+
 主页面和详情页标题使用 React Bits 的 `WarpText-JS-CSS`，共用一个 OGL 渲染器，进入页面时播放折射动画，再恢复为原生文字。没有 WebGL2 时，标题改用 CSS 动画。
 
 [背景配置](src/theme/effects.tsx) 按选择顺序映射到 React Bits 的 DotGrid、Aurora、Silk、Galaxy、GradientBlinds、LineWaves、Iridescence、LightRays、Waves 和 ShapeGrid。组件源码和预览帧都随应用分发。默认点阵支持 Canvas 2D，其余背景按需加载，无法创建 WebGL2 上下文的特效使用静态预览帧。

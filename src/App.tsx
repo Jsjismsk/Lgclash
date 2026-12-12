@@ -155,7 +155,9 @@ export default function App() {
           {client.error}
         </GlassCard>
       )}
-      <nav aria-label="页面导航">
+      {/* An expanded group can cross the tab bar while sliding into view.
+          Keep the bar out of the glass tile's cached backdrop. */}
+      <nav aria-label="页面导航" data-glass-skip={shown === "proxy" ? "" : undefined}>
         <GlassTabs
           aria-label="页面"
           size="lg"

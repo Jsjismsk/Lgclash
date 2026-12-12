@@ -236,19 +236,8 @@
 .page.proxy { gap: 16px; }
 .node-browser { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .node-heading { justify-content: space-between; }
-.nodes {
-  max-height: 48dvh;
-  overflow: hidden auto;
-  overflow-anchor: none;
-  scrollbar-width: thin;
-  contain: layout paint;
-}
-.node-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-.node-row::before {
+.nodes { max-height: 48dvh; }
+.node-row:not([data-selected], [data-selected] + .node-row)::before {
   content: "";
   position: absolute;
   inset: 0 8px auto 32px;
