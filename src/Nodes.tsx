@@ -1,36 +1,45 @@
-import { useRef, useState, type RefObject } from "react";
+import { createContext, memo, useContext, useMemo, useRef, useState, type RefObject } from "react";
 import {
-  Activity, CircleCheck, Globe2, Layers3, LocateFixed, Route, Shuffle, Square, Waypoints, Zap,
+  Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger,
+} from "@ui-sdk/react/accordion";
+import {
+  Activity, ChevronDown, CircleCheck, Globe2, Layers3, LocateFixed, Route, Shuffle, Square, Waypoints, Zap,
 } from "lucide-react";
 import AnimatedList from "@/components/AnimatedList";
 import { useAppearance } from "@/theme/appearance";
 import { PageTitle } from "@/PageTitle";
-import { GlassButton, GlassButtonGroupItem } from "@/components/liquid-glass";
 import {
-  GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger,
-} from "@/components/liquid-glass/glass-accordion";
+  followGlass, GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassLayer,
+} from "@/components/liquid-glass";
+import { t } from "@/locale";
 import type { DelayTest } from "@/delay";
 import type { ProxyClient, ProxyGroup } from "@/proxy";
+import "./Nodes.css";
 
-const kinds: Record<string, { label: string; Icon: typeof Globe2 }> = {
-  Selector: { label: "手动选择", Icon: Waypoints },
-  URLTest: { label: "自动选择", Icon: Zap },
-  Fallback: { label: "故障转移", Icon: Route },
-  LoadBalance: { label: "负载均衡", Icon: Shuffle },
+const kinds: Record<string, { label: [string, string]; Icon: typeof Globe2 }> = {
+  Selector: { label: ["手动选择", "Manual"], Icon: Waypoints },
+  URLTest: { label: ["自动选择", "Automatic"], Icon: Zap },
+  Fallback: { label: ["故障转移", "Fallback"], Icon: Route },
+  LoadBalance: { label: ["负载均衡", "Load balance"], Icon: Shuffle },
 };
+
+function kindName(type: string) {
+  const label = kinds[type]?.label;
+  return label ? t(...label) : type;
+}
 
 function GroupIcon({ group }: { group: ProxyGroup }) {
   const [failed, setFailed] = useState("");
   const Icon = kinds[group.type]?.Icon ?? Layers3;
   return (
-    <span className="grid size-9 shrink-0 place-items-center text-deep" data-glass-skip="">
+    <span className="grid size-8 shrink-0 place-items-center text-deep" data-glass-skip="">
       {group.icon?.startsWith("https://") && group.icon !== failed ? (
         <img
           src={group.icon} alt="" width="32" height="32" loading="lazy"
           className="size-8 object-contain" decoding="async" referrerPolicy="no-referrer"
           onError={() => setFailed(group.icon!)}
         />
-      ) : <Icon size={24} strokeWidth={1.65} aria-hidden />}
+      ) : <Icon size={24} strokeWidth={1.7} aria-hidden />}
     </span>
   );
 }
@@ -41,70 +50,91 @@ type GroupProps = {
   delay: DelayTest;
 };
 
+// Only mounted panels subscribe to delay samples. Closed groups keep their
+// title, glass and icon intact while a test or another group's animation runs.
+const GroupActions = createContext<GroupProps | null>(null);
+
 export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupProps & {
   expanded: string[];
   onExpand: (names: string[]) => void;
 }) {
   const { groups, mode, profile } = client.status;
+  const actions = useMemo(() => ({ client, offsets, delay }), [client, offsets, delay]);
   // GLOBAL is a synthetic selector unless it was declared in the YAML.
-  const visible = groups.filter((item) => !item.implicit || mode === "global" || groups.length === 1);
+  const visible = groups.filter(item => !item.implicit || mode === "global" || groups.length === 1);
   const { progress } = delay;
 
   return (
     <section className="page proxy" data-stagger="">
       <header className="flex min-h-10 items-center justify-between gap-3">
-        <PageTitle>代理</PageTitle>
+        <PageTitle>{t("代理", "Proxies")}</PageTitle>
         {progress && !expanded.includes(progress.group) ? (
           <GlassButton
             material="tinted" icon={<Square />} iconPosition="start"
             className="bg-graphite text-white" onClick={delay.stop}
           >
-            停止测试
+            {t("停止测试", "Stop test")}
           </GlassButton>
         ) : <span className="min-w-0 truncate text-sm text-muted">{profile?.name}</span>}
       </header>
       {delay.error && <p className="text-sm text-rose-700 dark:text-rose-300" role="alert">{delay.error}</p>}
-      {visible.length === 0 ? <p className="hint">当前配置没有可用的策略组。</p> : (
-        <GlassAccordion
-          variant="tiles" bounce={false} multiple data-stagger=""
-          value={expanded} onValueChange={onExpand}
-        >
-          {visible.map((group) => (
-            <GlassAccordionItem className="min-w-0 px-3! text-ink" key={group.name} value={group.name}>
-              <GlassAccordionTrigger
-                aria-label={group.name}
-                className="min-w-0 items-center! gap-3! py-4! hover:no-underline!"
-              >
-                <GroupIcon group={group} />
-                <span className="grid min-w-0 flex-1 gap-1">
-                  <span className="truncate">{group.name}</span>
-                  <span className="truncate text-xs font-normal text-muted">
-                    {kinds[group.type]?.label ?? group.type ?? "手动选择"}
-                    {group.selected && ` · ${group.selected}`}
-                  </span>
-                </span>
-                <span className="count">{group.options.length}</span>
-              </GlassAccordionTrigger>
-              <GlassAccordionContent className="text-ink">
-                <Nodes group={group} open={expanded.includes(group.name)} client={client} offsets={offsets} delay={delay} />
-              </GlassAccordionContent>
-            </GlassAccordionItem>
-          ))}
-        </GlassAccordion>
+      {visible.length === 0 ? <p className="hint">{t("当前配置没有可用的策略组。", "This profile has no available proxy groups.")}</p> : (
+        <GroupActions.Provider value={actions}>
+          <Accordion multiple value={expanded} onValueChange={onExpand} className="proxy-groups" data-stagger="">
+            {visible.map(group => (
+              <GroupTile key={group.name} group={group} open={expanded.includes(group.name)} />
+            ))}
+          </Accordion>
+        </GroupActions.Provider>
       )}
     </section>
   );
 }
 
+type PanelProps = { group: ProxyGroup; open: boolean };
+const tileOptics = { shadow: 0, cursorLight: false, light: 0.72, bevel: 0.78, inner: 0.55 };
+const tileSlack = { y: 256 };
+
+const GroupTile = memo(function GroupTile({ group, open }: PanelProps) {
+  const tile = useRef<HTMLDivElement>(null);
+  return (
+    <AccordionItem value={group.name} ref={tile} data-glass-host="" className="proxy-group"
+      onOpenChange={() => { if (tile.current) followGlass(tile.current); }}>
+      {/* One tinted WebGL surface per group. Unlike a clear backdrop snapshot,
+          it needs no page-wide scroll listener when a list inside it moves. */}
+      <GlassLayer material="tinted" swell={false} optics={tileOptics} slack={tileSlack} />
+      <AccordionHeader>
+        <AccordionTrigger className="group-trigger" aria-label={group.name}>
+          <GroupIcon group={group} />
+          <span className="grid min-w-0 flex-1 gap-1">
+            <span className="truncate">{group.name}</span>
+            <span className="truncate text-xs font-normal text-muted">
+              {kindName(group.type || "Selector")}
+              {group.selected && ` · ${group.selected}`}
+            </span>
+          </span>
+          <span className="count">{group.options.length}</span>
+          <ChevronDown size={18} aria-hidden />
+        </AccordionTrigger>
+      </AccordionHeader>
+      <AccordionPanel className="proxy-panel">
+        <Nodes group={group} open={open} />
+      </AccordionPanel>
+    </AccordionItem>
+  );
+});
+
 const rowHeight = 56;
 const nonEndpoints = new Set(["COMPATIBLE", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "DNS", "REMATCH"]);
 
-function Nodes({ group, open, client, offsets, delay }: GroupProps & { group: ProxyGroup; open: boolean }) {
+function Nodes({ group, open }: PanelProps) {
+  const { client, offsets, delay } = useContext(GroupActions)!;
   const { locked, run } = client;
   const list = useRef<HTMLDivElement>(null);
   const { reduceMotion } = useAppearance();
   const { options, selected } = group;
   const { progress, delays } = delay;
+  const testing = progress?.group === group.name;
 
   function locate() {
     const node = list.current;
@@ -113,37 +143,39 @@ function Nodes({ group, open, client, offsets, delay }: GroupProps & { group: Pr
     node.scrollTop = (index + .5) * rowHeight - node.clientHeight / 2;
   }
 
-  if (!options.length) return <p className="hint">启动代理后加载节点。</p>;
+  if (!options.length) return <p className="hint pb-3">{t("启动代理后加载节点。", "Connect to load proxies.")}</p>;
 
   return (
     <div className="node-browser">
       <div className="node-heading">
-        <span className="hint mr-auto tabular-nums" role="status">
-          {progress?.group !== group.name ? "统一延迟"
-            : progress.total ? `已测 ${progress.completed} / ${progress.total}` : "正在准备…"}
+        <span className="node-progress" role="status">
+          {!testing ? t("统一延迟", "Latency") : progress.total ? (
+            <><span>{t("已测", "Tested")} </span>{progress.completed} / {progress.total}</>
+          ) : t("正在准备…", "Preparing…")}
         </span>
-        {selected && (
-          <GlassButton
-            aria-label={`定位当前节点 ${selected}`}
-            className="w-10 bg-ice px-0! text-accent"
-            material="tinted"
-            icon={<LocateFixed />}
-            onClick={locate}
-          />
-        )}
-        <GlassButton
-          material="tinted"
-          className="bg-glacier px-3! text-download disabled:opacity-100! aria-disabled:opacity-100!"
-          icon={progress?.group === group.name ? <Square /> : <Activity />}
-          iconPosition="start"
-          disabled={progress ? progress.group !== group.name : locked}
-          onClick={() => progress ? delay.stop() : void delay.test(group.name)}
-        >
-          {progress?.group === group.name ? "停止测试" : "测试延迟"}
-        </GlassButton>
+        <GlassButtonGroup aria-label={t("代理节点", "Proxy nodes")} material="tinted" className="bg-glacier text-download">
+          {selected && (
+            <GlassButtonGroupItem
+              aria-label={`${t("定位当前节点", "Locate selected proxy")} ${selected}`}
+              className="px-2! text-accent"
+              onClick={locate}
+            >
+              <LocateFixed />
+            </GlassButtonGroupItem>
+          )}
+          {selected && <GlassButtonGroupSeparator />}
+          <GlassButtonGroupItem
+            className="px-2.5! disabled:opacity-100! aria-disabled:opacity-100!"
+            disabled={progress ? !testing : locked}
+            onClick={() => testing ? delay.stop() : void delay.test(group.name)}
+          >
+            {testing ? <Square /> : <Activity />}
+            {testing ? t("停止测试", "Stop test") : t("测试延迟", "Test all")}
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
       </div>
       <AnimatedList
-        label="代理节点"
+        label={t("代理节点", "Proxy nodes")}
         className="nodes"
         itemClassName="node-row"
         viewportRef={list}
@@ -154,48 +186,62 @@ function Nodes({ group, open, client, offsets, delay }: GroupProps & { group: Pr
         rowHeight={rowHeight}
         initialScrollTop={offsets.current.get(group.name) ?? 0}
         onScrollTopChange={top => offsets.current.set(group.name, top)}
-        renderItem={(name, active) => {
-          const ms = delays.get(name);
-          const protocol = group.types?.[name];
-          const pending = progress?.group === group.name && (!progress.name || progress.name === name);
-          return (
-            <>
-              <GlassButtonGroupItem
-                aria-label={name}
-                aria-pressed={active}
-                disabled={locked || group.selectable === false}
-                className="min-h-12 min-w-0! flex-1 justify-start! px-2! text-[15px]! font-semibold aria-pressed:text-accent disabled:opacity-100! aria-disabled:opacity-100!"
-                onClick={() => {
-                  if (group.selectable !== false && !active) void run({ action: "selectProxy", group: group.name, name });
-                }}
-              >
-                {active ? <CircleCheck className="fill-accent stroke-paper" aria-hidden /> : <Globe2 className="text-muted" aria-hidden />}
-                <span className="grid min-w-0 text-left">
-                  <span className="truncate">{name}</span>
-                  {protocol && (
-                    <span className="truncate text-xs font-normal text-muted">
-                      {kinds[protocol]?.label ?? protocol}
-                    </span>
-                  )}
-                </span>
-              </GlassButtonGroupItem>
-              {!nonEndpoints.has(name) && (
-                <GlassButtonGroupItem
-                  aria-label={`测试延迟 ${name}`}
-                  disabled={locked || !!progress}
-                  className="min-h-12 w-19 px-1! text-sm! font-medium tabular-nums disabled:opacity-100! aria-disabled:opacity-100!"
-                  onClick={() => void delay.test(group.name, name)}
-                >
-                  {ms === undefined
-                    ? pending ? "…" : <Activity className="text-muted" aria-hidden />
-                    : ms > 0 ? <span className="text-success">{ms} ms</span>
-                    : <span className="text-rose-700 dark:text-rose-300">失败</span>}
-                </GlassButtonGroupItem>
-              )}
-            </>
-          );
-        }}
+        renderItem={(name, active) => (
+          <NodeActions
+            group={group.name} name={name} active={active} protocol={group.types?.[name]}
+            selectable={!locked && group.selectable !== false} canTest={!locked && !progress}
+            ms={delays.get(name)} pending={testing && (!progress.name || progress.name === name)}
+            run={run} test={delay.test}
+          />
+        )}
       />
     </div>
   );
 }
+
+// Keep stable rows out of React reconciliation when their neighbours enter
+// the viewport or a batch of delay samples arrives.
+const NodeActions = memo(function NodeActions({
+  name, group, protocol, active, pending, selectable, canTest, ms, run, test,
+}: {
+  name: string; group: string; protocol?: string; active: boolean; pending: boolean;
+  selectable: boolean; canTest: boolean; ms?: number;
+  run: ProxyClient["run"]; test: DelayTest["test"];
+}) {
+  return (
+    <>
+      <GlassButtonGroupItem
+        asChild aria-label={name} aria-pressed={active} disabled={!selectable}
+        className="min-h-12 min-w-0! flex-1 justify-start! px-2! text-[15px]! font-semibold aria-pressed:text-accent disabled:opacity-100!"
+        onClick={() => {
+          if (selectable && !active) void run({ action: "selectProxy", group, name });
+        }}
+      >
+        <button>
+          {active ? <CircleCheck className="fill-accent stroke-paper" aria-hidden /> : <Globe2 className="text-muted" aria-hidden />}
+          <span className="grid min-w-0 text-left">
+            <span className="truncate">{name}</span>
+            {protocol && (
+              <span className="truncate text-xs font-normal text-muted">
+                {kindName(protocol)}
+              </span>
+            )}
+          </span>
+        </button>
+      </GlassButtonGroupItem>
+      {!nonEndpoints.has(name) && (
+        <GlassButtonGroupItem
+          aria-label={`${t("测试延迟", "Test latency")} ${name}`}
+          disabled={!canTest}
+          className="min-h-12 w-19 px-1! text-sm! font-medium tabular-nums disabled:opacity-100!"
+          onClick={() => void test(group, name)}
+        >
+          {ms === undefined
+            ? pending ? "…" : <Activity className="text-muted" aria-hidden />
+            : ms > 0 ? <span className="text-success">{ms} ms</span>
+            : <span className="text-rose-700 dark:text-rose-300">{t("失败", "Failed")}</span>}
+        </GlassButtonGroupItem>
+      )}
+    </>
+  );
+});

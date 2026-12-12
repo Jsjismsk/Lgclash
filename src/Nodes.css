@@ -1,0 +1,84 @@
+.page.proxy { gap: 16px; }
+
+.proxy-groups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.proxy-group {
+  padding-inline: 12px;
+  border: 1px solid color-mix(in srgb, var(--color-rule) 74%, transparent);
+  border-radius: 24px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+/* Composite the kit's glass over the live background, without baking a frame
+   of that background or the navigation bar into the surface. */
+.proxy-group > canvas { opacity: .82; }
+.dark .proxy-group { background: var(--color-ice); }
+.dark .proxy-group > canvas { opacity: .76; }
+.proxy > header > span { text-shadow: 0 0 4px var(--color-paper); }
+
+.group-trigger {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 4px;
+  width: 100%;
+  font-weight: 600;
+  text-align: start;
+  border-radius: 18px;
+}
+.group-trigger > svg {
+  color: var(--color-muted);
+  transition: transform 200ms var(--ease-glide);
+}
+.group-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.group-trigger:focus-visible, .node-row button:focus-visible { outline-offset: -3px; }
+.group-trigger:active, .node-row button:active { color: var(--color-accent); }
+
+.proxy-panel {
+  overflow: hidden;
+  height: var(--accordion-panel-height);
+  transition: height 240ms var(--ease-glide);
+}
+.proxy-panel:is([data-starting-style], [data-ending-style]) { height: 0; }
+.proxy-panel[data-ending-style] { transition-duration: 190ms; }
+
+.node-browser {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 10px;
+  gap: 8px;
+}
+.node-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 8px 0;
+  gap: 8px;
+}
+.node-progress {
+  font-size: var(--text-sm);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+.nodes { max-height: 48dvh; }
+.node-row:not(:first-child, [data-selected], [data-selected] + .node-row)::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px auto 32px;
+  height: 1px;
+  transform: scaleY(.5);
+  background: var(--color-rule);
+}
+@media (max-width: 365px) {
+  .node-progress { font-size: var(--text-xs); }
+  .node-progress > span { display: none; }
+  .group-trigger { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .proxy-panel, .group-trigger > svg { transition: none; }
+}

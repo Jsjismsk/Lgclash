@@ -5,6 +5,11 @@
   overflow-anchor: none;
   scrollbar-width: thin;
   contain: layout paint;
+}
+
+.animated-list__viewport[data-above] { --al-top: 15px; }
+.animated-list__viewport[data-below] { --al-bottom: 15px; }
+.animated-list__viewport:is([data-above], [data-below]) {
   mask-image: linear-gradient(to bottom, transparent, #000 var(--al-top),
     #000 calc(100% - var(--al-bottom)), transparent);
 }

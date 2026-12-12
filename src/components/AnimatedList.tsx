@@ -1,6 +1,6 @@
 // React Bits AnimatedList (pop), adapted for fixed-height virtual rows.
 // See THIRD_PARTY_NOTICES.txt. The caller supplies the glass and row actions.
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import "./AnimatedList.css";
 
 type Range = { start: number; end: number };
@@ -19,19 +19,21 @@ type Props = {
   renderItem: (name: string, active: boolean) => ReactNode;
 };
 
-const overscan = 5;
-const stagger = 50;
+const maxRows = 9;
+const buffer = 4;
+const stagger = 26;
 const spring = CSS.supports("animation-timing-function", "linear(0, 1)")
   ? "linear(0, 0.0603, 0.2033, 0.3821, 0.5633, 0.7258, 0.8584, 0.9574, 1.0242, 1.0634, 1.0809, 1.0828, 1.0747, 1.0613, 1.046, 1.0313, 1.0186, 1.0085, 1.0012, 0.9965, 0.994, 0.9931, 0.9933, 0.9941, 0.9953, 0.9966, 0.9978, 0.9988, 1)"
   : "cubic-bezier(0.34, 1.4, 0.64, 1)";
 
-function pop(row: Element, above: boolean, delay: number) {
+function pop(row: Element, above: boolean, delay: number, scrolling: boolean) {
+  const distance = scrolling ? 6 : 12;
   const transform = row.animate([
-    { transform: `translate3d(0, ${above ? -12 : 12}px, 0) scale(0.8)` },
+    { transform: `translate3d(0, ${above ? -distance : distance}px, 0) scale(${scrolling ? .94 : .8})` },
     { transform: "none" },
-  ], { duration: 620, delay, fill: "backwards", easing: spring });
-  const fade = row.animate([{ opacity: 0, visibility: "hidden" }, { opacity: 1, visibility: "visible" }],
-    { duration: 300, delay, fill: "backwards", easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+  ], { duration: scrolling ? 300 : 480, delay, fill: "backwards", easing: spring });
+  const fade = row.animate([{ opacity: scrolling ? .65 : 0 }, { opacity: 1 }],
+    { duration: scrolling ? 125 : 210, delay, fill: "backwards", easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
   return [transform, fade];
 }
 
@@ -41,12 +43,24 @@ export default function AnimatedList({
 }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const restored = useRef(initialScrollTop);
-  const [visible, setVisible] = useState<Range>({ start: 0, end: 0 });
+  const [visible, setVisible] = useState<Range>(() => {
+    const start = Math.max(0, Math.min(items.length - 1, Math.floor(initialScrollTop / rowHeight)));
+    return { start, end: Math.min(items.length, start + maxRows) };
+  });
   const [entered, setEntered] = useState(false);
   const previous = useRef<Range | null>(null);
   const motions = useRef(new Map<number, Animation[]>());
-  const first = Math.max(0, Math.min(items.length, visible.start) - overscan);
-  const end = Math.min(items.length, visible.end + overscan);
+  // Advance in small blocks. Native scrolling and the entrance of an edge
+  // row shouldn't rebuild the list on every fractional change of scrollTop.
+  const anchor = Math.floor(Math.min(items.length, visible.start) / buffer) * buffer;
+  const first = Math.max(0, anchor - buffer);
+  const end = Math.min(items.length, anchor + maxRows + 2 * buffer);
+  const rows = useMemo(() => items.slice(first, end).map((name, index) => (
+    <div key={name} className={`animated-list__item ${itemClassName}`} data-index={first + index}
+      data-selected={name === selected || undefined} style={{ height: rowHeight }}>
+      {renderItem(name, name === selected)}
+    </div>
+  )), [first, end, items, selected, itemClassName, rowHeight, renderItem]);
 
   useLayoutEffect(() => {
     const el = viewportRef.current!;
@@ -55,12 +69,12 @@ export default function AnimatedList({
 
   const measure = useCallback(() => {
     const el = viewportRef.current!;
-    const { scrollTop: top, clientHeight: height, scrollHeight } = el;
+    const { scrollTop: top, clientHeight: height } = el;
     const start = Math.max(0, Math.floor(top / rowHeight));
     const end = Math.min(items.length, Math.ceil((top + height) / rowHeight));
     setVisible(old => old.start === start && old.end === end ? old : { start, end });
-    el.style.setProperty("--al-top", Math.min(20, Math.max(0, top)) + "px");
-    el.style.setProperty("--al-bottom", Math.min(20, Math.max(0, scrollHeight - height - top)) + "px");
+    el.toggleAttribute("data-above", top > 1);
+    el.toggleAttribute("data-below", items.length * rowHeight - height - top > 1);
   }, [viewportRef, items.length, rowHeight]);
 
   useLayoutEffect(() => {
@@ -113,13 +127,13 @@ export default function AnimatedList({
     for (let index = visible.start; index < visible.end; index++) {
       if (last && index >= last.start && index < last.end) continue;
       const row = content.children[index - first];
-      if (row) active.set(index, pop(row, !!last && index < last.start, last ? 0 : (index - visible.start) * stagger));
+      if (row) active.set(index, pop(row, !!last && index < last.start, last ? 0 : (index - visible.start) * stagger, !!last));
     }
   }, [open, entered, reduceMotion, visible, first]);
 
   return (
     <div className={`animated-list__viewport ${className}`} ref={viewportRef} role="group" aria-label={label}
-      style={{ height: Math.min(9, items.length) * rowHeight }}
+      style={{ height: Math.min(maxRows, items.length) * rowHeight }}
       onScroll={event => {
         measure();
         onScrollTopChange(event.currentTarget.scrollTop);
@@ -128,12 +142,7 @@ export default function AnimatedList({
         paddingTop: first * rowHeight,
         paddingBottom: (items.length - end) * rowHeight,
       }}>
-        {items.slice(first, end).map((name, index) => (
-          <div key={name} className={`animated-list__item ${itemClassName}`} data-index={first + index}
-            data-selected={name === selected || undefined} style={{ height: rowHeight }}>
-            {renderItem(name, name === selected)}
-          </div>
-        ))}
+        {rows}
       </div>
     </div>
   );

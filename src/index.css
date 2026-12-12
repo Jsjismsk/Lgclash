@@ -66,7 +66,7 @@
 }
 /* Translated controls and glass canvases must not extend the pane's scroll range. */
 .home, .page { overflow: clip; }
-.topbar, .direction, .node-heading {
+.topbar, .direction {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -239,17 +239,6 @@
   line-height: 1.65;
   user-select: text;
   tab-size: 2;
-}
-.page.proxy { gap: 16px; }
-.node-browser { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.node-heading { justify-content: space-between; }
-.nodes { max-height: 48dvh; }
-.node-row:not([data-selected], [data-selected] + .node-row)::before {
-  content: "";
-  position: absolute;
-  inset: 0 8px auto 32px;
-  height: 1px;
-  background: var(--color-rule);
 }
 @media (max-height: 720px) {
   .shell {

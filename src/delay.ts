@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { t } from "@/locale";
 import { request, type Status } from "@/proxy";
 
 type Report = {
@@ -20,31 +21,35 @@ export function useDelayTest(status: Status) {
   const current = useRef<Job | null>(null);
   const [delays, setDelays] = useState(new Map<string, number>());
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [error, setError] = useState("");
+  const [hasError, setHasError] = useState(false);
+  const error = hasError
+    ? t("无法测试所选节点，请检查配置或启动代理后重试。", "Couldn’t test these proxies. Check the profile or connect and try again.")
+    : "";
 
   useLayoutEffect(() => {
-    setDelays(new Map());
+    setDelays(old => old.size ? new Map() : old);
     setProgress(null);
-    setError("");
+    setHasError(false);
     return () => {
       if (current.current) cancel(current.current);
       current.current = null;
     };
   }, [status.profile?.id, status.profile?.updatedAt, status.startedAt]);
 
-  function stop() {
+  const stop = useCallback(() => {
     if (current.current) cancel(current.current);
     current.current = null;
     setProgress(null);
-  }
+  }, []);
 
-  async function test(group: string, name = "") {
+  const test = useCallback(async (group: string, name = "") => {
     if (!group || current.current) return;
     const job: Job = {};
     current.current = job;
-    setError("");
+    setHasError(false);
     setProgress({ group, name, total: 0, completed: 0 });
     setDelays((old) => {
+      if (!old.size || (name && !old.has(name))) return old;
       const next = new Map(old);
       if (name) next.delete(name);
       else for (const key of status.groups.find((item) => item.name === group)?.options ?? []) next.delete(key);
@@ -54,7 +59,7 @@ export function useDelayTest(status: Status) {
     function failed() {
       if (current.current !== job) return;
       stop();
-      setError("无法测试所选节点，请检查配置或启动代理后重试。");
+      setHasError(true);
     }
 
     async function poll(id: string) {
@@ -72,7 +77,10 @@ export function useDelayTest(status: Status) {
           current.current = null;
           setProgress(null);
         } else {
-          setProgress({ group, name, total: report.total, completed: report.completed });
+          // Empty native polls are common while a slow endpoint is pending.
+          // Keep the same snapshot so they don't redraw the page.
+          setProgress(old => old?.total === report.total && old.completed === report.completed
+            ? old : { group, name, total: report.total, completed: report.completed });
           job.timer = window.setTimeout(() => void poll(id), 200);
         }
       } catch {
@@ -89,9 +97,9 @@ export function useDelayTest(status: Status) {
     } catch {
       failed();
     }
-  }
+  }, [status.groups, stop]);
 
-  return { delays, progress, error, test, stop };
+  return useMemo(() => ({ delays, progress, error, test, stop }), [delays, progress, error, test, stop]);
 }
 
 export type DelayTest = ReturnType<typeof useDelayTest>;
