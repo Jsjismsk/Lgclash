@@ -103,7 +103,8 @@ func sanitized(text string) (*config.RawConfig, error) {
 	dst.DNS.IPv6 = false
 	dst.DNS.Listen, dst.DNS.ListenRoutingMark = "", 0
 	dst.IPv6 = false
-	dst.UnifiedDelay, dst.TCPConcurrent = src.UnifiedDelay, src.TCPConcurrent
+	dst.UnifiedDelay = true
+	dst.TCPConcurrent = src.TCPConcurrent
 	dst.GeodataMode = src.GeodataMode
 	dst.LogLevel = log.SILENT
 	dst.Profile = config.RawProfile{}

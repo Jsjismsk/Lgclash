@@ -2,8 +2,6 @@ package com.liquidglassproxy.client
 
 import android.Manifest
 import android.app.Activity
-import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.VpnService
@@ -17,30 +15,13 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import mobilecore.Mobilecore
 
 @TauriPlugin(permissions = [
     Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])
 ])
 class ProxyPlugin(private val host: Activity) : Plugin(host) {
     private val app = host.applicationContext
-
-    @Command
-    fun pinRelayWidget(invoke: Invoke) {
-        host.runOnUiThread {
-            val manager = AppWidgetManager.getInstance(host)
-            val requested = try {
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    manager.isRequestPinAppWidgetSupported &&
-                    manager.requestPinAppWidget(ComponentName(host, RelayWidget::class.java), null, null)
-            } catch (_: IllegalStateException) {
-                false
-            } catch (_: SecurityException) {
-                false
-            }
-            // The launcher owns confirmation. This only reports dispatch.
-            invoke.resolve(JSObject().put("requested", requested))
-        }
-    }
 
     private fun command(invoke: Invoke, operation: ProxyRuntime.() -> Unit = {}) {
         ProxyRuntime.execute(app, invoke) {
@@ -81,6 +62,25 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     fun selectProxy(invoke: Invoke) = command(invoke) {
         val args = invoke.getArgs()
         select(args.getString("group"), args.getString("name"))
+    }
+
+    @Command
+    fun startDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val args = invoke.getArgs()
+        val id = beginDelayTest(args.getString("group"), args.getString("name"))
+        invoke.resolve(JSObject().put("id", id))
+    }
+
+    @Command
+    fun delayResults(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(JSObject(Mobilecore.delayResults(invoke.getArgs().getString("id"))))
+    }
+
+    @Command
+    fun cancelDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val id = invoke.getArgs().getString("id")
+        if (id.isNotEmpty()) Mobilecore.cancelDelayTest(id)
+        invoke.resolve(JSObject())
     }
 
     @Command

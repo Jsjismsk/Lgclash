@@ -9,9 +9,9 @@
 1. 打开「配置」，粘贴可信来源的 HTTPS 链接，点「导入配置」。链接应直接返回完整的 Mihomo YAML，大小上限为 4 MiB。纯节点链接、Base64 节点列表需要先转换为 YAML。
 2. 在「代理」选择规则、全局或直连模式。规则模式采用配置中的分流规则，全局模式采用 GLOBAL 组。使用远程节点提供器时，部分节点会在首次启动后出现。
 3. 在「主页」点「启动代理」，同意 Android 的 VPN 请求。Android 13 及以上还会询问是否允许通知。授权后可从通知栏断开连接。
-4. 在「设置」开启或关闭流量卡片，选择每 1、2 或 5 秒刷新。离开主页后暂停流量卡片采样。切入后台后暂停前端轮询，连接由原生服务维持。
+4. 在「设置」开启或关闭流量卡片，选择每 1、2 或 5 秒刷新。离开主页后暂停流量卡片采样。切入后台后暂停流量采样，连接由原生服务维持。
 
-应用图标使用透明背景的玻璃中继环。部分安卓桌面会自行加底色。要让壁纸从环心透出来，请在「设置」中点「添加到桌面」，确认添加 1×1 的「透明中继环」。不支持快捷添加的桌面可从系统小组件列表拖入。轻触中继环即可打开应用。
+在「代理」点「测试延迟」可测试当前策略组的可用选项，点节点右侧波形或毫秒数可单独测试。使用 Mihomo 统一延迟，测试目标为 `https://www.gstatic.com/generate_204`，单节点超时 5 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
 
 当前保留一份配置。断开后可以更新、替换或删除。下载和校验成功后才切换到新配置。配置和源链接保存在应用私有的 `noBackupFilesDir`，未额外加密。请仅在可信设备上测试，避免在截图或日志中暴露带令牌的链接。
 
@@ -53,7 +53,7 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-`@/` 指向 `src/`。应用控件来自 `src/components/liquid-glass/`。四页在启动时挂载，通过交叉淡入淡出切换，保留表单和滚动位置。底栏使用 GlassTabs，节点以纵向 GlassButtonGroup 分组渲染。策略组在 GlassDialog 中选择，支持长列表滚动。样式约定位于 [design.md](design.md)。
+`@/` 指向 `src/`。应用控件来自 `src/components/liquid-glass/`。切页时先淡出并卸载原页，再挂载并淡入目标页，保留订阅草稿和滚动位置。底栏使用 GlassTabs，代理节点在同一块 GlassButtonGroup 内连续滚动。策略组在 GlassDialog 中选择。样式约定位于 [design.md](design.md)。
 
 性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。动画结束后应用会停止绘制，整段测试的总帧数受空闲时间影响。
 

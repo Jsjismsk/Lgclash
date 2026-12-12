@@ -57,8 +57,15 @@ internal object ProxyRuntime {
 
     fun editProfile(action: ProfileStore.() -> Unit) {
         if (service != null || pending != null) throw ProxyError("请先断开代理再修改配置。")
+        Mobilecore.cancelDelayTest("")
         profiles.action()
         error = null
+    }
+
+    fun beginDelayTest(group: String, name: String): String {
+        if (pending != null) throw ProxyError("代理正在启动，请稍后重试。")
+        return if (service != null) Mobilecore.startDelayTest("", "", group, name, "")
+            else profiles.testDelay(group, name)
     }
 
     fun changeMode(mode: String) {
@@ -85,6 +92,7 @@ internal object ProxyRuntime {
 
     fun launch(context: Context) {
         checkReady()
+        Mobilecore.cancelDelayTest("")
         val id = UUID.randomUUID().toString()
         val intent = Intent(context, ProxyVpnService::class.java).putExtra("session", id)
         try {

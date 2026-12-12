@@ -68,6 +68,7 @@ func Validate(yaml, home string) (string, error) {
 	if active != nil {
 		return "", errRunning
 	}
+	cancelDelayLocked()
 	cfg, err := parseProfile(yaml, home)
 	if err != nil {
 		return "", err
@@ -90,6 +91,7 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 	if fd < 0 || fd > 1<<31-1 || protector == nil {
 		return errors.New("VPN 接口不可用")
 	}
+	cancelDelayLocked()
 	guard.Store(&protector)
 	defer func() {
 		if recover() != nil {
@@ -135,6 +137,7 @@ func Stop() {
 }
 
 func stopLocked() {
+	cancelDelayLocked()
 	defer guard.Store(nil)
 	if active == nil {
 		return

@@ -120,6 +120,15 @@ internal class ProfileStore(context: Context) {
         return items
     }
 
+    fun testDelay(group: String, name: String): String {
+        val folder = active ?: throw ProxyError("请先导入配置。")
+        return Mobilecore.startDelayTest(
+            File(folder, "config.yaml").readText(),
+            File(folder, "core").absolutePath,
+            group, name, selections.toString()
+        )
+    }
+
     fun start(fd: Int, protector: mobilecore.Protector) {
         val folder = active ?: throw ProxyError("请先导入配置。")
         val home = File(folder, "core")

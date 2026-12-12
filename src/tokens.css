@@ -26,5 +26,4 @@
   --marks: #b4bcc7;
   --container-app: 520px;
   --gutter: clamp(16px, 6vw, 32px);
-  --page-fade: 200ms;
 }

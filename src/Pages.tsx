@@ -1,12 +1,12 @@
-import { memo, useMemo, useRef, useState } from "react";
+import { useState, type RefObject } from "react";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
-  Check, ChevronDown, CloudDownload, FileCheck2, Globe2, Link2, LocateFixed,
-  Plus, RefreshCw, Search, Trash2, Waypoints,
+  Check, ChevronDown, CloudDownload, FileCheck2, Globe2, Link2,
+  RefreshCw, Trash2, Waypoints,
 } from "lucide-react";
 import appIcon from "@/assets/icon.webp";
 import {
-  GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassTabs,
+  GlassButton, GlassCard, GlassTabs,
 } from "@/components/liquid-glass";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
@@ -19,13 +19,19 @@ import {
   GlassDialogTitle,
   GlassDialogTrigger,
 } from "@/components/liquid-glass/glass-dialog";
-import { intervals, modes, requestDesktopIcon, type ProxyClient, type Status } from "@/proxy";
+import { Nodes } from "@/Nodes";
+import type { DelayTest } from "@/delay";
+import { intervals, modes, type ProxyClient, type Status } from "@/proxy";
 
 const tabs = "w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!";
 
-export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () => void }) {
+export function Profiles({ client, goHome, url, setUrl }: {
+  client: ProxyClient;
+  goHome: () => void;
+  url: string;
+  setUrl: (value: string) => void;
+}) {
   const { status, run, locked, busy, clearError } = client;
-  const [url, setUrl] = useState("");
   const [invalid, setInvalid] = useState(false);
   const { profile } = status;
   const connected = status.phase === "running";
@@ -174,50 +180,6 @@ const descriptions = {
   direct: "所有流量直接连接，不经过代理节点。",
 };
 
-// Stack five lg toolbar items per glass body. Keep only the blocks near the
-// viewport mounted so the number of WebGL surfaces stays independent of list size.
-const perGroup = 5;
-const itemHeight = 40;
-const padding = 4;
-const gap = 12;
-const stride = itemHeight * perGroup + padding * 2 + gap;
-const overscan = 2;
-const maxVisible = Math.ceil(640 / stride) + 1;
-
-function ChoiceGroup({
-  label, options, value, disabled, onChoose,
-}: {
-  label: string;
-  options: string[];
-  value: string;
-  disabled: boolean;
-  onChoose: (name: string) => void;
-}) {
-  return (
-    <GlassButtonGroup
-      aria-label={label}
-      orientation="vertical"
-      size="lg"
-      material="tinted"
-      className="w-full bg-ice text-ink"
-      disabled={disabled}
-    >
-      {options.map((name) => (
-        <GlassButtonGroupItem
-          key={name}
-          aria-pressed={name === value}
-          className="justify-start! aria-pressed:text-accent"
-          onClick={() => onChoose(name)}
-        >
-          <Globe2 aria-hidden />
-          <span className="flex-1 truncate text-left">{name}</span>
-          {name === value && <Check aria-hidden />}
-        </GlassButtonGroupItem>
-      ))}
-    </GlassButtonGroup>
-  );
-}
-
 function GroupPicker({
   groups, value, disabled, onChange,
 }: {
@@ -229,17 +191,17 @@ function GroupPicker({
   const [open, setOpen] = useState(false);
   return (
     <GlassDialog open={open} onOpenChange={setOpen}>
-      <div className="grid min-w-0 gap-2">
-        <h2>策略组</h2>
+      <div className="flex min-w-0 items-center gap-4">
+        <h2 className="shrink-0">策略组</h2>
         <GlassDialogTrigger
           aria-label={`选择策略组，当前为${value}`}
           size="lg"
           material="tinted"
-          className="w-full bg-glacier text-ink"
+          className="min-w-0! flex-1 bg-glacier text-ink"
           icon={<ChevronDown />}
           disabled={disabled}
         >
-          <span className="block max-w-[min(65vw,360px)] truncate">{value}</span>
+          <span className="block max-w-[min(43vw,270px)] truncate">{value}</span>
         </GlassDialogTrigger>
       </div>
       <GlassDialogContent>
@@ -271,113 +233,23 @@ function GroupPicker({
   );
 }
 
-const Nodes = memo(function Nodes({ group, locked, run }: {
-  group: Status["groups"][number];
-  locked: boolean;
-  run: ProxyClient["run"];
+export function selectedGroup({ groups, mode, profile }: Status, name: string) {
+  if (!profile || mode === "direct") return;
+  if (mode === "global") return groups.find((group) => group.name === "GLOBAL");
+  return groups.find((group) => group.name === name) ??
+    groups.find((group) => group.name !== "GLOBAL") ?? groups[0];
+}
+
+export function Proxies({ client, openProfile, group, setGroupName, offsets, delay }: {
+  client: ProxyClient;
+  openProfile: () => void;
+  group: Status["groups"][number] | undefined;
+  setGroupName: (name: string) => void;
+  offsets: RefObject<Map<string, number>>;
+  delay: DelayTest;
 }) {
-  const [query, setQuery] = useState("");
-  const [block, setBlock] = useState(0);
-  const list = useRef<HTMLDivElement>(null);
-  const nodes = useMemo(() => {
-    const filter = query.trim().toLowerCase();
-    return filter ? group.options.filter((name) => name.toLowerCase().includes(filter)) : group.options;
-  }, [group.options, query]);
-  const count = Math.ceil(nodes.length / perGroup);
-  const first = Math.max(0, Math.min(block, count - 1) - overscan);
-  const end = Math.min(count, first + maxVisible + overscan * 2);
-  const selected = useMemo(() => nodes.indexOf(group.selected), [nodes, group.selected]);
-
-  function locateSelected() {
-    const scroller = list.current;
-    if (!scroller || selected < 0) return;
-    const center = Math.floor(selected / perGroup) * stride + padding + (selected % perGroup + .5) * itemHeight;
-    scroller.scrollTop = Math.max(0, center - scroller.clientHeight / 2);
-    setBlock(Math.floor(scroller.scrollTop / stride));
-  }
-
-  return (
-    <div className="node-browser">
-      <div className="node-heading">
-        <h2>代理节点 <span className="count">{nodes.length}</span></h2>
-        {selected >= 0 && (
-          <GlassButton
-            aria-label={`定位当前节点 ${group.selected}`}
-            material="tinted"
-            className="max-w-[52%] bg-ice text-accent"
-            icon={<LocateFixed />}
-            iconPosition="start"
-            onClick={locateSelected}
-          >
-            <span className="block max-w-[min(26vw,130px)] truncate">{group.selected}</span>
-          </GlassButton>
-        )}
-      </div>
-      {group.options.length > 0 ? (
-        <>
-          <Field name="node-filter">
-            <FieldLabel className="sr-only">搜索节点</FieldLabel>
-            <GlassInput
-              type="search"
-              size="lg"
-              material="tinted"
-              className="w-full bg-glacier"
-              start={<Search />}
-              placeholder="搜索节点"
-              clearLabel="清空搜索"
-              value={query}
-              onValueChange={(next) => {
-                if (list.current) list.current.scrollTop = 0;
-                setBlock(0);
-                setQuery(next);
-              }}
-            />
-          </Field>
-          {!nodes.length && <p className="hint" role="status">没有匹配的节点。</p>}
-          <div
-            className="nodes"
-            ref={list}
-            onScroll={(event) => {
-              const next = Math.floor(event.currentTarget.scrollTop / stride);
-              if (next !== block) setBlock(next);
-            }}
-          >
-            <div
-              className="flex flex-col"
-              style={{ paddingTop: first * stride, paddingBottom: (count - end) * stride, gap }}
-            >
-              {Array.from({ length: end - first }, (_, i) => {
-                const from = (first + i) * perGroup;
-                const options = nodes.slice(from, from + perGroup);
-                return (
-                  <ChoiceGroup
-                    key={from}
-                    label={`节点 ${from + 1} 至 ${from + options.length}`}
-                    options={options}
-                    value={group.selected}
-                    disabled={locked}
-                    onChoose={(name) => void run({ action: "selectProxy", group: group.name, name })}
-                  />
-                );
-              })}
-            </div>
-          </div>
-        </>
-      ) : <p className="hint">启动代理后加载节点。</p>}
-    </div>
-  );
-});
-
-export function Proxies({ client, openProfile }: { client: ProxyClient; openProfile: () => void }) {
   const { status, run, locked } = client;
-  const [groupName, setGroupName] = useState("");
   const { mode, groups } = status;
-  const group =
-    mode === "global"
-      ? groups.find((g) => g.name === "GLOBAL")
-      : (groups.find((g) => g.name === groupName) ??
-        groups.find((g) => g.name !== "GLOBAL") ??
-        groups[0]);
 
   return (
     <section className="page proxy">
@@ -423,48 +295,18 @@ export function Proxies({ client, openProfile }: { client: ProxyClient; openProf
             {mode === "rule" && (
               <GroupPicker groups={groups} value={group.name} disabled={locked} onChange={setGroupName} />
             )}
-            <Nodes key={group.name} group={group} locked={locked} run={run} />
+            <Nodes
+              key={group.name}
+              group={group}
+              locked={locked}
+              run={run}
+              delay={delay}
+              offsets={offsets}
+            />
           </>
         ) : <p className="hint">当前配置没有可手动切换的策略组。</p>
       )}
     </section>
-  );
-}
-
-function DesktopIcon() {
-  const [pending, setPending] = useState(false);
-  const [manual, setManual] = useState(false);
-  async function add() {
-    setPending(true);
-    try {
-      setManual(!(await requestDesktopIcon()));
-    } catch {
-      setManual(true);
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <div className="block-section">
-      <div className="flex items-center justify-between gap-3">
-        <h2>透明桌面图标</h2>
-        <GlassButton
-          material="tinted"
-          className="bg-glacier text-accent"
-          icon={<Plus />}
-          iconPosition="start"
-          disabled={pending}
-          onClick={add}
-        >
-          添加到桌面
-        </GlassButton>
-      </div>
-      <p className="hint" role="status">
-        {manual
-          ? "长按桌面空白处，在小组件中找到 Liquid Glass Proxy，拖放「透明中继环」即可。"
-          : "如果系统给图标加了底色，可以添加 1×1 的「透明中继环」小组件。轻触即可打开应用。"}
-      </p>
-    </div>
   );
 }
 
@@ -507,7 +349,6 @@ export function Settings({
         </div>
         <p className="hint">离开主页后暂停流量刷新，不影响 VPN 连接。</p>
       </div>
-      <DesktopIcon />
       <GlassCard material="tinted" className="about bg-ice p-5">
         <div className="summary-row">
           <img src={appIcon} width="52" height="52" alt="" />

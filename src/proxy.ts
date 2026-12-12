@@ -42,13 +42,12 @@ const initial: Status = {
 };
 const android = isTauri() && /Android/i.test(navigator.userAgent);
 
-function request<T>(request: Command | { action: "stats" | "status" | "pinRelayWidget" }) {
-  return invoke<T>("proxy_request", { request });
-}
+type DelayCommand =
+  | { action: "startDelayTest"; group: string; name: string }
+  | { action: "delayResults" | "cancelDelayTest"; id: string };
 
-export async function requestDesktopIcon() {
-  if (!android) return false;
-  return (await request<{ requested: boolean }>({ action: "pinRelayWidget" })).requested;
+export function request<T>(request: Command | DelayCommand | { action: "stats" | "status" }) {
+  return invoke<T>("proxy_request", { request });
 }
 
 export function useProxy(trafficVisible: boolean) {
@@ -123,7 +122,6 @@ export function useProxy(trafficVisible: boolean) {
     };
   }, [transitioning, reload, status.phase, trafficVisible]);
 
-  // A tab change must not invalidate every inactive screen and its node list.
   return useMemo(() => ({
     status,
     run,

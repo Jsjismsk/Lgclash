@@ -17,8 +17,6 @@
 }
 
 .shell main { position: relative; flex: 1; overflow: clip; isolation: isolate; }
-/* Inert blocks input immediately. Move the outgoing pane outside the glass
-   engine's viewport only once the crossfade has finished. */
 .pane {
   position: absolute;
   inset: 0;
@@ -27,15 +25,13 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   contain: layout paint;
-  opacity: 1;
-  will-change: opacity;
-  transition: opacity var(--page-fade) ease-in-out;
+  transition: opacity 115ms ease-out;
 }
 .pane[inert] {
   pointer-events: none;
-  opacity: 0;
-  transform: translateX(-110%);
-  transition: opacity var(--page-fade) ease-in-out, transform 0s var(--page-fade);
+  /* Keep the last frame faintly visible until the single content swap. */
+  opacity: .22;
+  transition: opacity 85ms ease-in;
 }
 .shell nav { display: flex; flex: none; margin-inline: var(--gutter); }
 .error-banner {
@@ -158,15 +154,35 @@
 .empty-state h2 { font-size: var(--text-lg); }
 .count { color: var(--color-muted); font-size: var(--text-sm); font-weight: 500; }
 .proxy:has(.node-browser) { height: 100%; gap: 16px; }
-.node-browser { display: flex; flex-direction: column; gap: 12px; min-height: 260px; flex: 1; }
-.node-heading { justify-content: space-between; min-height: 40px; }
-.nodes {
-  overflow-y: auto;
-  max-height: 640px;
-  overflow-anchor: none;
-  margin: 0 -12px;
-  padding: 4px 12px 20px;
+.node-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 176px;
+  flex: 1;
 }
+.node-heading { justify-content: space-between; }
+.node-window {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  isolation: isolate;
+  min-height: 0;
+  flex: 1;
+}
+.nodes {
+  flex: 1;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+  contain: layout paint;
+  border-radius: 20px;
+}
+.node-row {
+  display: flex;
+  align-items: center;
+}
+.node-row + .node-row { border-top: 1px solid var(--color-rule); }
 @media (max-height: 720px) {
   .shell {
     padding-block: calc(env(safe-area-inset-top, 0px) + 8px)
@@ -180,6 +196,8 @@
   .traffic { padding-block: 12px; margin-bottom: 24px; }
   .transfer { gap: 0; }
   .page { gap: 20px; }
+  .proxy:has(.node-browser) { gap: 12px; padding-block: 0 12px; }
+  .proxy:has(.node-browser) .block-section { gap: 8px; }
 }
 @media (max-width: 350px) {
   .topbar h1 { font-size: var(--text-lg); }
@@ -190,6 +208,5 @@
   .speed strong { font-size: var(--text-lg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shell { --page-fade: 0s; }
-  .relay img { transition: none; }
+  .pane, .pane[inert], .relay img { transition: none; }
 }
