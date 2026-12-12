@@ -41,7 +41,7 @@
   overscroll-behavior: contain;
   scrollbar-width: none;
   contain: layout paint;
-  transition: opacity 115ms ease-out;
+  overflow-anchor: none;
 }
 .pane[data-leaving] {
   pointer-events: none;
@@ -64,8 +64,8 @@
   flex-direction: column;
   padding-inline: var(--gutter);
 }
-/* Glass canvases extend beyond the last control. Only content should size the scroll area. */
-.home { overflow: clip; }
+/* Translated controls and glass canvases must not extend the pane's scroll range. */
+.home, .page { overflow: clip; }
 .topbar, .direction, .node-heading {
   display: flex;
   align-items: center;

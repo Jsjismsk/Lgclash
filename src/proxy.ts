@@ -71,7 +71,8 @@ export function request<T>(request: Command | DelayCommand | Query) {
 }
 
 export function useProxy(trafficVisible: boolean) {
-  const [status, setStatus] = useState(initial);
+  const [snapshot, setStatus] = useState<Status | undefined>(android ? undefined : initial);
+  const status = snapshot ?? initial;
   const [busy, setBusy] = useState<Command | null>(null);
   const [error, setError] = useState("");
   const pending = useRef(false);
@@ -84,7 +85,10 @@ export function useProxy(trafficVisible: boolean) {
       const next = await request<Status>({ action: "status" });
       if (version === revision.current) setStatus(next);
     } catch {
-      if (version === revision.current) setError("无法读取代理状态，请重新打开应用。");
+      if (version === revision.current) {
+        setStatus(current => current ?? initial);
+        setError("无法读取代理状态，请重新打开应用。");
+      }
     }
   }, []);
 
@@ -113,12 +117,19 @@ export function useProxy(trafficVisible: boolean) {
   }, []);
 
   useEffect(() => {
-    void reload();
+    if (!android) return;
+    // Mount the home controls together once the first local profile is known.
+    // A slow native bridge must not block opening the rest of the app.
+    const timeout = window.setTimeout(() => setStatus(current => current ?? initial), 300);
+    void reload().finally(() => clearTimeout(timeout));
     const resume = () => {
       if (!document.hidden) void reload();
     };
     document.addEventListener("visibilitychange", resume);
-    return () => document.removeEventListener("visibilitychange", resume);
+    return () => {
+      clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", resume);
+    };
   }, [reload]);
 
   const transitioning = status.phase === "starting" || status.phase === "stopping";
@@ -146,6 +157,7 @@ export function useProxy(trafficVisible: boolean) {
 
   const clearError = useCallback(() => setError(""), []);
   return useMemo(() => ({
+    ready: snapshot !== undefined,
     status,
     run,
     reload,
@@ -156,7 +168,7 @@ export function useProxy(trafficVisible: boolean) {
     locked: !!busy || transitioning,
     error: error || status.error,
     clearError,
-  }), [status, run, reload, busy, transitioning, error, clearError]);
+  }), [snapshot, status, run, reload, busy, transitioning, error, clearError]);
 }
 
 export type ProxyClient = ReturnType<typeof useProxy>;

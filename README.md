@@ -69,7 +69,9 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-`@/` 指向 `src/`。玻璃控件来自 `src/components/liquid-glass/`。底栏使用 GlassTabs，切换时轻微淡入淡出，保留订阅草稿和滚动位置。策略组用 GlassAccordion 展开，节点列表直接在组内滚动。设置页用平面分组列表，打开详情和返回时保持页面亮度。样式约定位于 [design.md](design.md)。
+`@/` 指向 `src/`。玻璃控件来自 `src/components/liquid-glass/`。底栏使用 GlassTabs，切换页面时保留订阅草稿和滚动位置。策略组用 GlassAccordion 展开，节点列表直接在组内滚动。设置页用平面分组列表。样式约定位于 [design.md](design.md)。
+
+[AnimatedContent](src/components/AnimatedContent.tsx) 改编自 React Bits 的挂载动画。四个主页面、详情页及返回列表时，GSAP 让可见组件从下方依次上移淡入。底栏和全局背景保持挂载。开启系统减少动态效果后，页面直接显示。
 
 主页面和详情页标题使用 React Bits 的 `WarpText-JS-CSS`，共用一个 OGL 渲染器，进入页面时播放折射动画，再恢复为原生文字。没有 WebGL2 时，标题改用 CSS 动画。
 

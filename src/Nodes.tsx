@@ -49,7 +49,7 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
   const { progress } = delay;
 
   return (
-    <section className="page proxy">
+    <section className="page proxy" data-stagger="">
       <header className="flex min-h-10 items-center justify-between gap-3">
         <PageTitle>代理</PageTitle>
         {progress && !expanded.includes(progress.group) ? (
@@ -64,7 +64,7 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
       {delay.error && <p className="text-sm text-rose-700 dark:text-rose-300" role="alert">{delay.error}</p>}
       {visible.length === 0 ? <p className="hint">当前配置没有可用的策略组。</p> : (
         <GlassAccordion
-          variant="tiles" bounce={false} multiple
+          variant="tiles" bounce={false} multiple data-stagger=""
           value={expanded} onValueChange={onExpand}
         >
           {visible.map((group) => (

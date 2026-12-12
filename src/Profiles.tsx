@@ -53,7 +53,7 @@ export function Profiles({ client, add, view }: {
   const updating = busy === "refreshAllProfiles";
 
   return (
-    <section className="page profiles" aria-busy={locked}>
+    <section className="page profiles" aria-busy={locked} data-stagger="">
       <header className="flex items-center justify-between">
         <PageTitle>配置</PageTitle>
         <GlassDropdownMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
@@ -88,7 +88,7 @@ export function Profiles({ client, add, view }: {
           </div>
         </div>
       ) : (
-        <div className="grid min-w-0 gap-4">
+        <div className="grid min-w-0 gap-4" data-stagger="">
           {profiles.map((item) => {
             const selected = status.profile?.id === item.id;
             const syncing = updating || (busy === "refreshProfile" && busyId === item.id);
@@ -195,9 +195,9 @@ export function AddProfile({ client, back, url, setUrl }: {
   }
 
   return (
-    <section className="page">
+    <section className="page" data-stagger="">
       <DetailHeader title="添加配置" back={back} />
-      <form ref={form} className="block-section" noValidate onSubmit={(event) => {
+      <form ref={form} className="block-section" data-stagger="" noValidate onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}>
@@ -255,14 +255,16 @@ export function ProfileSource({ id, back }: { id: string; back: () => void }) {
   }, [id]);
 
   return (
-    <section className="page source">
+    <section className="page source" data-stagger="">
       <DetailHeader title="配置原文" back={back} />
       <p className="hint">原文可能含有密钥，请勿分享或截屏。</p>
-      {yaml === undefined ? (
-        <GlassCard material="tinted" className="bg-ice p-4" role="status">
-          {failed ? "无法读取配置原文。" : "正在读取…"}
-        </GlassCard>
-      ) : <pre className="source-code" tabIndex={0}>{yaml}</pre>}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {yaml === undefined ? (
+          <GlassCard material="tinted" className="bg-ice p-4" role="status">
+            {failed ? "无法读取配置原文。" : "正在读取…"}
+          </GlassCard>
+        ) : <pre className="source-code" tabIndex={0}>{yaml}</pre>}
+      </div>
     </section>
   );
 }

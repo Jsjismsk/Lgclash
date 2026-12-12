@@ -60,7 +60,7 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
   const { prefs } = useAppearance();
   if (detail === "theme") return <ThemePanel back={back} />;
   if (entry) return (
-    <section className="page">
+    <section className="page" data-stagger="">
       <DetailHeader title={entry.label} back={back} />
       {detail === "about" ? <About /> : detail === "general" ? <General {...preferences} /> : (
         <div className="empty-state my-auto pb-16">
@@ -72,7 +72,7 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
   );
 
   return (
-    <section className="page settings">
+    <section className="page settings" data-stagger="">
       <PageTitle>设置</PageTitle>
       {sections.map(({ title, items }) => (
         <section key={title} className="settings-section">
@@ -118,7 +118,7 @@ function About() {
     }
   }
   return (
-    <div className="about">
+    <div className="about" data-stagger="">
       <div className="grid justify-items-center gap-2 py-5 text-center">
         <img src={appIcon} width="100" height="100" alt="" />
         <h2 className="text-xl">Liquid Glass Proxy</h2>
@@ -149,7 +149,7 @@ function General({
 }: Preferences) {
   const { dark, ink } = useAppearance();
   return (
-    <div className="block-section">
+    <div className="block-section" data-stagger="">
       <div className="grid pb-3 [&_[data-theme]]:justify-between">
         <Switch
           theme={dark ? "dark" : "light"}

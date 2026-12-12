@@ -57,7 +57,7 @@ function Elapsed({ start, phase, live }: { start?: number; phase: string; live: 
   const seconds = start ? Math.max(0, Math.floor((time - start) / 1000)) : 0;
   const Icon = start ? ShieldCheck : Shield;
   return (
-    <div className="instrument">
+    <div className="instrument" data-stagger="">
       <div className="relay">
         <svg viewBox="-120 -120 240 240" stroke="currentColor" aria-hidden>
           {marks}
@@ -164,7 +164,7 @@ export function Home({
   const active = status.phase === "running";
   const label = busy === "start" ? "等待授权" : busy === "stop" ? "断开中" : phases[status.phase];
   return (
-    <section className="home" data-active={active}>
+    <section className="home" data-active={active} data-stagger="">
       <header className="topbar">
         <PageTitle>Liquid Glass</PageTitle>
         {status.profile && (
@@ -181,7 +181,7 @@ export function Home({
         )}
         <ConnectionDetails status={status} />
       </header>
-      <div className="connection">
+      <div className="connection" data-stagger="">
         <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />
         {traffic && (
           <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />

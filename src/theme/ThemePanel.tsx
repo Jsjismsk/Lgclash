@@ -26,7 +26,7 @@ function AccentPicker() {
   const [draft, setDraft] = useState<string | null>(null);
   const custom = !colors.some(([, hex]) => hex === accent);
   return (
-    <section aria-label="主题色" className="theme-section">
+    <section aria-label="主题色" className="theme-section" data-stagger="">
       <div className="theme-heading">
         <h2>主题色</h2>
         <label className="hex-field">
@@ -68,7 +68,7 @@ export function ThemePanel({ back }: { back: () => void }) {
   const tone = dark ? "dark" : "light";
 
   return (
-    <section className="page theme-panel">
+    <section className="page theme-panel" data-stagger="">
       <DetailHeader title="主题" back={back}>
         <GlassButton className="ml-auto bg-ice text-accent px-3! text-sm!" material="tinted"
           icon={<RotateCcw />} iconPosition="start" onClick={reset} disabled={pending}>
@@ -80,7 +80,7 @@ export function ThemePanel({ back }: { back: () => void }) {
         highlightClassName="bg-paper shadow-sm"
         className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[role=radio]]:gap-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!" />
       <AccentPicker />
-      <section className="theme-section" aria-label="背景">
+      <section className="theme-section" aria-label="背景" data-stagger="">
         <div className="theme-heading">
           <h2>背景</h2>
           <span className="text-sm text-ink">{names[selected]}</span>
@@ -91,7 +91,7 @@ export function ThemePanel({ back }: { back: () => void }) {
             event.target.value = "";
             if (choice) void setWallpaper(choice);
           }} />
-        <div className="wallpapers">
+        <div className="wallpapers" data-stagger="">
           {tiles.map(name => (
             <button className="wallpaper" key={name} type="button" data-background={name}
               aria-pressed={name === selected} disabled={name === "photo" && pending}

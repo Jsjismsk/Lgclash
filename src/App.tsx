@@ -1,5 +1,6 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { FileSliders, House, Settings2, Waypoints } from "lucide-react";
+import AnimatedContent from "@/components/AnimatedContent";
 import { GlassCard, GlassTabs, setGlassTempo } from "@/components/liquid-glass";
 import { Home as HomeScreen } from "@/Home";
 import { Profiles, AddProfile, ProfileSource } from "@/Profiles";
@@ -41,7 +42,6 @@ export default function App() {
   });
   const [url, setUrl] = useState("");
   const [expanded, setExpanded] = useState<string[]>([]);
-  const pane = useRef<HTMLDivElement>(null);
   const offsets = useRef(new Map<Route, number>());
   const nodeOffsets = useRef(new Map<string, number>());
   const [traffic, setTraffic] = useState(() => localStorage.getItem("traffic") !== "off");
@@ -65,10 +65,6 @@ export default function App() {
   }, [exiting]);
 
   useLayoutEffect(() => {
-    pane.current!.scrollTop = offsets.current.get(shown) ?? 0;
-  }, [shown]);
-
-  useLayoutEffect(() => {
     nodeOffsets.current.clear();
     offsets.current.delete("proxy");
     setExpanded([]);
@@ -82,8 +78,7 @@ export default function App() {
   const navigate = useCallback((next: Route) => {
     clearError();
     const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Only transitions between tabs fade. Opening a detail or returning to its
-    // list should never bleach the entire page in response to a button press.
+    // Detail navigation skips the outgoing fade. Every new route plays its own entrance.
     setRoute(({ shown }) => ({
       page: next,
       shown: instant || tab(shown) === tab(next) ? next : shown,
@@ -102,14 +97,17 @@ export default function App() {
     localStorage.setItem("interval", next);
   }, []);
 
+  if (!client.ready) return null;
+
   return (
     <div className="scene shell" data-page={currentTab} data-route={shown}>
       <main>
-        <div
+        <AnimatedContent
+          key={shown}
           className="pane"
+          initialScrollTop={offsets.current.get(shown)}
           inert={exiting}
           data-leaving={exiting || undefined}
-          ref={pane}
           onScroll={(event) => offsets.current.set(shown, event.currentTarget.scrollTop)}
         >
           {shown === "home" && (
@@ -150,7 +148,7 @@ export default function App() {
               setInterval={changeInterval}
             />
           )}
-        </div>
+        </AnimatedContent>
       </main>
       {client.error && (
         <GlassCard role="alert" material="tinted" className="error-banner bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-200">

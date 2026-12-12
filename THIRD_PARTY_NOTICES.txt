@@ -59,8 +59,12 @@ INTERFACE
 Liquid Glass UI by Bilal Abdullah Gürşen is included under the MIT License.
 https://github.com/bilalgursen/liquid-glass
 
-Page titles, backgrounds and profile sync indicators use React Bits
+Page transitions, titles, backgrounds and profile sync indicators use React Bits
 components by David Haz (notice 256).
+AnimatedContent uses GSAP 3.15.1 for its entrance animation.
+Copyright 2008-2026, GreenSock. All rights reserved.
+https://gsap.com/standard-license
+
 OGL by Nathan Gordon is distributed under the Unlicense.
 https://github.com/oframe/ogl
 
@@ -16352,7 +16356,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ========================================================================
 NOTICE 256
-React Bits — WarpText, LatticeLoader, DotGrid, Aurora, Silk, Galaxy,
+React Bits — AnimatedContent, WarpText, LatticeLoader, DotGrid, Aurora, Silk, Galaxy,
 GradientBlinds, LineWaves, Iridescence, LightRays, Waves and ShapeGrid
 https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md
 
