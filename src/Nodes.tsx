@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import {
-  Activity, Check, Globe2, Layers3, LocateFixed, Route, Shuffle, Square, Waypoints, Zap,
+  Activity, CircleCheck, Globe2, Layers3, LocateFixed, Route, Shuffle, Square, Waypoints, Zap,
 } from "lucide-react";
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from "@/components/liquid-glass";
+import { PageTitle } from "@/PageTitle";
+import { GlassButton, GlassButtonGroupItem } from "@/components/liquid-glass";
 import {
   GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger,
 } from "@/components/liquid-glass/glass-accordion";
@@ -50,7 +51,7 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
   return (
     <section className="page proxy">
       <header className="flex min-h-10 items-center justify-between gap-3">
-        <h1>代理</h1>
+        <PageTitle>代理</PageTitle>
         {progress && !expanded.includes(progress.group) ? (
           <GlassButton
             material="tinted" icon={<Square />} iconPosition="start"
@@ -163,66 +164,59 @@ function Nodes({ group, client, offsets, delay }: GroupProps & { group: ProxyGro
           {progress?.group === group.name ? "停止测试" : "测试延迟"}
         </GlassButton>
       </div>
-      {/* Keep one stationary glass surface. Only the rows inside it scroll. */}
-      <div className="node-window" style={{ height: Math.min(options.length, 9) * rowHeight + 8 }}>
-        <GlassButtonGroup
-          aria-label="代理节点"
-          orientation="vertical"
-          size="lg"
-          material="tinted"
-          className="min-h-0 w-full bg-ice text-ink"
-        >
-          <div
-            ref={list}
-            className="nodes"
-            onScroll={(event) => setTop(Math.floor(event.currentTarget.scrollTop / rowHeight))}
-          >
-            <div style={{ paddingTop: first * rowHeight, paddingBottom: (options.length - end) * rowHeight }}>
-              {options.slice(first, end).map((name) => {
-                const ms = delays.get(name);
-                const active = selected === name;
-                const protocol = group.types?.[name];
-                const pending = progress?.group === group.name && (!progress.name || progress.name === name);
-                return (
-                  <div key={name} className="node-row" style={{ height: rowHeight }}>
-                    <GlassButtonGroupItem
-                      aria-label={name}
-                      aria-pressed={active}
-                      disabled={locked || group.selectable === false}
-                      className="min-w-0! flex-1 justify-start! px-2! aria-pressed:text-accent disabled:opacity-100! aria-disabled:opacity-100!"
-                      onClick={() => {
-                        if (group.selectable !== false && !active) void run({ action: "selectProxy", group: group.name, name });
-                      }}
-                    >
-                      {active ? <Check aria-hidden /> : <Globe2 className="text-muted" aria-hidden />}
-                      <span className="grid min-w-0 text-left">
-                        <span className="truncate">{name}</span>
-                        {protocol && (
-                          <span className="truncate text-xs font-normal text-muted">
-                            {kinds[protocol]?.label ?? protocol}
-                          </span>
-                        )}
+      {/* The accordion tile supplies the glass. Only the clipped rows move. */}
+      <div
+        ref={list}
+        className="nodes"
+        role="group"
+        aria-label="代理节点"
+        style={{ height: Math.min(options.length, 9) * rowHeight }}
+        onScroll={(event) => setTop(Math.floor(event.currentTarget.scrollTop / rowHeight))}
+      >
+        <div style={{ paddingTop: first * rowHeight, paddingBottom: (options.length - end) * rowHeight }}>
+          {options.slice(first, end).map((name) => {
+            const ms = delays.get(name);
+            const active = selected === name;
+            const protocol = group.types?.[name];
+            const pending = progress?.group === group.name && (!progress.name || progress.name === name);
+            return (
+              <div key={name} className="node-row" style={{ height: rowHeight }}>
+                <GlassButtonGroupItem
+                  aria-label={name}
+                  aria-pressed={active}
+                  disabled={locked || group.selectable === false}
+                  className="min-h-12 min-w-0! flex-1 justify-start! px-2! text-[15px]! font-semibold aria-pressed:text-accent disabled:opacity-100! aria-disabled:opacity-100!"
+                  onClick={() => {
+                    if (group.selectable !== false && !active) void run({ action: "selectProxy", group: group.name, name });
+                  }}
+                >
+                  {active ? <CircleCheck className="fill-accent stroke-white" aria-hidden /> : <Globe2 className="text-muted" aria-hidden />}
+                  <span className="grid min-w-0 text-left">
+                    <span className="truncate">{name}</span>
+                    {protocol && (
+                      <span className="truncate text-xs font-normal text-muted">
+                        {kinds[protocol]?.label ?? protocol}
                       </span>
-                    </GlassButtonGroupItem>
-                    {!nonEndpoints.has(name) && (
-                      <GlassButtonGroupItem
-                        aria-label={`测试延迟 ${name}`}
-                        disabled={locked || !!progress}
-                        className="w-19 px-1! text-sm! font-medium tabular-nums disabled:opacity-100! aria-disabled:opacity-100!"
-                        onClick={() => void delay.test(group.name, name)}
-                      >
-                        {ms === undefined
-                          ? pending ? "…" : <Activity className="text-muted" aria-hidden />
-                          : ms > 0 ? <span className="text-success">{ms} ms</span>
-                          : <span className="text-rose-700">失败</span>}
-                      </GlassButtonGroupItem>
                     )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </GlassButtonGroup>
+                  </span>
+                </GlassButtonGroupItem>
+                {!nonEndpoints.has(name) && (
+                  <GlassButtonGroupItem
+                    aria-label={`测试延迟 ${name}`}
+                    disabled={locked || !!progress}
+                    className="min-h-12 w-19 px-1! text-sm! font-medium tabular-nums disabled:opacity-100! aria-disabled:opacity-100!"
+                    onClick={() => void delay.test(group.name, name)}
+                  >
+                    {ms === undefined
+                      ? pending ? "…" : <Activity className="text-muted" aria-hidden />
+                      : ms > 0 ? <span className="text-success">{ms} ms</span>
+                      : <span className="text-rose-700">失败</span>}
+                  </GlassButtonGroupItem>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

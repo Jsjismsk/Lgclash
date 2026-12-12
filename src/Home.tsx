@@ -2,6 +2,7 @@ import {
   ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined,
   CloudDownload, LoaderCircle, Shield, ShieldCheck, Waypoints,
 } from "lucide-react";
+import { PageTitle } from "@/PageTitle";
 import { useEffect, useState } from "react";
 import relay from "@/assets/relay.webp";
 import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
@@ -165,7 +166,7 @@ export function Home({
   return (
     <section className="home" data-active={active}>
       <header className="topbar">
-        <h1>Liquid Glass</h1>
+        <PageTitle>Liquid Glass</PageTitle>
         {status.profile && (
           <GlassButton
             material="tinted"
@@ -200,8 +201,9 @@ export function Home({
         {status.profile && !active ? (
           <GlassSlideToConfirm
             key={status.profile.id + (status.phase === "error" ? "-failed" : "")}
-            size="lg"
-            className="w-full max-w-80 bg-glacier text-ink"
+            size="xl"
+            className="max-w-[clamp(248px,70vw,272px)] bg-glacier font-semibold! text-ink!"
+            shimmer={false}
             fillClassName="bg-graphite text-white"
             disabled={locked && busy !== "start"}
             resetAfter={1500}

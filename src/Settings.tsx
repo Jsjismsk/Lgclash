@@ -3,6 +3,7 @@ import {
   Archive, ArrowUpRight, ArrowUpDown, ChartPie, ChevronRight, ChevronsUpDown, CloudCog,
   Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
 } from "lucide-react";
+import { PageTitle } from "@/PageTitle";
 import { version } from "../package.json";
 import appIcon from "@/assets/icon.webp";
 import {
@@ -70,7 +71,7 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
 
   return (
     <section className="page settings">
-      <h1>设置</h1>
+      <PageTitle>设置</PageTitle>
       {sections.map(({ title, items }) => (
         <div key={title} className="block-section">
           <h2 className="pl-3 text-muted">{title}</h2>

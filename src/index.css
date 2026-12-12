@@ -8,6 +8,8 @@
   width: 100%;
   max-width: var(--container-app);
   height: 100dvh;
+  /* The glass tab canvas extends past the viewport. Only the pane should scroll. */
+  overflow: clip;
   display: flex;
   flex-direction: column;
   margin-inline: auto;
@@ -68,7 +70,7 @@
 .home:has(.mode-picker) .connection { padding-block: 12px; }
 .home:has(.mode-picker) .traffic { margin-bottom: 20px; }
 .home:has(.mode-picker):has(.traffic) .relay {
-  width: clamp(128px, min(70vw, 34dvh, 100dvh - 508px), 310px);
+  width: clamp(128px, min(70vw, 34dvh, 100dvh - 548px), 310px);
 }
 .instrument { gap: clamp(8px, 1.8dvh, 20px); }
 .relay {
@@ -186,25 +188,25 @@
 .page.proxy { gap: 16px; }
 .node-browser { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
 .node-heading { justify-content: space-between; }
-.node-window {
-  display: grid;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  isolation: isolate;
-  max-height: 48dvh;
-}
 .nodes {
-  flex: 1;
+  max-height: 48dvh;
   overflow: hidden auto;
   overflow-anchor: none;
   scrollbar-width: thin;
   contain: layout paint;
-  border-radius: 20px;
 }
 .node-row {
+  position: relative;
   display: flex;
   align-items: center;
 }
-.node-row + .node-row { border-top: 1px solid var(--color-rule); }
+.node-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 8px auto 32px;
+  height: 1px;
+  background: var(--color-rule);
+}
 @media (max-height: 720px) {
   .shell {
     padding-block: calc(env(safe-area-inset-top, 0px) + 8px)
@@ -220,7 +222,7 @@
   .page { gap: 20px; }
   .mode-picker { margin-top: 10px; }
   .home:has(.mode-picker):has(.traffic) .relay {
-    width: clamp(112px, min(31dvh, 100dvh - 438px), 214px);
+    width: clamp(112px, min(31dvh, 100dvh - 478px), 214px);
   }
   .home:has(.mode-picker) .connection { gap: 8px; }
   .home:has(.mode-picker) .traffic { margin-bottom: 16px; }
@@ -229,7 +231,7 @@
   .topbar h1 { font-size: var(--text-lg); }
 }
 @media (max-height: 575px) {
-  .connection { padding-block: 8px; gap: 8px; }
+  .connection, .home:has(.mode-picker) .connection { padding-block: 8px; gap: 8px; }
   .relay { width: 136px; }
   .speed strong { font-size: var(--text-lg); }
 }

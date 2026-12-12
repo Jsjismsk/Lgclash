@@ -4,6 +4,7 @@ import {
   CheckCircle2, Circle, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
   RefreshCw, Trash2,
 } from "lucide-react";
+import { PageTitle } from "@/PageTitle";
 import {
   GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard,
 } from "@/components/liquid-glass";
@@ -42,7 +43,7 @@ export function Profiles({ client, add, view }: {
   return (
     <section className="page profiles">
       <header className="flex items-center justify-between">
-        <h1>配置</h1>
+        <PageTitle>配置</PageTitle>
         <GlassMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
           <GlassButtonGroup aria-label="配置管理" material="tinted" size="lg" className="bg-glacier text-accent">
             <GlassButtonGroupItem
@@ -79,64 +80,60 @@ export function Profiles({ client, add, view }: {
             const selected = status.profile?.id === item.id;
             const syncing = updating || (busy === "refreshProfile" && busyId === item.id);
             return (
-              <div key={item.id} className="flex min-w-0 items-center gap-2">
-                <GlassButton
-                  aria-label={`使用 ${item.name}`}
-                  aria-pressed={selected}
-                  size="lg"
+              <GlassMenu
+                key={item.id}
+                open={menu === item.id}
+                onOpenChange={(open) => setMenu(open ? item.id : null)}
+              >
+                <GlassButtonGroup
+                  aria-label={item.name}
                   material="tinted"
-                  icon={selected ? <CheckCircle2 /> : <Circle />}
-                  iconPosition="start"
-                  className="min-w-0! flex-1 justify-start! bg-ice px-4! text-ink aria-pressed:bg-glacier aria-pressed:text-accent"
-                  disabled={frozen && !selected}
-                  onClick={() => {
-                    if (!selected && !frozen) void run({ action: "selectProfile", id: item.id });
-                  }}
+                  size="lg"
+                  className={selected ? "min-w-0 bg-glacier text-accent" : "min-w-0 bg-ice text-ink"}
                 >
-                  <span className="grid min-w-0 text-left">
-                    <span className="truncate leading-tight">{item.name}</span>
-                    <span className="truncate text-xs font-normal text-muted">
-                      {syncing ? "同步中…" : `更新于 ${stamp.format(item.updatedAt)}`}
-                    </span>
-                  </span>
-                </GlassButton>
-                <GlassMenu
-                  open={menu === item.id}
-                  onOpenChange={(open) => setMenu(open ? item.id : null)}
-                >
-                  <GlassButtonGroup
-                    aria-label={item.name}
-                    material="tinted"
-                    size="lg"
-                    className="bg-ice text-ink"
+                  <GlassButtonGroupItem
+                    aria-label={`使用 ${item.name}`}
+                    aria-pressed={selected}
+                    className="min-w-0! flex-1 justify-start! px-3!"
+                    disabled={frozen && !selected}
+                    onClick={() => {
+                      if (!selected && !frozen) void run({ action: "selectProfile", id: item.id });
+                    }}
                   >
-                    <GlassButtonGroupItem
-                      aria-label={`同步 ${item.name}`}
-                      className="px-3!"
-                      disabled={frozen}
-                      onClick={() => void run({ action: "refreshProfile", id: item.id })}
-                    >
-                      <RefreshCw className={syncing ? "animate-spin" : ""} />
+                    {selected ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}
+                    <span className="grid min-w-0 text-left">
+                      <span className="truncate leading-tight">{item.name}</span>
+                      <span className="truncate text-xs font-normal text-muted">
+                        {syncing ? "同步中…" : `更新于 ${stamp.format(item.updatedAt)}`}
+                      </span>
+                    </span>
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupItem
+                    aria-label={`同步 ${item.name}`}
+                    className="px-3!"
+                    disabled={frozen}
+                    onClick={() => void run({ action: "refreshProfile", id: item.id })}
+                  >
+                    <RefreshCw className={syncing ? "animate-spin" : ""} />
+                  </GlassButtonGroupItem>
+                  <GlassButtonGroupSeparator />
+                  <GlassMenuTrigger asChild>
+                    <GlassButtonGroupItem aria-label={`更多操作 ${item.name}`} className="px-3!">
+                      <Ellipsis />
                     </GlassButtonGroupItem>
-                    <GlassButtonGroupSeparator />
-                    <GlassMenuTrigger asChild>
-                      <GlassButtonGroupItem aria-label={`更多操作 ${item.name}`} className="px-3!">
-                        <Ellipsis />
-                      </GlassButtonGroupItem>
-                    </GlassMenuTrigger>
-                  </GlassButtonGroup>
-                  <GlassMenuContent align="end">
-                    <GlassMenuGroup>
-                      <GlassMenuLabel><span className="block max-w-44 truncate">{item.name}</span></GlassMenuLabel>
-                      <GlassMenuItem onSelect={() => view(item.id)}><FileCode2 />查看原文</GlassMenuItem>
-                    </GlassMenuGroup>
-                    <GlassMenuSeparator />
-                    <GlassMenuItem destructive disabled={frozen} onSelect={() => setRemoving(item)}>
-                      <Trash2 />删除配置
-                    </GlassMenuItem>
-                  </GlassMenuContent>
-                </GlassMenu>
-              </div>
+                  </GlassMenuTrigger>
+                </GlassButtonGroup>
+                <GlassMenuContent align="end">
+                  <GlassMenuGroup>
+                    <GlassMenuLabel><span className="block max-w-44 truncate">{item.name}</span></GlassMenuLabel>
+                    <GlassMenuItem onSelect={() => view(item.id)}><FileCode2 />查看原文</GlassMenuItem>
+                  </GlassMenuGroup>
+                  <GlassMenuSeparator />
+                  <GlassMenuItem destructive disabled={frozen} onSelect={() => setRemoving(item)}>
+                    <Trash2 />删除配置
+                  </GlassMenuItem>
+                </GlassMenuContent>
+              </GlassMenu>
             );
           })}
           {status.phase === "running" && <p className="hint">断开代理后即可切换或修改配置。</p>}

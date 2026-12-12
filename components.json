@@ -3,6 +3,9 @@
   "style": "new-york",
   "rsc": false,
   "tsx": true,
+  "registries": {
+    "@react-bits": "https://reactbits.dev/r/{name}.json"
+  },
   "tailwind": {
     "config": "",
     "css": "src/index.css",

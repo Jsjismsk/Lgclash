@@ -12,7 +12,10 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ }],
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: "gsap", test: /node_modules[\\/](gsap|@gsap[\\/]react)[\\/]/ },
+          ],
         },
       },
     },
