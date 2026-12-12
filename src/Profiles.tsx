@@ -61,7 +61,7 @@ export function Profiles({ client, add, view }: {
             <GlassButtonGroupItem
               aria-label="更新所有配置"
               aria-busy={updating}
-              className="px-3!"
+              className="px-3! text-download"
               disabled={!profiles.length || frozen}
               onClick={() => void run({ action: "refreshAllProfiles" })}
             >
@@ -81,7 +81,7 @@ export function Profiles({ client, add, view }: {
       </header>
       {!profiles.length ? (
         <div className="empty-state my-auto pb-16">
-          <Files size={44} strokeWidth={1.45} className="text-accent" aria-hidden />
+          <Files size={44} strokeWidth={1.45} className="text-deep" aria-hidden />
           <div className="grid gap-2">
             <h2>暂无配置</h2>
             <p className="hint">点右上角的加号，添加订阅链接。</p>
@@ -119,7 +119,7 @@ export function Profiles({ client, add, view }: {
                   <GlassButtonGroupItem
                     aria-label={`同步 ${item.name}`}
                     aria-busy={syncing}
-                    className="px-3!"
+                    className="px-3! text-download"
                     disabled={frozen}
                     onClick={() => void run({ action: "refreshProfile", id: item.id })}
                   >

@@ -15,58 +15,76 @@
   justify-content: space-between;
 }
 
-.hex-field {
-  display: flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 10px;
+.palette-count {
+  margin-left: 10px;
   color: var(--color-muted);
-  background: var(--color-list);
-  font: 500 13px var(--font-display);
+  font-size: var(--text-sm);
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
 }
-
-.hex-field input {
-  width: 6.6ch;
-  text-align: end;
-  text-transform: uppercase;
-  outline: none;
-}
-
-.hex-field:focus-within { box-shadow: 0 0 0 2px var(--color-accent); }
 
 .swatches {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   margin-inline: -4px;
-  justify-content: space-between;
 }
 
 .color-swatch {
   display: grid;
   place-items: center;
-  position: relative;
-  width: min(14.28%, 48px);
-  height: 44px;
+  height: 46px;
   cursor: pointer;
   border-radius: 50%;
 }
 
 .color-swatch > span {
-  display: grid;
-  place-items: center;
-  width: clamp(30px, 8.8vw, 38px);
+  width: min(74%, 38px);
   aspect-ratio: 1;
   border-radius: 50%;
-  color: white;
-  box-shadow: inset 0 1px 2px #ffffff45, inset 0 -1px 2px #0001;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 10%, transparent);
 }
-.color-swatch:is([aria-pressed="true"], [data-selected], :focus-within) > span {
-  outline: 2px solid var(--color-accent);
+.color-swatch[aria-pressed="true"] > span {
+  outline: 2px solid var(--color-ink);
   outline-offset: 3px;
 }
 
-.spectrum > span {
-  background: conic-gradient(#e05b80, #f0b939, #36b09c, #4194ee, #8850cf, #e05b80);
+.palette-editor {
+  display: grid;
+  grid-template-columns: clamp(88px, 29vw, 120px) minmax(0, 1fr);
+  gap: clamp(10px, 4vw, 24px);
+  align-items: center;
+}
+
+.orb-preview { aspect-ratio: 1; }
+.hex-field, .spectrum {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--color-list);
+}
+.hex-field {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  gap: 6px;
+  font: 500 15px var(--font-display);
+}
+.hex-field span { color: var(--color-muted); }
+.hex-field input {
+  width: 6.6ch;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.hex-field:focus-within, .spectrum:focus-within { box-shadow: 0 0 0 2px var(--color-accent); }
+
+.spectrum {
+  position: relative;
+  justify-content: center;
+  width: 44px;
+  background: var(--color-glacier);
+  color: var(--color-deep);
 }
 .spectrum input {
   position: absolute;

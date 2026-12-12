@@ -1,10 +1,12 @@
 import { useRef, useState } from "react";
-import { Check, ImagePlus, Moon, Pipette, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
+import { Check, ImagePlus, Minus, Moon, Pipette, Plus, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
 import { DetailHeader } from "@/Detail";
-import { GlassButton, GlassTabs } from "@/components/liquid-glass";
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from "@/components/liquid-glass";
 import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
-import { isHex, useAppearance } from "./appearance";
+import { Orb } from "./Orb";
+import { defaultColors, isHex } from "./palette";
+import { useAppearance } from "./appearance";
 import { preview } from "./Background";
 import { backgrounds, effects, type Background } from "./effects";
 import "./theme.css";
@@ -14,48 +16,91 @@ const modes = [
   { value: "dark", label: "深色", icon: <Moon aria-hidden /> },
   { value: "system", label: "跟随系统", icon: <Smartphone aria-hidden /> },
 ] as const;
-const colors = [
-  ["靛蓝", "#3356ae"], ["紫罗兰", "#804cc8"], ["莓果", "#cc467f"],
-  ["珊瑚", "#df593c"], ["琥珀", "#c6891c"], ["青绿", "#008576"],
-];
 const tiles: Background[] = ["photo", "solid", ...effects];
 const names = { ...backgrounds, photo: "相册图片", solid: "纯色" };
 
-function AccentPicker() {
-  const { prefs: { accent }, update } = useAppearance();
+const role = (index: number) => index ? `辅助色 ${index}` : "主色";
+
+function PaletteEditor({ index, select }: { index: number; select: (i: number) => void }) {
+  const { prefs: { colors }, update } = useAppearance();
   const [draft, setDraft] = useState<string | null>(null);
-  const custom = !colors.some(([, hex]) => hex === accent);
+  const current = colors[index];
+
+  function change(color: string) {
+    if (!isHex(color)) return;
+    update({ colors: colors.map((old, i) => i === index ? color.toLowerCase() : old) });
+  }
+  function remove() {
+    if (colors.length <= 1) return;
+    update({ colors: colors.filter((_, i) => i !== index) });
+    select(Math.min(index, colors.length - 2));
+  }
+  function add() {
+    const color = defaultColors.find(hex => !colors.includes(hex));
+    if (!color) return;
+    update({ colors: [...colors, color] });
+    select(colors.length);
+  }
+  function promote() {
+    update({ colors: [current, ...colors.filter((_, i) => i !== index)] });
+    select(0);
+  }
+
   return (
-    <section aria-label="主题色" className="theme-section" data-stagger="">
+    <section aria-label="主题色" className="theme-section palette" data-stagger="">
       <div className="theme-heading">
-        <h2>主题色</h2>
-        <label className="hex-field">
-          <span>#</span>
-          <input aria-label="主题色十六进制值" autoComplete="off" spellCheck={false}
-            value={draft ?? accent.slice(1)} maxLength={7}
-            onChange={event => {
-              const text = event.target.value.replace(/^#/, "").slice(0, 6);
-              setDraft(text);
-              if (isHex("#" + text)) update({ accent: "#" + text.toLowerCase() });
-            }}
-            onFocus={event => event.target.select()}
-            onBlur={() => setDraft(null)}
-            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
-          />
-        </label>
+        <h2>主题色<span className="palette-count">{colors.length} / {defaultColors.length}</span></h2>
+        <GlassButtonGroup aria-label="编辑主题色" material="tinted" className="bg-ice text-accent">
+          <GlassButtonGroupItem aria-label="移除颜色" disabled={colors.length === 1} onClick={remove}>
+            <Minus />
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem aria-label="添加颜色" disabled={colors.length === defaultColors.length} onClick={add}>
+            <Plus />
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
       </div>
       <div className="swatches">
-        {colors.map(([title, hex]) => (
-          <button key={hex} className="color-swatch" type="button" aria-label={title}
-            aria-pressed={accent === hex} onClick={() => update({ accent: hex })}>
-            <span style={{ background: hex }}>{accent === hex && <Check aria-hidden size={17} strokeWidth={3} />}</span>
+        {colors.map((color, i) => (
+          <button key={i} className="color-swatch" type="button" aria-label={role(i)}
+            aria-description={color} aria-pressed={index === i} onClick={() => select(i)}>
+            <span style={{ background: color }} />
           </button>
         ))}
-        <label className="color-swatch spectrum" data-selected={custom || undefined}>
-          <span><Pipette size={16} aria-hidden /></span>
-          <input aria-label="自定义主题色" type="color" value={accent}
-            onChange={event => update({ accent: event.target.value.toLowerCase() })} />
-        </label>
+      </div>
+      <div className="palette-editor">
+        <div className="orb-preview"><Orb /></div>
+        <div className="grid min-w-0 gap-1">
+          <div className="theme-heading min-h-8">
+            <span className="text-sm font-semibold">{role(index)}</span>
+            {index !== 0 && (
+              <GlassButton material="tinted" size="sm" className="bg-ice text-accent text-sm!" onClick={promote}>
+                设为主色
+              </GlassButton>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="hex-field">
+              <span>#</span>
+              <input aria-label="主题色十六进制值" autoComplete="off" spellCheck={false}
+                autoCapitalize="characters" value={draft ?? current.slice(1)} maxLength={7}
+                onChange={event => {
+                  const text = event.target.value.replace(/^#/, "").slice(0, 6);
+                  setDraft(text);
+                  change("#" + text);
+                }}
+                onFocus={event => event.target.select()}
+                onBlur={() => setDraft(null)}
+                onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+              />
+            </label>
+            <label className="spectrum">
+              <Pipette size={17} aria-hidden />
+              <input aria-label="自定义主题色" type="color" value={current}
+                onChange={event => change(event.target.value)} />
+            </label>
+          </div>
+        </div>
       </div>
     </section>
   );
@@ -63,6 +108,7 @@ function AccentPicker() {
 
 export function ThemePanel({ back }: { back: () => void }) {
   const { prefs, update, dark, ink, reset, pending, error, photo, setWallpaper, reduceMotion } = useAppearance();
+  const [index, select] = useState(0);
   const file = useRef<HTMLInputElement>(null);
   const selected = prefs.background;
   const tone = dark ? "dark" : "light";
@@ -71,7 +117,7 @@ export function ThemePanel({ back }: { back: () => void }) {
     <section className="page theme-panel" data-stagger="">
       <DetailHeader title="主题" back={back}>
         <GlassButton className="ml-auto bg-ice text-accent px-3! text-sm!" material="tinted"
-          icon={<RotateCcw />} iconPosition="start" onClick={reset} disabled={pending}>
+          icon={<RotateCcw />} iconPosition="start" onClick={() => { select(0); reset(); }} disabled={pending}>
           恢复默认
         </GlassButton>
       </DetailHeader>
@@ -79,7 +125,7 @@ export function ThemePanel({ back }: { back: () => void }) {
         options={modes} onValueChange={mode => update({ mode })}
         highlightClassName="bg-paper shadow-sm"
         className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[role=radio]]:gap-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!" />
-      <AccentPicker />
+      <PaletteEditor index={index} select={select} />
       <section className="theme-section" aria-label="背景" data-stagger="">
         <div className="theme-heading">
           <h2>背景</h2>

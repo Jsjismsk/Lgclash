@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
 import { useEffect, useState } from "react";
-import relay from "@/assets/relay.webp";
+import { Orb } from "@/theme/Orb";
 import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
 import {
   GlassDialog,
@@ -63,11 +63,11 @@ function Elapsed({ start, phase, live }: { start?: number; phase: string; live: 
           {marks}
           {start && <path d="M0 -120v10" strokeWidth="3" className="second" transform={`rotate(${seconds * 6})`} />}
         </svg>
-        <img src={relay} width="720" height="720" alt="" fetchPriority="high" />
-        <div className="phase" role="status">
-          <Icon size={22} strokeWidth={1.7} aria-hidden />
-          {phase}
-        </div>
+        <Orb connected={!!start} />
+      </div>
+      <div className="phase" role="status">
+        <Icon size={17} strokeWidth={1.9} aria-hidden />
+        {phase}
       </div>
       <div className="timer" role="timer" aria-label="连接时长">
         <GlassCounter value={Math.floor(seconds / 3600)} format={clockFormat} />

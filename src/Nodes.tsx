@@ -23,7 +23,7 @@ function GroupIcon({ group }: { group: ProxyGroup }) {
   const [failed, setFailed] = useState("");
   const Icon = kinds[group.type]?.Icon ?? Layers3;
   return (
-    <span className="grid size-9 shrink-0 place-items-center text-accent" data-glass-skip="">
+    <span className="grid size-9 shrink-0 place-items-center text-deep" data-glass-skip="">
       {group.icon?.startsWith("https://") && group.icon !== failed ? (
         <img
           src={group.icon} alt="" width="32" height="32" loading="lazy"
@@ -133,7 +133,7 @@ function Nodes({ group, open, client, offsets, delay }: GroupProps & { group: Pr
         )}
         <GlassButton
           material="tinted"
-          className="bg-glacier px-3! text-accent disabled:opacity-100! aria-disabled:opacity-100!"
+          className="bg-glacier px-3! text-download disabled:opacity-100! aria-disabled:opacity-100!"
           icon={progress?.group === group.name ? <Square /> : <Activity />}
           iconPosition="start"
           disabled={progress ? progress.group !== group.name : locked}

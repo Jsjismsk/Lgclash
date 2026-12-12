@@ -39,7 +39,7 @@ export function EffectScene({ name, dark, accent }: { name: Effect; dark: boolea
     case "DotGrid":
       return <DotGrid dotSize={3} gap={19} shockRadius={340} clickShock
         baseColor={dark ? "#354256" : "#cdd7e6"}
-        activeColor={accent === "#3356ae" ? "#416ce5" : accent} />;
+        activeColor={accent} />;
     case "Aurora":
       return <Aurora {...shared} dpr={1} speed={0.62} height={0.67} layers={2}
         colorStops={["#7043ff", "#26dbcf", "#4571fa", "#ed77da"]} />;

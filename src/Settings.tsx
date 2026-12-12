@@ -86,7 +86,9 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
                   {id === "language" && <span className="text-sm text-muted">简体中文</span>}
                   {id === "theme" && (
                     <span className="flex items-center gap-2 text-sm text-muted">
-                      <span className="size-3 rounded-full ring-1 ring-rule" style={{ background: prefs.accent }} />
+                      <span className="palette-sample" aria-hidden>
+                        {prefs.colors.map((color, i) => <span key={i} style={{ background: color }} />)}
+                      </span>
                       {{ light: "浅色", dark: "深色", system: "跟随系统" }[prefs.mode]}
                     </span>
                   )}

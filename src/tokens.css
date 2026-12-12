@@ -3,13 +3,16 @@
   --color-ink: #171a20;
   --color-muted: #5d6572;
   --color-rule: #dce1e9;
-  --color-list: #f5f6f8;
-  --color-list-icon: #424956;
+  --color-list: color-mix(in srgb, var(--glass-light) 5%, var(--list-base));
   --color-chevron: #858d9b;
-  --color-ice: #eef3f9;
-  --color-glacier: #e1e9f4;
-  --color-graphite: #253447;
-  --color-accent: #3356ae;
+  --color-ice: color-mix(in srgb, var(--glass-cool) 6%, var(--list-base));
+  --color-glacier: color-mix(in srgb, var(--color-download) 11%, var(--color-paper));
+  --color-graphite: var(--accent-fill);
+  --color-accent: #98403c;
+  --color-secondary: #9e443c;
+  --color-upload: #805126;
+  --color-download: #2a54c8;
+  --color-deep: #193d9b;
   --color-accent-2: #d9e6ff;
   --color-focus: #2f52a8;
   --color-success: #037765;
@@ -27,6 +30,10 @@
 :root {
   color-scheme: light;
   --marks: #b4bcc7;
+  --list-base: #f5f6f8;
+  --glass-light: #ffe0b3;
+  --glass-cool: #93f1ff;
+  --accent-fill: #98403c;
   --container-app: 520px;
   --gutter: clamp(16px, 6vw, 32px);
   --color-focus: var(--color-accent);
@@ -39,18 +46,8 @@
   --color-ink: #f1f4fa;
   --color-muted: #b1bdcf;
   --color-rule: #394250;
-  --color-list: #1d2430;
-  --color-list-icon: #d1dbec;
   --color-chevron: #929db1;
-  --color-ice: #202a38;
-  --color-glacier: #263246;
-  --color-graphite: #36527e;
   --color-success: #62debf;
   --marks: #78889f;
-}
-
-:root[data-custom-accent] {
-  --color-ice: color-mix(in srgb, var(--color-accent) 7%, var(--color-paper));
-  --color-glacier: color-mix(in srgb, var(--color-accent) 14%, var(--color-paper));
-  --color-graphite: var(--accent-fill);
+  --list-base: #1d2430;
 }

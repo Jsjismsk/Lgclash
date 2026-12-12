@@ -2,25 +2,24 @@ import {
   createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode,
 } from "react";
 import { android, request } from "@/proxy";
+import { defaultColors, paletteRoles, readColors, readableColor } from "./palette";
 import { effects, type Background } from "./effects";
 import { loadWallpaper, removeWallpaper, saveWallpaper } from "./wallpaper";
 
 export type Mode = "system" | "light" | "dark";
 type Preference = {
   mode: Mode;
-  accent: string;
+  colors: string[];
   background: Background;
   intensity: number;
   motion: boolean;
 };
 
 const defaults: Preference = {
-  mode: "system", accent: "#3356ae", background: "DotGrid", intensity: 70, motion: true,
+  mode: "system", colors: defaultColors, background: "DotGrid", intensity: 70, motion: true,
 };
 const scheme = matchMedia("(prefers-color-scheme: dark)");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-export const isHex = (value: unknown): value is string =>
-  typeof value === "string" && /^#[a-f\d]{6}$/i.test(value);
 
 function readSettings(): Preference {
   try {
@@ -28,27 +27,13 @@ function readSettings(): Preference {
     return {
       mode: ["system", "dark", "light"].includes(saved.mode) ? saved.mode : defaults.mode,
       background: [...effects, "solid", "photo"].includes(saved.background) ? saved.background : defaults.background,
-      accent: isHex(saved.accent) ? saved.accent.toLowerCase() : defaults.accent,
+      colors: readColors(saved.colors, saved.accent),
       intensity: Number.isFinite(saved.intensity) ? Math.min(100, Math.max(10, saved.intensity)) : defaults.intensity,
       motion: saved.motion !== false,
     };
   } catch {
     return defaults;
   }
-}
-
-// Preserve the user's hue while keeping small labels readable on tinted glass.
-function readableColor(hex: string, dark: boolean) {
-  const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
-  for (let step = 0; step <= 20; step++) {
-    const adjusted = rgb.map(n => Math.round(n + ((dark ? 255 : 0) - n) * step / 20));
-    const [r, g, b] = adjusted.map(n => n <= 10 ? n / 3294.6 : ((n / 255 + 0.055) / 1.055) ** 2.4);
-    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-    if (dark ? y >= 0.48 : y <= 0.12) {
-      return "#" + adjusted.map(n => n.toString(16).padStart(2, "0")).join("");
-    }
-  }
-  return hex;
 }
 
 function useSettings() {
@@ -59,7 +44,7 @@ function useSettings() {
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
   const dark = prefs.mode === "system" ? deviceDark : prefs.mode === "dark";
-  const ink = readableColor(prefs.accent, dark);
+  const ink = readableColor(prefs.colors[0], dark);
   const update = (next: Partial<Preference>) => setPrefs(prev => ({ ...prev, ...next }));
 
   useLayoutEffect(() => {
@@ -67,10 +52,16 @@ function useSettings() {
     root.classList.toggle("dark", dark);
     root.dataset.theme = dark ? "dark" : "light";
     root.style.setProperty("--color-accent", ink);
-    root.style.setProperty("--accent-fill", readableColor(prefs.accent, false));
-    root.toggleAttribute("data-custom-accent", prefs.accent !== defaults.accent);
+    const [main, accent, warm, glow, cool, blue, base] = paletteRoles(prefs.colors);
+    root.style.setProperty("--accent-fill", readableColor(main, false));
+    root.style.setProperty("--color-secondary", readableColor(accent, dark));
+    root.style.setProperty("--color-upload", readableColor(warm, dark));
+    root.style.setProperty("--glass-light", glow);
+    root.style.setProperty("--glass-cool", cool);
+    root.style.setProperty("--color-download", readableColor(blue, dark));
+    root.style.setProperty("--color-deep", readableColor(base, dark));
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#10141c" : "#ffffff");
-  }, [dark, ink, prefs.accent]);
+  }, [dark, ink, prefs.colors]);
 
   useEffect(() => {
     try { localStorage.setItem("appearance", JSON.stringify(prefs)); }
