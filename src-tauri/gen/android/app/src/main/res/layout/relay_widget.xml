@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/relay_widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:contentDescription="@string/app_name">
+
+    <!-- The ring fills 87.5% of its canvas, giving a 56dp mark at full size. -->
+    <ImageView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:adjustViewBounds="true"
+        android:importantForAccessibility="no"
+        android:maxWidth="64dp"
+        android:maxHeight="64dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/relay_ring" />
+</FrameLayout>

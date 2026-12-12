@@ -42,8 +42,13 @@ const initial: Status = {
 };
 const android = isTauri() && /Android/i.test(navigator.userAgent);
 
-function request<T>(request: Command | { action: "stats" | "status" }) {
+function request<T>(request: Command | { action: "stats" | "status" | "pinRelayWidget" }) {
   return invoke<T>("proxy_request", { request });
+}
+
+export async function requestDesktopIcon() {
+  if (!android) return false;
+  return (await request<{ requested: boolean }>({ action: "pinRelayWidget" })).requested;
 }
 
 export function useProxy(trafficVisible: boolean) {

@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">"Liquid Glass Proxy"</string>
     <string name="main_activity_title">"Liquid Glass Proxy"</string>
+    <string name="relay_widget_name">透明中继环</string>
 </resources>

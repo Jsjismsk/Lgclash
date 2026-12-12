@@ -28,6 +28,7 @@ pub enum Request {
     Stop,
     SetMode { mode: String },
     SelectProxy { group: String, name: String },
+    PinRelayWidget,
 }
 
 #[tauri::command]
@@ -43,6 +44,7 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
         Stop => ("stop", json!({})),
         SetMode { mode } => ("setMode", json!({ "mode": mode })),
         SelectProxy { group, name } => ("selectProxy", json!({ "group": group, "name": name })),
+        PinRelayWidget => ("pinRelayWidget", json!({})),
     };
     state
         .0

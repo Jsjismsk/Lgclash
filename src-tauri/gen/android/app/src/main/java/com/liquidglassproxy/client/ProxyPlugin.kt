@@ -2,6 +2,8 @@ package com.liquidglassproxy.client
 
 import android.Manifest
 import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.VpnService
@@ -13,6 +15,7 @@ import app.tauri.annotation.Permission
 import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 
 @TauriPlugin(permissions = [
@@ -20,6 +23,24 @@ import app.tauri.plugin.Plugin
 ])
 class ProxyPlugin(private val host: Activity) : Plugin(host) {
     private val app = host.applicationContext
+
+    @Command
+    fun pinRelayWidget(invoke: Invoke) {
+        host.runOnUiThread {
+            val manager = AppWidgetManager.getInstance(host)
+            val requested = try {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    manager.isRequestPinAppWidgetSupported &&
+                    manager.requestPinAppWidget(ComponentName(host, RelayWidget::class.java), null, null)
+            } catch (_: IllegalStateException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            // The launcher owns confirmation. This only reports dispatch.
+            invoke.resolve(JSObject().put("requested", requested))
+        }
+    }
 
     private fun command(invoke: Invoke, operation: ProxyRuntime.() -> Unit = {}) {
         ProxyRuntime.execute(app, invoke) {

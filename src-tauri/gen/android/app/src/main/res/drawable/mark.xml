@@ -1,5 +1,4 @@
-<!-- The ring spans 72% of the source. Its 63dp diameter sits inside the
-     66dp safe circle while the graphite backdrop extends past the mask. -->
+<!-- Keep the splash artwork inside Android 12's central two-thirds mask. -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/relay_ring"
-    android:inset="9.5%" />
+    android:inset="17%" />

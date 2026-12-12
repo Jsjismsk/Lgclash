@@ -1,4 +1,5 @@
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:width="48dp" android:height="48dp"
-        android:gravity="center" android:drawable="@drawable/relay_ring" />
-</layer-list>
+<!-- AdaptiveIconDrawable paints an opaque base even for transparent layers. -->
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/relay_ring"
+    android:filter="true"
+    android:gravity="fill" />
