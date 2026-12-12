@@ -84,6 +84,13 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     appView = webView
+    // Keep CSS pixels tied to the current Android window and display density.
+    // Do not override the user's system font size or intercept touch events.
+    webView.settings.apply {
+      setSupportZoom(false)
+      builtInZoomControls = false
+      displayZoomControls = false
+    }
     webView.setBackgroundColor(surfaceColor)
     if (Build.VERSION.SDK_INT >= 35) {
       webView.requestedFrameRate = View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
