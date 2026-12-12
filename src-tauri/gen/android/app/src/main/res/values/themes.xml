@@ -1,0 +1,5 @@
+<resources>
+    <style name="Theme.liquid_glass_proxy" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">#1F4171</item>
+    </style>
+</resources>

@@ -1,0 +1,143 @@
+package com.liquidglassproxy.client
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSObject
+import mobilecore.Mobilecore
+import org.json.JSONArray
+import java.util.UUID
+import java.util.concurrent.Executors
+
+// One queue owns the core, profile files and service state. The Activity may be
+// recreated independently, or be absent while a notification action is handled.
+internal object ProxyRuntime {
+    private val worker = Executors.newSingleThreadExecutor()
+    private lateinit var profiles: ProfileStore
+    private var pending: String? = null
+    private var service: ProxyVpnService? = null
+    private var error: String? = null
+    private var startedAt = 0L
+
+    fun execute(context: Context, invoke: Invoke, task: ProxyRuntime.() -> Unit) {
+        worker.execute {
+            try {
+                if (!::profiles.isInitialized) profiles = ProfileStore(context)
+                task()
+            } catch (e: ProxyError) {
+                invoke.reject(e.message)
+            } catch (_: Exception) {
+                // Messages from the core or HTTP stack may contain credentials.
+                invoke.reject("操作失败，请检查本地存储和代理配置后重试。")
+            }
+        }
+    }
+
+    fun stats(): JSObject {
+        val phase = when {
+            service != null -> "running"
+            pending != null -> "starting"
+            error != null -> "error"
+            else -> "stopped"
+        }
+        val result = if (service != null) JSObject(Mobilecore.stats()).put("startedAt", startedAt)
+            else JSObject().put("upTotal", 0L).put("downTotal", 0L)
+        error?.let { result.put("error", it) }
+        return result.put("phase", phase)
+    }
+
+    fun status(): JSObject {
+        val result = stats().put("mode", profiles.mode)
+        profiles.profile?.let { result.put("profile", it) }
+        return result.put("groups", groups())
+    }
+
+    private fun groups() = if (service == null) profiles.groups() else JSONArray(Mobilecore.groups())
+
+    fun editProfile(action: ProfileStore.() -> Unit) {
+        if (service != null || pending != null) throw ProxyError("请先断开代理再修改配置。")
+        profiles.action()
+        error = null
+    }
+
+    fun changeMode(mode: String) {
+        if (mode !in setOf("rule", "global", "direct")) throw ProxyError("未知的代理模式。")
+        if (service != null) Mobilecore.setMode(mode)
+        profiles.updateMode(mode)
+    }
+
+    fun select(group: String, name: String) {
+        val items = groups()
+        val valid = (0 until items.length()).any { index ->
+            val item = items.getJSONObject(index)
+            item.getString("name") == group && item.getJSONArray("options").containsName(name)
+        }
+        if (!valid) throw ProxyError("节点不可用，请刷新配置。")
+        if (service != null) Mobilecore.selectProxy(group, name)
+        profiles.select(group, name)
+    }
+
+    fun checkReady() {
+        if (profiles.profile == null) throw ProxyError("请先导入配置。")
+        if (service != null || pending != null) throw ProxyError("代理已启动。")
+    }
+
+    fun launch(context: Context) {
+        checkReady()
+        val id = UUID.randomUUID().toString()
+        val intent = Intent(context, ProxyVpnService::class.java).putExtra("session", id)
+        try {
+            checkNotNull(ContextCompat.startForegroundService(context, intent))
+        } catch (_: Exception) {
+            throw ProxyError("无法启动代理服务，请回到应用前台并检查 VPN 权限。")
+        }
+        pending = id
+        error = null
+    }
+
+    fun connect(vpn: ProxyVpnService, session: String?, startId: Int, foreground: Boolean) {
+        worker.execute {
+            // An earlier start request may have been cancelled before Android bound the service.
+            if (session == null || session != pending) {
+                if (service !== vpn) vpn.stopSelfResult(startId)
+                return@execute
+            }
+            pending = null
+            if (!foreground) {
+                error = "无法启动前台服务，请检查系统设置后重试。"
+                vpn.stopSelfResult(startId)
+                return@execute
+            }
+            service = vpn
+            try {
+                vpn.open(profiles)
+                startedAt = System.currentTimeMillis()
+            } catch (e: ProxyError) {
+                disconnect(e.message)
+            } catch (_: Exception) {
+                disconnect("内核启动失败，请检查配置、网络及设备的 VPN 设置。")
+            }
+        }
+    }
+
+    fun ended(vpn: ProxyVpnService, reason: String? = null) {
+        worker.execute {
+            if (service === vpn) disconnect(reason)
+        }
+    }
+
+    fun disconnect(reason: String? = null) {
+        pending = null
+        error = reason
+        val vpn = service ?: return
+        service = null
+        try {
+            Mobilecore.stop()
+        } catch (_: Exception) {
+            error = "内核停止异常，已关闭 VPN。请重新打开应用。"
+        } finally {
+            vpn.closeTunnel()
+        }
+    }
+}

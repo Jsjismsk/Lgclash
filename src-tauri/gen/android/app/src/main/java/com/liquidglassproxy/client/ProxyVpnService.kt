@@ -1,0 +1,97 @@
+package com.liquidglassproxy.client
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import mobilecore.Protector
+
+class ProxyVpnService : VpnService() {
+    private var tunnel: ParcelFileDescriptor? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == STOP) {
+            ProxyRuntime.ended(this)
+            stopSelfResult(startId)
+        } else {
+            val foreground = try {
+                startForeground(NOTIFICATION, notification("正在连接…"))
+                true
+            } catch (_: Exception) {
+                false
+            }
+            ProxyRuntime.connect(this, intent?.getStringExtra("session"), startId, foreground)
+        }
+        return START_NOT_STICKY
+    }
+
+    internal fun open(profiles: ProfileStore) {
+        if (prepare(this) != null) throw ProxyError("VPN 授权已失效，请重新授权。")
+        // Leaving IPv6 unconfigured keeps it blocked by Android until the
+        // core supports a matching route.
+        val device = Builder().setSession("Liquid Glass Proxy")
+            .setMtu(1500)
+            .addAddress("172.19.0.1", 30)
+            .addDnsServer("172.19.0.2")
+            .addRoute("0.0.0.0", 0)
+            .addDisallowedApplication(packageName)
+            .establish() ?: throw ProxyError("无法建立 VPN，请检查是否有其他 VPN 正在运行。")
+        tunnel = device
+        // Kotlin owns this descriptor. The core duplicates it and owns its copy.
+        profiles.start(device.fd, Protector { fd -> protect(fd.toInt()) })
+        startForeground(NOTIFICATION, notification("代理已连接"))
+    }
+
+    override fun onRevoke() {
+        ProxyRuntime.ended(this, "VPN 授权已撤销，请重新连接。")
+    }
+
+    override fun onDestroy() {
+        ProxyRuntime.ended(this)
+        super.onDestroy()
+    }
+
+    internal fun closeTunnel() {
+        try {
+            tunnel?.close()
+        } catch (_: java.io.IOException) {
+            // Android may have already revoked the underlying interface.
+        } finally {
+            tunnel = null
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    private fun notification(status: String): Notification {
+        if (Build.VERSION.SDK_INT >= 26) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(CHANNEL, "代理连接", NotificationManager.IMPORTANCE_LOW)
+            )
+        }
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        val launch = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        val stop = Intent(this, ProxyVpnService::class.java).setAction(STOP)
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle("Liquid Glass Proxy")
+            .setContentText(status)
+            .setContentIntent(PendingIntent.getActivity(this, 0, launch, flags))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "断开", PendingIntent.getService(this, 1, stop, flags))
+            .build()
+    }
+
+    private companion object {
+        const val CHANNEL = "proxy_vpn"
+        const val NOTIFICATION = 1001
+        const val STOP = "com.liquidglassproxy.client.STOP"
+    }
+}
