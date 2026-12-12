@@ -38,7 +38,11 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-`@/` 指向 `src/`。玻璃控件来自 `src/components/liquid-glass/`。底栏使用 GlassTabs，切换页面时保留订阅草稿和滚动位置。策略组用 GlassAccordion 展开，节点列表直接在组内滚动。设置页用平面分组列表。样式约定位于 [design.md](../design.md)。
+请求页从 Android 10 起支持来源应用图标。用独立测试应用在 VPN 内发起 TCP、UDP 和 DNS 请求，检查名称、包名和图标，验证切换应用及清空记录后不会沿用上次的归属。共享 UID、不可见应用和无法识别的系统请求使用通用图标。
+
+备份格式使用 PBKDF2-HMAC-SHA256 派生密钥和 AES-256-GCM，文件头参与认证。恢复时先验证候选配置并写入临时目录，最后提交配置索引。明文负载上限为 16 MiB，最多 64 份配置。请使用临时空设备验证恢复、取消、密码错误及文件损坏。备份的 JVM 单元测试位于 `src-tauri/gen/android/app/src/test`。
+
+`@/` 指向 `src/`。玻璃控件来自 `src/components/liquid-glass/`。底栏使用 GlassTabs，切换页面时保留订阅草稿和滚动位置。策略组通过 UI SDK Accordion 展开，每组共用一块 Liquid Glass 的 GlassLayer，内部仅渲染可见节点和少量缓冲行。设置页用平面分组列表。样式约定位于 [design.md](../design.md)。
 
 主页和取色预览共用 React Bits [Strands](../src/components/Strands.jsx)。点按光球可触发脉冲，连接后光带起伏和速度增加。切到后台或滚出视口时暂停绘制，系统开启减少动态效果时静止，WebGL2 不可用时显示同色系静态图形。
 
@@ -79,6 +83,6 @@ mise exec -- pnpm android:release
 
 ## 统一延迟
 
-在「代理」展开策略组后点「测试延迟」可测试组内的可用选项，点节点右侧波形或毫秒数可单独测试。使用 Mihomo 统一延迟，测试目标为 `https://www.gstatic.com/generate_204`，单节点超时 5 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
+在「代理」展开策略组后点「测试延迟」可测试组内的可用选项，点节点右侧波形或毫秒数可单独测试。使用 Mihomo 统一延迟，测试目标为 `https://www.gstatic.com/generate_204`，单节点默认超时 5 秒，可在高级配置中改为 3、10 或 15 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
 
 VPN 只接管其他应用的 IPv4 流量，IPv6 未启用。应用接管 TUN、监听端口和控制器等设置。内置 GeoSite 和国家级 GeoIP 数据库，常规规则校验无需额外访问 GitHub。显式使用 `geodata-mode: true` 的 GeoIP 规则、ASN 数据和远程提供器仍可能需要联网下载。详见 [内核说明](../mobile-core/README.md)。

@@ -15,8 +15,10 @@ mise exec -- ./build-android.sh
 
 - 一个进程只运行一个 Mihomo 实例。先停止代理再校验新配置。
 - 接受含节点或提供器的 Mihomo YAML。提供器支持内联数据或 HTTPS，单次下载限制为 16 MiB。应用接管监听端口、控制器、证书信任、TUN 和运行模式。没有规则时使用 `MATCH,GLOBAL`。
-- Android 负责建立 IPv4 VPN，地址为 `172.19.0.1/30`，DNS 为 `172.19.0.2`，MTU 为 1500。Go 使用复制的文件描述符，停止后由 Kotlin 关闭原描述符。应用通过 `VpnService.protect` 保护外连套接字。
+- Android 负责建立 IPv4 VPN，地址为 `172.19.0.1/30`，DNS 为 `172.19.0.2`，MTU 默认 1500，可在 1280 到 9000 之间设置，Android 与 Go 使用同一值。Go 使用复制的文件描述符，停止后由 Kotlin 关闭原描述符。应用通过 `VpnService.protect` 保护外连套接字。
 - 代理组接口依照配置顺序返回可见的手动选择、自动选择、故障转移和负载均衡组，以及各组的图标、节点类型和当前选择。仅手动组支持选中节点。远程提供器的节点在启动时加载。流量统计以本次连接累计的字节数为准。
+- `ConfigureNetwork` 只对启动时的临时配置应用 TCP 并发、IPv4 私有地址直连、默认 DNS 与 MTU 参数。订阅原文及下载校验相互独立。访问控制由 Android 建立 VPN 时应用。内核只返回已注册提供器的名称、数量和类型，更新时由原提供器处理地址和凭据。
+- Android 10 起在原始 TUN 地址和端口可用时，异步请求系统识别来源 UID。DNS 使用当前查询上下文并行查找。为避免极快的本地应答在系统识别前释放 UDP 端口，查询到达后预留最多 5 毫秒，其中包含解析耗时。普通转发无需等待。限制同时查询数为 16，无法归属时不猜测。应用名与图标由 Android 按需分批读取，不写入请求历史文件。
 - 请求记录限当前 VPN 会话。普通与 DNS 两类各保留最近 300 条，停机时清空，仅保存在内存。普通记录按 TCP 连接或 UDP 会话计数，包含最终拨号失败，无法分辨同一连接内的多个 HTTP 请求。DNS 记录来自 TUN 转交内核的查询，回答仅展示 IP 和 CNAME。应用自行加密的 DNS 查询只能看到外层连接。
 - `RequestLog(kind, revision)` 的分类为 `normal` 和 `dns`。首次传 0，之后使用该分类返回的版本号。未变化时仅返回状态、数量和版本号。读取普通记录时刷新活动连接的字节数。`ClearRequestLog(kind)` 仅清空指定分类，保留现有连接。
 
@@ -27,7 +29,7 @@ Android 在校验新配置前，将 `app/src/main/assets/geo/` 下的数据库�
 - [GeoSite.dat](https://github.com/MetaCubeX/meta-rules-dat/tree/7861fb5f47989d7d3b438d78cd139c5e28fd3a7b) 提供域名分类。
 - [IP Geolocation by DB-IP](https://db-ip.com/) 提供 2026 年 12 月版 [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite)，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。国家库不含特殊分组，使用该库时顶层和子规则中的 `GEOIP,private`、`SRC-GEOIP,private` 交由 Mihomo 的 LAN 匹配器处理。其他非国家标签需要对应的专用数据。
 
-数据库随版本更新。更新文件时同步核对 `geodata_test.go` 中的原始文件 SHA-256、来源和许可说明。显式设置 `geodata-mode: true` 的配置仍使用 Mihomo 的 GeoIP.dat 机制。
+数据库随版本更新。更新文件时同步核对 `geodata_test.go` 和 Android `ResourceFiles.kt` 中的原始文件 SHA-256、来源和许可说明。显式设置 `geodata-mode: true` 的配置仍使用 Mihomo 的 GeoIP.dat 机制。
 
 ## 验证范围
 
