@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+body {
+  color: #f1f5f9;
+  background:
+    radial-gradient(ellipse at 28% 24%, #234970 0%, transparent 55%),
+    radial-gradient(ellipse at 72% 72%, #26345e 0%, transparent 55%),
+    #111827;
+}
