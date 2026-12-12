@@ -96,13 +96,12 @@ func TestRequestUDP(t *testing.T) {
 	}
 	defer server.Close()
 	port := uint16(server.LocalAddr().(*net.UDPAddr).Port)
-	SetConnectionOwner(testOwner(func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
+	release := holdOwner(t, func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
 		if protocol == 17 && sport == 44223 && dport == int64(port) && net.IP(dst).String() == "127.0.0.1" {
 			return 10124
 		}
 		return -1
-	}))
-	t.Cleanup(func() { SetConnectionOwner(nil) })
+	})
 	if err := Start(sample, t.TempDir(), int64(vpnPair(t)[0]), guardFunc(func(int64) bool { return true }), "direct"); err != nil {
 		t.Fatal(err)
 	}
@@ -132,9 +131,15 @@ func TestRequestUDP(t *testing.T) {
 	// Read only after the exchange. A polling-only implementation would lose
 	// the entry as soon as the handler finishes.
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); {
-		items := *readRequests(t, "normal", 0).Items
+		log := readRequests(t, "normal", 0)
+		items := *log.Items
 		if len(items) == 1 && items[0].Status == "closed" {
-			e := items[0]
+			release()
+			next := readRequests(t, "normal", log.Revision)
+			if items[0].UID != 0 || next.Items == nil || len(*next.Items) != 1 {
+				t.Fatal("closed UDP record did not receive its late owner")
+			}
+			e := (*next.Items)[0]
 			if e.UID != 10124 || e.Network != "UDP" || e.Host != "127.0.0.1" || e.Upload != 4 || e.Download != 4 ||
 				!slices.Equal(e.Chains, []string{"DIRECT"}) {
 				t.Fatalf("unexpected UDP record: %+v", e)

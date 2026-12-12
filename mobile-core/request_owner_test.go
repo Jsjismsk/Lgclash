@@ -3,8 +3,11 @@ package mobilecore
 import (
 	"net"
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
+	"time"
 
 	C "github.com/metacubex/mihomo/constant"
 )
@@ -15,37 +18,118 @@ func (f testOwner) Lookup(proto int64, src []byte, sport int64, dst []byte, dpor
 	return f(proto, src, sport, dst, dport)
 }
 
+func waitForOwners(t *testing.T) {
+	t.Helper()
+	for deadline := time.Now().Add(time.Second); len(ownerSlots) > 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("owner lookup did not finish")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// Model a blocked Android Binder call. The relay must finish without it.
+func holdOwner(t *testing.T, lookup testOwner) func() {
+	t.Helper()
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	SetConnectionOwner(testOwner(func(proto int64, src []byte, sport int64, dst []byte, dport int64) int64 {
+		select {
+		case <-gate:
+			return lookup(proto, src, sport, dst, dport)
+		case <-time.After(4 * time.Second):
+			return -1
+		}
+	}))
+	t.Cleanup(func() {
+		SetConnectionOwner(nil)
+		release()
+		waitForOwners(t)
+	})
+	return func() {
+		release()
+		waitForOwners(t)
+	}
+}
+
 func TestFlowOwner(t *testing.T) {
 	m := &C.Metadata{
 		Type: C.TUN, NetWork: C.TCP,
 		SrcIP: netip.MustParseAddr("172.19.0.1"), SrcPort: 47001,
 		DstIP: netip.MustParseAddr("198.18.0.15"), DstPort: 443,
 	}
-	if flowOwner(m) != 0 {
+	if flowOwner(m) != nil {
 		t.Fatal("owner should be unknown without Android support")
 	}
-	calls := 0
+	var calls atomic.Int32
 	SetConnectionOwner(testOwner(func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
-		calls++
 		if protocol != syscall.IPPROTO_TCP || net.IP(src).String() != "172.19.0.1" || sport != 47001 ||
 			net.IP(dst).String() != "198.18.0.15" || dport != 443 {
-			t.Fatal("unexpected owner lookup")
+			return -1
 		}
-		if calls > 1 {
+		if calls.Add(1) > 1 {
 			return -1
 		}
 		return 10123
 	}))
 	t.Cleanup(func() { SetConnectionOwner(nil) })
-	if flowOwner(m) != 10123 || flowOwner(m) != 0 {
+	first := flowOwner(m)
+	waitForOwners(t)
+	second := flowOwner(m)
+	waitForOwners(t)
+	if first == nil || first.Load() != 10123 || second == nil || second.Load() != 0 {
 		t.Fatal("must not reuse an earlier UID for the same socket tuple")
 	}
 	m.Type = C.INNER
-	if flowOwner(m) != 0 {
+	if flowOwner(m) != nil {
 		t.Fatal("internal connections have no TUN owner")
 	}
 	m.Type, m.DstIP, m.Host = C.TUN, netip.Addr{}, "test.invalid"
-	if flowOwner(m) != 0 || calls != 2 {
+	if flowOwner(m) != nil || calls.Load() != 2 {
 		t.Fatal("must not look up guessed IPs for missing tuples")
+	}
+}
+
+func TestFlowOwnerBurst(t *testing.T) {
+	release := holdOwner(t, func(int64, []byte, int64, []byte, int64) int64 { return 10123 })
+	f := ownerFlow{syscall.IPPROTO_UDP, netip.MustParseAddrPort("172.19.0.1:4567"), netip.MustParseAddrPort("172.19.0.2:53")}
+	for range cap(ownerSlots) {
+		if f.startLookup() == nil {
+			t.Fatal("lookup unexpectedly dropped")
+		}
+	}
+	if f.startLookup() != nil {
+		t.Fatal("burst must not queue more owner lookups")
+	}
+	release()
+}
+
+func TestFlowOwnerIsolation(t *testing.T) {
+	for _, action := range []string{"clear", "restart", "evict"} {
+		t.Run(action, func(t *testing.T) {
+			resetHistory(true)
+			defer resetHistory(false)
+			release := holdOwner(t, func(int64, []byte, int64, []byte, int64) int64 { return 10123 })
+			f := ownerFlow{syscall.IPPROTO_TCP, netip.MustParseAddrPort("172.19.0.1:4567"), netip.MustParseAddrPort("192.0.2.1:443")}
+			result := f.startLookup()
+			history.normal.add(time.Now(), &requestEntry{owner: result})
+			switch action {
+			case "clear":
+				ClearRequestLog("normal")
+			case "restart":
+				resetHistory(false)
+				resetHistory(true)
+			case "evict":
+				for range requestLimit - 1 {
+					history.normal.add(time.Now(), &requestEntry{})
+				}
+			}
+			history.normal.add(time.Now(), &requestEntry{Host: "new.invalid"})
+			s := readRequests(t, "normal", 0)
+			release()
+			if result == nil || result.Load() != 10123 || readRequests(t, "normal", s.Revision).Items != nil {
+				t.Fatal("late owner result leaked into replacement history")
+			}
+		})
 	}
 }

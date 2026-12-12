@@ -1,6 +1,7 @@
 package mobilecore
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -39,5 +40,36 @@ func TestNetworkSettings(t *testing.T) {
 	}
 	if Resources() != "[]" || UpdateResource("DNS", "") == nil {
 		t.Fatal("resource controls available offline")
+	}
+}
+
+func TestResourceInventory(t *testing.T) {
+	const profile = `
+proxy-providers:
+  nodes:
+    type: inline
+    payload:
+      - {name: Local, type: http, server: 127.0.0.1, port: 8080}
+rule-providers:
+  sites:
+    type: inline
+    behavior: domain
+    payload: [example.test]
+rules:
+  - RULE-SET,sites,DIRECT
+  - MATCH,GLOBAL
+`
+	cfg, err := parseProfile(profile, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	active = cfg
+	defer func() { active = nil; release(cfg) }()
+	var list []resource
+	if err := json.Unmarshal([]byte(Resources()), &list); err != nil || len(list) != 2 || list[0].Name != "nodes" || list[1].Name != "sites" || list[0].Kind != "Proxy" || list[1].Kind != "Rule" || list[0].Remote || list[1].Remote {
+		t.Fatalf("unexpected resources: %#v", list)
+	}
+	if UpdateResource("Proxy", "nodes") == nil || UpdateResource("Rule", "sites") == nil || UpdateResource("Proxy", "unknown") == nil {
+		t.Fatal("updating inline or missing provider should fail")
 	}
 }

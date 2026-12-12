@@ -39,28 +39,38 @@ type ownerFlow struct {
 // Skip attribution rather than queuing packets during a burst of Binder calls.
 var ownerSlots = make(chan struct{}, 16)
 
-func (f ownerFlow) uid() int64 {
+func (f ownerFlow) startLookup() *atomic.Int64 {
 	owner := ownerLookup.Load()
 	if owner == nil || !f.local.IsValid() || !f.remote.IsValid() || f.local.Port() == 0 || f.remote.Port() == 0 {
-		return 0
+		return nil
 	}
 	select {
 	case ownerSlots <- struct{}{}:
-		defer func() { <-ownerSlots }()
 	default:
-		return 0
+		return nil
 	}
-	uid := (*owner).Lookup(f.protocol, f.local.Addr().Unmap().AsSlice(), int64(f.local.Port()),
-		f.remote.Addr().Unmap().AsSlice(), int64(f.remote.Port()))
-	if uid <= 0 || uid > 1<<31-1 {
-		return 0
-	}
-	return uid
+
+	// Dispatch immediately, while even a cached DNS answer's socket is alive.
+	// The relay resumes at dispatch, never waiting for the Android Binder call.
+	// Each lookup owns one result cell, never a reusable tuple or history slot.
+	result := new(atomic.Int64)
+	started := make(chan struct{})
+	go func() {
+		defer func() { <-ownerSlots }()
+		local, remote := f.local.Addr().Unmap().AsSlice(), f.remote.Addr().Unmap().AsSlice()
+		close(started)
+		uid := (*owner).Lookup(f.protocol, local, int64(f.local.Port()), remote, int64(f.remote.Port()))
+		if uid > 0 && uid <= 1<<31-1 {
+			result.Store(uid)
+		}
+	}()
+	<-started
+	return result
 }
 
-func flowOwner(m *C.Metadata) int64 {
+func flowOwner(m *C.Metadata) *atomic.Int64 {
 	if m.Type != C.TUN {
-		return 0
+		return nil
 	}
 	flow := ownerFlow{local: m.SourceAddrPort(), remote: m.AddrPort()}
 	switch m.NetWork {
@@ -69,9 +79,9 @@ func flowOwner(m *C.Metadata) int64 {
 	case C.UDP:
 		flow.protocol = syscall.IPPROTO_UDP
 	default:
-		return 0
+		return nil
 	}
-	return flow.uid()
+	return flow.startLookup()
 }
 
 // TUN DNS bypasses the normal tunnel. Carry its exact tuple through the

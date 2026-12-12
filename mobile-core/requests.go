@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -21,6 +22,7 @@ const requestLimit = 300
 // Keep only presentation fields. Never retain a tracker, metadata, raw DNS
 // packet, DNS text record, URL, or the underlying dial/resolver error.
 type requestEntry struct {
+	owner       *atomic.Int64
 	ID          string   `json:"id"`
 	Time        int64    `json:"time"`
 	Host        string   `json:"host"`
@@ -94,10 +96,20 @@ func (r *requestRing) add(start time.Time, entry *requestEntry) int {
 	return slot
 }
 
-// Read atomic byte totals only when the normal list is actually requested.
-// The relay completion hook supplies final totals after tracker removal.
-func (r *requestRing) refreshTotals() {
+// Merge late owner results only when reading this list. Clearing history or
+// reusing a slot discards its result cell, even while the OS call is in flight.
+func (r *requestRing) refresh() {
 	for i, e := range r.slots[:r.size] {
+		if e.owner != nil {
+			if uid := e.owner.Load(); uid > 0 {
+				updated := *e
+				updated.UID, updated.owner = uid, nil
+				e = &updated
+				r.slots[i] = e
+				r.revision++
+			}
+		}
+		// The relay completion hook supplies final totals after tracker removal.
 		if e.Status != "active" {
 			continue
 		}
@@ -123,12 +135,11 @@ func RequestLog(kind string, revision int64) string {
 	r := &history.normal
 	if kind == "dns" {
 		r = &history.dns
-	} else if kind == "normal" {
-		r.refreshTotals()
-	} else {
+	} else if kind != "normal" {
 		history.Unlock()
 		return `{"running":false,"revision":0,"normalCount":0,"dnsCount":0,"items":[]}`
 	}
+	r.refresh()
 	snapshot := requestSnapshot{Running: history.running, Revision: r.revision,
 		NormalCount: history.normal.size, DNSCount: history.dns.size}
 	if revision == 0 || revision != r.revision {
@@ -170,7 +181,7 @@ func logLabel(s string) string {
 	return strings.Clone(s)
 }
 
-func observeRequest(start time.Time, uid int64, m *C.Metadata, rule C.Rule, proxy C.Proxy, tracker statistic.Tracker) func() {
+func observeRequest(start time.Time, owner *atomic.Int64, m *C.Metadata, rule C.Rule, proxy C.Proxy, tracker statistic.Tracker) func() {
 	if m.Type != C.TUN {
 		return func() {}
 	}
@@ -178,7 +189,7 @@ func observeRequest(start time.Time, uid int64, m *C.Metadata, rule C.Rule, prox
 	if host == "" && m.DstIP.IsValid() {
 		host = m.DstIP.String()
 	}
-	e := &requestEntry{Time: start.UnixMilli(), Host: logLabel(host), UID: uid, Network: strings.ToUpper(m.NetWork.String())}
+	e := &requestEntry{Time: start.UnixMilli(), Host: logLabel(host), owner: owner, Network: strings.ToUpper(m.NetWork.String())}
 	if m.SourceValid() {
 		e.Source = m.SourceAddress()
 	}
@@ -241,10 +252,10 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 	start := time.Now()
 	// The UDP relay runs in its own goroutine, not on the packet dispatcher.
 	flow, _ := ctx.Value(dnsFlowKey{}).(ownerFlow)
-	uid := flow.uid()
+	owner := flow.startLookup()
 	reply, err := s.Service.ServeMsg(ctx, msg)
 	entry := &requestEntry{
-		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")), UID: uid,
+		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")), owner: owner,
 		QueryType: dns.Type(q.Qtype).String(), Duration: time.Since(start).Milliseconds(),
 		Status: "SERVFAIL",
 	}

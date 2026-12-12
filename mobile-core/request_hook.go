@@ -15,9 +15,9 @@ import (
 func init() {
 	tunnel.BeginMobileRequest = func(m *C.Metadata) func(C.Rule, C.Proxy, statistic.Tracker) func() {
 		start := time.Now()
-		uid := flowOwner(m)
+		owner := flowOwner(m)
 		return func(rule C.Rule, proxy C.Proxy, tracker statistic.Tracker) func() {
-			return observeRequest(start, uid, m, rule, proxy, tracker)
+			return observeRequest(start, owner, m, rule, proxy, tracker)
 		}
 	}
 }
