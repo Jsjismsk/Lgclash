@@ -47,7 +47,7 @@
 <p align="center">
   <img src="docs/images/home.webp" width="32%" alt="主页显示连接时长、实时上下行速率和代理模式">
   <img src="docs/images/requests.webp" width="32%" alt="请求页实时显示来源应用图标、测试域名、连接状态和代理链">
-  <img src="docs/images/theme.webp" width="32%" alt="深色主题下的七色光球和动态背景选择">
+  <img src="docs/images/theme.webp" width="32%" alt="深色主题下的七色光球与弹出式二维取色板">
 </p>
 
 </details>
