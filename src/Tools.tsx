@@ -111,9 +111,13 @@ export function Usage({ running }: { running: boolean }) {
     if (!android) return;
     let active = true;
     let timer: number;
+    let reading = false;
     async function sample() {
-      if (!document.hidden) await fetchDays();
-      if (active && running) timer = window.setTimeout(sample, 4000);
+      if (document.hidden || reading || !active) return;
+      reading = true;
+      await fetchDays();
+      reading = false;
+      if (active && running && !document.hidden) timer = window.setTimeout(sample, 4000);
     }
     function resume() {
       if (document.hidden) return;

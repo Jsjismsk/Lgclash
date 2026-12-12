@@ -75,6 +75,7 @@ export type NetworkSettings = {
 };
 
 type Query =
+  | { action: "setLanguage"; english: boolean }
   | { action: "installedApps" | "networkSettings" | "resources" }
   | { action: "appIcons"; packages: string[] }
   | { action: "requestApps"; uids: number[] }
@@ -127,6 +128,17 @@ export function useProxy(trafficVisible: boolean) {
     setBusy(command);
     setError("");
     try {
+      if (command.action === "selectProxy") {
+        // The native selector validates and persists the change. Keep untouched
+        // groups referentially stable, even for profiles with thousands of nodes.
+        const { phase, upTotal, downTotal, startedAt, error } = await request<Stats>(command);
+        setStatus(old => old && ({
+          ...old, phase, upTotal, downTotal, startedAt, error,
+          groups: old.groups.map(group => group.name === command.group
+            ? { ...group, selected: command.name } : group),
+        }));
+        return true;
+      }
       const next = await request<Status>(command);
       setStatus(next);
       if (next.warning) setError(next.warning);

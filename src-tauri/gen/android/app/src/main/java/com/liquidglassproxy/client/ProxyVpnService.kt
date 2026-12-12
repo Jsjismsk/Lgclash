@@ -1,10 +1,12 @@
 package com.liquidglassproxy.client
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -21,7 +23,7 @@ class ProxyVpnService : VpnService() {
             stopSelfResult(startId)
         } else {
             val foreground = try {
-                startForeground(NOTIFICATION, notification("正在连接…"))
+                startForeground(NOTIFICATION, notification(connected = false))
                 true
             } catch (_: Exception) {
                 false
@@ -48,7 +50,19 @@ class ProxyVpnService : VpnService() {
         tunnel = device
         // Kotlin owns this descriptor. The core duplicates it and owns its copy.
         profiles.start(device.fd, Protector { fd -> protect(fd.toInt()) })
-        startForeground(NOTIFICATION, notification("代理已连接"))
+        startForeground(NOTIFICATION, notification(connected = true))
+    }
+
+    // Serialized with open/closeTunnel by ProxyRuntime. Updating the existing
+    // notification must never restart the service or affect the VPN session.
+    internal fun refreshLanguage() {
+        if (tunnel == null) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        runCatching {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(connected = true))
+        }
     }
 
     override fun onRevoke() {
@@ -72,10 +86,16 @@ class ProxyVpnService : VpnService() {
         }
     }
 
-    private fun notification(status: String): Notification {
+    private fun notification(connected: Boolean): Notification {
+        val english = getSharedPreferences("prompts", MODE_PRIVATE).getBoolean("english", false)
+        val status = if (connected) {
+            if (english) "Proxy connected" else "代理已连接"
+        } else {
+            if (english) "Connecting…" else "正在连接…"
+        }
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(CHANNEL, "代理连接", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL, if (english) "Proxy connection" else "代理连接", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -89,7 +109,8 @@ class ProxyVpnService : VpnService() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "断开", PendingIntent.getService(this, 1, stop, flags))
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, if (english) "Disconnect" else "断开",
+                PendingIntent.getService(this, 1, stop, flags))
             .build()
     }
 

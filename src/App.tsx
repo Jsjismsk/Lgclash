@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FileSliders, House, Settings2, Waypoints } from "lucide-react";
 import AnimatedContent from "@/components/AnimatedContent";
 import { GlassCard, GlassTabs, setGlassTempo } from "@/components/liquid-glass";
@@ -7,8 +7,8 @@ import { Profiles, AddProfile, ProfileSource } from "@/Profiles";
 import { Proxies } from "@/Nodes";
 import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
-import { t, useLocale } from "@/locale";
-import { intervals, useProxy } from "@/proxy";
+import { nativeMessage, t, useLocale } from "@/locale";
+import { android, intervals, request, useProxy } from "@/proxy";
 
 setGlassTempo("quick");
 
@@ -36,10 +36,12 @@ const navigation = () => pages().map(({ value, title, Icon }) => ({
 
 const Home = memo(HomeScreen);
 
-
 export default function App() {
   const locale = useLocale();
   useLayoutEffect(() => { document.documentElement.lang = t("zh-CN", "en"); }, [locale]);
+  useEffect(() => {
+    if (android) void request({ action: "setLanguage", english: document.documentElement.lang === "en" }).catch(() => {});
+  }, [locale]);
   const [{ page, shown }, setRoute] = useState<{ page: Route; shown: Route }>({
     page: "home", shown: "home",
   });
@@ -55,6 +57,8 @@ export default function App() {
   const delay = useDelayTest(client.status);
   const { profile } = client.status;
   const currentTab = tab(shown);
+  const showProxy = !!profile;
+  const tabs = useMemo(() => navigation().filter(item => showProxy || item.value !== "proxy"), [locale, showProxy]);
   const exiting = shown !== page;
 
   // Only one page owns glass surfaces. A tap during the exit replaces the
@@ -157,7 +161,7 @@ export default function App() {
       </main>
       {client.error && (
         <GlassCard role="alert" material="tinted" className="error-banner bg-rose-50 text-rose-800 dark:bg-rose-950 dark:text-rose-200">
-          {client.error}
+          {nativeMessage(client.error)}
         </GlassCard>
       )}
       {/* An expanded group can cross the tab bar while sliding into view.
@@ -166,7 +170,7 @@ export default function App() {
         <GlassTabs
           aria-label={t("页面", "Pages")}
           size="lg"
-          options={navigation().filter(item => profile || item.value !== "proxy")}
+          options={tabs}
           value={tab(page)}
           onValueChange={navigate}
           className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:flex-col [&_[role=radio]]:min-h-12 [&_[role=radio]]:gap-0.5! [&_[role=radio]]:px-1! [&_[role=radio]]:text-xs! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"

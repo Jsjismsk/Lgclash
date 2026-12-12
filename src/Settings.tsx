@@ -7,9 +7,8 @@ import { PageTitle } from "@/PageTitle";
 import { version } from "../package.json";
 import appIcon from "@/assets/icon.webp";
 import { GlassButton, GlassCard } from "@/components/liquid-glass";
-
 import { DetailHeader } from "@/Detail";
-import { android, intervals, request } from "@/proxy";
+import { android, intervals, request, type ProxyClient } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
 import { ThemePanel } from "@/theme/ThemePanel";
 import { Requests } from "@/Requests";
@@ -18,7 +17,6 @@ import { NetworkPanel } from "@/NetworkPanel";
 import { Resources, Usage } from "@/Tools";
 import { Choices, Toggle } from "@/SettingControls";
 import { chooseLanguage, language, t, type Language } from "@/locale";
-import type { ProxyClient } from "@/proxy";
 import "./settings.css";
 
 const menu = () => [

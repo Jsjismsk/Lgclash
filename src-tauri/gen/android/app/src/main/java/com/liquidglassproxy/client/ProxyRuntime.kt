@@ -39,6 +39,13 @@ internal object ProxyRuntime {
         }
     }
 
+    fun updateLanguage(context: Context, english: Boolean) {
+        val prefs = context.getSharedPreferences("prompts", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("english", false) == english) return
+        prefs.edit().putBoolean("english", english).apply()
+        service?.refreshLanguage()
+    }
+
     fun backupProfiles() = profiles.backup()
 
     fun usage(clear: Boolean): JSObject {
@@ -107,6 +114,17 @@ internal object ProxyRuntime {
     }
 
     fun select(group: String, name: String) {
+        // The live selector already validates membership. Re-serializing every
+        // option and then parsing it again on Kotlin makes large lists stutter.
+        if (service != null) {
+            try {
+                Mobilecore.selectProxy(group, name)
+            } catch (_: Exception) {
+                throw ProxyError("节点不可用，请刷新配置。")
+            }
+            profiles.select(group, name)
+            return
+        }
         val items = groups()
         val valid = (0 until items.length()).any { index ->
             val item = items.getJSONObject(index)
@@ -114,7 +132,6 @@ internal object ProxyRuntime {
                 item.getJSONArray("options").containsName(name)
         }
         if (!valid) throw ProxyError("节点不可用，请刷新配置。")
-        if (service != null) Mobilecore.selectProxy(group, name)
         profiles.select(group, name)
     }
 

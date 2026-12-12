@@ -50,6 +50,12 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun setLanguage(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        updateLanguage(app, invoke.getArgs().getBoolean("english"))
+        invoke.resolve(JSObject())
+    }
+
+    @Command
     fun networkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         invoke.resolve(JSObject(NetworkSettings.read(app).toString()))
     }
@@ -190,9 +196,10 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
-    fun selectProxy(invoke: Invoke) = command(invoke) {
+    fun selectProxy(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
         select(args.getString("group"), args.getString("name"))
+        invoke.resolve(stats())
     }
 
     @Command

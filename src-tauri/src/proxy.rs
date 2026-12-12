@@ -26,6 +26,7 @@ pub enum LogKind {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum Request {
+    SetLanguage { english: bool },
     InstalledApps,
     AppIcons { packages: Vec<String> },
     RequestApps { uids: Vec<u32> },
@@ -62,6 +63,7 @@ pub enum Request {
 pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<Value, String> {
     use Request::*;
     let (method, payload) = match request {
+        SetLanguage { english } => ("setLanguage", json!({ "english": english })),
         InstalledApps => ("installedApps", json!({})),
         AppIcons { packages } => ("appIcons", json!({ "packages": packages })),
         RequestApps { uids } => ("requestApps", json!({ "uids": uids })),

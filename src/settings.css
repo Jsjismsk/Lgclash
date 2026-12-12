@@ -37,3 +37,18 @@
   :lang(en) .tools-page [role="radio"] { font-size: var(--text-xs); }
   :lang(en) .settings-row .palette-sample { display: none; }
 }
+
+/* Keep Save and the Android back action reachable at the end of a long app list. */
+.page.network-page { height: 100%; padding-bottom: 0; }
+.network-page > :not(.network-options) { flex-shrink: 0; }
+.network-options {
+  flex: 1;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 2px var(--gutter) 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  align-content: start;
+  grid-auto-rows: max-content;
+}

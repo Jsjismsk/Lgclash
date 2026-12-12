@@ -29,11 +29,12 @@ internal class TrafficHistory(context: Context) {
         up = newUp
         down = newDown
         if (sent == 0L && received == 0L) return
-        val key = dates().last()
+        format.timeZone = TimeZone.getDefault()
+        val key = format.format(java.util.Date())
         val edit = prefs.edit()
             .putLong("u$key", prefs.getLong("u$key", 0) + sent)
             .putLong("d$key", prefs.getLong("d$key", 0) + received)
-        if (prefs.all.size > 60) {
+        if (!prefs.contains("u$key")) {
             val keep = dates().toSet()
             for (k in prefs.all.keys) if (k.drop(1) !in keep) edit.remove(k)
         }
@@ -52,8 +53,13 @@ internal class TrafficHistory(context: Context) {
     fun list(clear: Boolean): JSONArray {
         // Keep the live session baseline when clearing so an ongoing
         // connection cannot re-add its earlier bytes at the next sample.
+        val days = dates()
         if (clear) prefs.edit().clear().apply()
-        return JSONArray(dates().map { day ->
+        else {
+            val stale = prefs.all.keys.filter { it.drop(1) !in days }
+            if (stale.isNotEmpty()) prefs.edit().also { edit -> stale.forEach { edit.remove(it) } }.apply()
+        }
+        return JSONArray(days.map { day ->
             JSONObject().put("date", day).put("up", prefs.getLong("u$day", 0))
                 .put("down", prefs.getLong("d$day", 0))
         })

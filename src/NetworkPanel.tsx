@@ -5,7 +5,7 @@ import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { DetailHeader } from "@/Detail";
 import { android, request, type NetworkSettings } from "@/proxy";
 import { Choices, Note, Toggle } from "@/SettingControls";
-import { t } from "@/locale";
+import { nativeMessage, t } from "@/locale";
 
 type AppEntry = { name: string; packageName: string; system: boolean; uid: number };
 type Editor = { value: NetworkSettings; update: (patch: Partial<NetworkSettings>) => void };
@@ -35,12 +35,12 @@ export function NetworkPanel({ access, back, running }: { access: boolean; back:
       const next = await request<NetworkSettings>({ action: "setNetworkSettings", options: value });
       setValue(next);
       setSaved(next);
-      setMessage(t("已保存，下次连接时生效。", "Saved for the next connection."));
+      setMessage(t("已保存。网络设置将在下次连接时生效。", "Saved. Network settings apply on reconnect."));
     } catch (e) {
-      setMessage(t(typeof e === "string" ? e : "保存失败，请检查设置。", "Check your selections, MTU and DNS address."));
+      setMessage(typeof e === "string" ? nativeMessage(e) : t("保存失败，请检查设置。", "Check your selections, MTU and DNS address."));
     } finally { setBusy(false); }
   }
-  return <section className="page tools-page" data-stagger="">
+  return <section className="page tools-page network-page" data-stagger="">
     <DetailHeader title={access ? t("访问控制", "App access") : t("高级配置", "Advanced")} back={back}>
       <GlassButton material="tinted" className="ml-auto bg-glacier text-accent"
         disabled={!value || running || busy || JSON.stringify(saved) === JSON.stringify(value)}
@@ -49,7 +49,7 @@ export function NetworkPanel({ access, back, running }: { access: boolean; back:
     {!android ? <Note message={t("请在 Android 应用中管理网络设置。", "Manage network settings on Android.")} />
       : running ? <Note message={t("断开代理后可以修改。", "Disconnect to edit these settings.")} />
       : message && <Note message={message} retry={!value ? () => setRetry(n => n + 1) : undefined} />}
-    {value && <div className="tool-fields" inert={running || busy} data-stagger="">
+    {value && <div className="tool-fields network-options" inert={running || busy} data-stagger="">
       {access ? <Access value={value} update={update} /> : <Advanced value={value} update={update} />}
     </div>}
   </section>;
