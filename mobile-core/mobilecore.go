@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -41,6 +43,11 @@ var (
 )
 
 func init() {
+	// The VPN installs its own IPv6 route after validation. Host interface
+	// discovery can be restricted or IPv4-only while a proxy still supports IPv6.
+	if runtime.GOOS == "android" {
+		_ = os.Setenv("SKIP_SYSTEM_IPV6_CHECK", "true")
+	}
 	log.SetLevel(log.SILENT)
 	// Install once. Mihomo calls this concurrently from its own dialers.
 	dialer.DefaultSocketHook = protectSocket
@@ -63,13 +70,26 @@ func protectSocket(_, _ string, conn syscall.RawConn) error {
 
 // Validate parses the profile without starting listeners or provider updaters.
 func Validate(yaml, home string) (string, error) {
+	return validate(yaml, home, networkOptions{})
+}
+
+// ValidateNetwork checks the complete merged profile before an edit is committed.
+func ValidateNetwork(yaml, home, options string) (string, error) {
+	o, err := readOptions(options)
+	if err != nil {
+		return "", err
+	}
+	return validate(yaml, home, o)
+}
+
+func validate(yaml, home string, opts networkOptions) (string, error) {
 	mu.Lock()
 	defer mu.Unlock()
 	if active != nil {
 		return "", errRunning
 	}
 	cancelDelayLocked()
-	cfg, err := parseProfile(yaml, home)
+	cfg, err := parseWithNetwork(yaml, home, opts)
 	if err != nil {
 		return "", err
 	}
@@ -124,9 +144,12 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 	statistic.DefaultManager.ResetStatistic()
 	resetHistory(true)
 	if resolver.DefaultService != nil {
+		if !cfg.General.IPv6 || !cfg.DNS.IPv6 {
+			resolver.DefaultService = ipv4AnswersOnly{resolver.DefaultService}
+		}
 		resolver.DefaultService = requestDNS{resolver.DefaultService}
 	}
-	device, err = openDevice(int(fd))
+	device, err = openDevice(int(fd), cfg.General.IPv6, int(cfg.General.Tun.MTU), cfg.DNS.Enable)
 	if err != nil {
 		return errors.New("无法启动 VPN 网络接口")
 	}

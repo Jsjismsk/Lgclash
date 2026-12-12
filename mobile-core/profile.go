@@ -2,6 +2,8 @@ package mobilecore
 
 import (
 	"errors"
+	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,6 +13,7 @@ import (
 	"github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/log"
 )
 
@@ -35,11 +38,10 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 		return nil, errors.New("配置目录不可用")
 	}
 	C.SetHomeDir(home)
-	raw, err := sanitized(text)
+	raw, err := effectiveRaw(text, opts)
 	if err != nil {
 		return nil, err
 	}
-	opts.apply(raw)
 	if _, err := os.Stat(filepath.Join(home, "Country.mmdb")); err == nil && !raw.GeodataMode {
 		useLocalAddressRules(raw.Rule)
 		for _, rules := range raw.SubRules {
@@ -72,12 +74,43 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 	if err != nil {
 		return nil, errProfile
 	}
+	if cfg.DNS.Enable && !validUpstreams(cfg.DNS) {
+		release(cfg)
+		return nil, errNetwork
+	}
 	// Mihomo's implicit GLOBAL selector defaults to DIRECT. Prefer the profile's
 	// first policy group or first node until the user explicitly switches it.
 	if sel, ok := cfg.Proxies["GLOBAL"].Adapter().(*outboundgroup.Selector); ok && cfg.implicitGlobal && preferred != "" {
 		_ = sel.Set(preferred)
 	}
 	return cfg, nil
+}
+
+// Check after parsing so plain, encrypted and policy-specific DNS endpoints
+// cannot point back to either virtual TUN address.
+func validUpstreams(c *config.DNS) bool {
+	sets := [][]dns.NameServer{c.NameServer, c.DefaultNameserver, c.Fallback, c.DirectNameServer, c.ProxyServerNameserver}
+	for _, policies := range [][]dns.Policy{c.NameServerPolicy, c.ProxyServerPolicy} {
+		for _, policy := range policies {
+			sets = append(sets, policy.NameServers)
+		}
+	}
+	for _, servers := range sets {
+		for _, server := range servers {
+			host, _, err := net.SplitHostPort(server.Addr)
+			if err != nil {
+				u, err := url.Parse(server.Addr)
+				if err != nil || u.Host == "" {
+					continue
+				}
+				host = u.Hostname()
+			}
+			if addr, err := netip.ParseAddr(host); err == nil && !validDNS(addr) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Country-only MMDBs have no "private" pseudo-country. Delegate those
@@ -96,9 +129,13 @@ func useLocalAddressRules(rules []string) {
 }
 
 func sanitized(text string) (*config.RawConfig, error) {
-	src, err := config.UnmarshalRawConfig([]byte(text))
+	return effectiveRaw(text, networkOptions{})
+}
+
+func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
+	src, bypass, err := mergedConfig(text, opts)
 	if err != nil {
-		return nil, errProfile
+		return nil, err
 	}
 	if len(src.Proxy)+len(src.ProxyProvider) == 0 {
 		return nil, errors.New("配置中没有节点或节点提供器")
@@ -112,17 +149,37 @@ func sanitized(text string) (*config.RawConfig, error) {
 	}
 
 	// Only transfer routing settings. Android owns TUN, ports, controllers,
-	// storage paths, certificate trust, logging, IPv6 policy and service mode.
+	// storage paths, certificate trust, logging and service mode.
 	dst := config.DefaultRawConfig()
 	dst.Proxy, dst.ProxyGroup = src.Proxy, src.ProxyGroup
 	dst.ProxyProvider, dst.RuleProvider = src.ProxyProvider, src.RuleProvider
 	dst.Rule, dst.SubRules = src.Rule, src.SubRules
 	dst.Hosts, dst.Sniffer = src.Hosts, src.Sniffer
+	// Enabling sniffing alone in Mihomo otherwise installs no protocol handlers.
+	if opts.Overrides.Sniffer == "on" && len(src.Sniffer.Sniff) == 0 && len(src.Sniffer.Sniffing) == 0 {
+		dst.Sniffer.Sniff = map[string]config.RawSniffingConfig{
+			"HTTP": {Ports: []string{"80", "8080"}},
+			"TLS":  {Ports: []string{"443"}},
+			"QUIC": {Ports: []string{"443"}},
+		}
+	}
 	dst.DNS = src.DNS
-	dst.DNS.Enable = true
-	dst.DNS.IPv6 = false
 	dst.DNS.Listen, dst.DNS.ListenRoutingMark = "", 0
-	dst.IPv6 = false
+	dst.IPv6 = src.IPv6
+	dst.DNS.IPv6 = src.IPv6 && src.DNS.IPv6
+	if !dst.DNS.IPv6 {
+		dst.DNS.FakeIPRange6 = ""
+	} else if dst.DNS.EnhancedMode == C.DNSFakeIP && dst.DNS.FakeIPRange6 == "" {
+		dst.DNS.FakeIPRange6 = "fc00:198:18::1/64"
+	}
+	// Only the packet size comes from tun. VpnService owns the sole TUN.
+	dst.Tun.MTU = src.Tun.MTU
+	if dst.Tun.MTU == 0 {
+		dst.Tun.MTU = 1500
+	}
+	if dst.Tun.MTU < 1280 || dst.Tun.MTU > 9000 {
+		return nil, errNetwork
+	}
 	dst.UnifiedDelay = true
 	dst.TCPConcurrent = src.TCPConcurrent
 	dst.GeodataMode = src.GeodataMode
@@ -133,6 +190,13 @@ func sanitized(text string) (*config.RawConfig, error) {
 
 	if len(dst.Rule) == 0 {
 		dst.Rule = []string{"MATCH,GLOBAL"}
+	}
+	if bypass {
+		local := []string{"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve", "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve", "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"}
+		if dst.IPv6 {
+			local = append(local, "IP-CIDR6,fc00::/7,DIRECT,no-resolve", "IP-CIDR6,fe80::/10,DIRECT,no-resolve")
+		}
+		dst.Rule = append(local, dst.Rule...)
 	}
 	return dst, nil
 }

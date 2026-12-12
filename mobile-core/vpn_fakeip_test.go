@@ -3,11 +3,13 @@
 package mobilecore
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -154,4 +156,74 @@ dns:
 	if log := readRequests(t, "dns", 0); log.Running || log.DNSCount != 0 {
 		t.Fatal("Fake-IP history survived stop")
 	}
+}
+
+func TestVpnFakeIPv6Log(t *testing.T) {
+	// A socketpair has no actual interface for Mihomo's IPv6 probe.
+	t.Setenv("SKIP_SYSTEM_IPV6_CHECK", "true")
+	conn, err := net.ListenPacket("udp6", "[::1]:0")
+	if errors.Is(err, syscall.EAFNOSUPPORT) || errors.Is(err, syscall.EADDRNOTAVAIL) {
+		t.Skip("IPv6 loopback unavailable")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	upstream := &dns.Server{PacketConn: conn, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		query := q.Question[0]
+		if query.Name != "six.invalid." || query.Qtype != dns.TypeAAAA {
+			t.Errorf("unexpected upstream lookup: %v", query)
+		}
+		reply := new(dns.Msg).SetReply(q)
+		reply.Answer = []dns.RR{&dns.AAAA{
+			Hdr:  dns.RR_Header{Name: query.Name, Rrtype: dns.TypeAAAA, Class: dns.ClassINET, Ttl: 60},
+			AAAA: net.ParseIP("2001:db8::42"),
+		}}
+		if err := w.WriteMsg(reply); err != nil {
+			t.Error(err)
+		}
+	})}
+	go func() {
+		if err := upstream.ActivateAndServe(); err != nil {
+			t.Error(err)
+		}
+	}()
+	defer upstream.Shutdown()
+	pair := vpnPair(t)
+	profile := sample + fmt.Sprintf(`ipv6: true
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range6: fd00:198:18::1/64
+  use-system-hosts: false
+  default-nameserver: [127.0.0.1]
+  nameserver: ['udp://%s']
+`, conn.LocalAddr())
+	if err := Start(profile, t.TempDir(), int64(pair[0]), guardFunc(func(int64) bool { return true }), "rule"); err != nil {
+		t.Fatal(err)
+	}
+	answer := vpnQuestion(t, pair, vpnDNS6, "six.invalid", dns.TypeAAAA)
+	if len(answer.Answer) != 1 {
+		t.Fatalf("missing AAAA reply: %v", answer)
+	}
+	fake := answer.Answer[0].(*dns.AAAA).AAAA.String()
+	if !netip.MustParsePrefix("fd00:198:18::/64").Contains(netip.MustParseAddr(fake)) {
+		t.Fatalf("unexpected synthesized address %s", fake)
+	}
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		log := readRequests(t, "dns", 0)
+		if log.DNSCount != 1 || log.NormalCount != 0 {
+			t.Fatalf("unexpected DNS history: %+v", log)
+		}
+		entry := (*log.Items)[0]
+		if entry.Lookup == "pending" {
+			continue
+		}
+		if entry.QueryType != "AAAA" || entry.Lookup != "resolved" || entry.FakeIP != fake ||
+			len(entry.Answers) != 1 || entry.Answers[0] != "2001:db8::42" {
+			t.Fatalf("unexpected IPv6 DNS history: %+v", entry)
+		}
+		return
+	}
+	t.Fatalf("no AAAA history entry for %s", fake)
 }

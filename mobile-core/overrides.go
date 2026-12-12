@@ -1,0 +1,258 @@
+package mobilecore
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/netip"
+	"strings"
+
+	"github.com/metacubex/mihomo/component/age"
+	"github.com/metacubex/mihomo/config"
+	"go.yaml.in/yaml/v3"
+)
+
+type overrideFields struct {
+	IPv6, DNSIPv6, DNSEnabled, Concurrent, Sniffer string
+	DNSMode, DNS                                   string
+	MTU                                            int
+}
+
+type networkOptions struct {
+	overrideFields
+	BypassLAN bool
+	Overrides struct {
+		overrideFields
+		YAML string
+	}
+}
+
+var network networkOptions
+var errNetwork = errors.New("无效的网络设置")
+var errPatch = errors.New("覆写内容无效或包含不支持的配置项")
+
+func (f overrideFields) valid() bool {
+	for _, mode := range []string{f.IPv6, f.DNSIPv6, f.DNSEnabled, f.Concurrent, f.Sniffer} {
+		switch mode {
+		case "", "profile", "on", "off":
+		default:
+			return false
+		}
+	}
+	switch f.DNSMode {
+	case "", "profile", "redir-host", "fake-ip":
+	default:
+		return false
+	}
+	if f.MTU != 0 && (f.MTU < 1280 || f.MTU > 9000) {
+		return false
+	}
+	if f.DNS != "" {
+		addr, err := netip.ParseAddr(f.DNS)
+		if err != nil || !validDNS(addr) {
+			return false
+		}
+	}
+	return true
+}
+
+func validDNS(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	return addr.Zone() == "" && !addr.IsUnspecified() && !addr.IsMulticast() &&
+		(!addr.Is4() || (addr.As4()[0] > 0 && addr.As4()[0] < 224)) &&
+		addr.String() != vpnDNS && addr.String() != vpnDNS6 && addr.String() != vpnAddr && addr.String() != vpnAddr6
+}
+
+func readOptions(options string) (networkOptions, error) {
+	var o networkOptions
+	if json.Unmarshal([]byte(options), &o) != nil || o.Concurrent == "" || !o.overrideFields.valid() ||
+		!o.Overrides.valid() || len(o.Overrides.YAML) > 128<<10 {
+		return networkOptions{}, errNetwork
+	}
+	return o, nil
+}
+
+// ConfigureNetwork is serialized with Start and offline delay tests by ProxyRuntime.
+func ConfigureNetwork(options string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if active != nil {
+		return errRunning
+	}
+	o, err := readOptions(options)
+	if err != nil {
+		return err
+	}
+	network = o
+	return nil
+}
+
+// NetworkPlan exposes only non-sensitive fields. VpnService and the packet
+// engine use the same profile snapshot and resolve the same precedence order.
+func NetworkPlan(text, options string) (result string, err error) {
+	defer func() {
+		if recover() != nil {
+			result, err = "", errProfile
+		}
+	}()
+	o, err := readOptions(options)
+	if err != nil {
+		return "", err
+	}
+	raw, err := effectiveRaw(text, o)
+	if err != nil {
+		return "", err
+	}
+	data, err := json.Marshal(map[string]any{
+		"ipv6": raw.IPv6, "dnsIpv6": raw.DNS.Enable && raw.DNS.IPv6,
+		"dnsEnabled": raw.DNS.Enable, "dnsMode": raw.DNS.EnhancedMode.String(),
+		"mtu": raw.Tun.MTU, "sniffer": raw.Sniffer.Enable, "concurrent": raw.TCPConcurrent,
+		"address": vpnAddr, "prefix": vpnPrefix, "dns": vpnDNS,
+		"address6": vpnAddr6, "prefix6": vpnPrefix6, "dns6": vpnDNS6,
+	})
+	return string(data), err
+}
+
+// Use mapping nodes to preserve ordered DNS policies, aliases in the source,
+// and Mihomo's typed YAML decoding. Never serialize a merged subscription.
+func mergeMapping(base, patch *yaml.Node) {
+	positions := make(map[string]int, len(base.Content)/2)
+	for i := 0; i < len(base.Content); i += 2 {
+		positions[base.Content[i].Value] = i + 1
+	}
+	for i := 0; i < len(patch.Content); i += 2 {
+		key, value := patch.Content[i], patch.Content[i+1]
+		pos, ok := positions[key.Value]
+		if !ok {
+			base.Content = append(base.Content, key, value)
+			continue
+		}
+		old := base.Content[pos]
+		if old.Kind == yaml.AliasNode {
+			old = old.Alias
+		}
+		if old.Kind == yaml.MappingNode && value.Kind == yaml.MappingNode {
+			// Do not change other fields sharing a YAML anchor.
+			merged := *old
+			merged.Content = append([]*yaml.Node(nil), old.Content...)
+			mergeMapping(&merged, value)
+			base.Content[pos] = &merged
+		} else {
+			base.Content[pos] = value
+		}
+	}
+}
+
+func (f overrideFields) overlay(root *yaml.Node) error {
+	values := map[string]any{}
+	put := func(m map[string]any, key, mode string) {
+		if mode == "off" || mode == "on" {
+			m[key] = mode == "on"
+		}
+	}
+	put(values, "ipv6", f.IPv6)
+	put(values, "tcp-concurrent", f.Concurrent)
+	if f.MTU > 0 {
+		values["tun"] = map[string]int{"mtu": f.MTU}
+	}
+	if f.Sniffer == "on" || f.Sniffer == "off" {
+		values["sniffer"] = map[string]bool{"enable": f.Sniffer == "on"}
+	}
+	dns := map[string]any{}
+	put(dns, "ipv6", f.DNSIPv6)
+	if f.DNSMode != "" && f.DNSMode != "profile" {
+		dns["enhanced-mode"] = f.DNSMode
+	}
+	if f.DNS != "" {
+		dns["enable"] = true
+		dns["nameserver"] = []string{f.DNS}
+		dns["fallback"] = []string{}
+	}
+	put(dns, "enable", f.DNSEnabled)
+	if len(dns) > 0 {
+		values["dns"] = dns
+	}
+	if len(values) > 0 {
+		var node yaml.Node
+		if err := node.Encode(values); err != nil {
+			return errNetwork
+		}
+		mergeMapping(root, &node)
+	}
+	return nil
+}
+
+// Only the routing subset may be patched. Reject rather than silently ignore
+// a listener, a second TUN or a typo in an advanced override.
+func readPatch(text string) (*yaml.Node, error) {
+	var doc yaml.Node
+	decoder := yaml.NewDecoder(strings.NewReader(text))
+	if decoder.Decode(&doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode ||
+		decoder.Decode(new(yaml.Node)) != io.EOF {
+		return nil, errPatch
+	}
+	root := doc.Content[0]
+	for i := 0; i < len(root.Content); i += 2 {
+		key, v := root.Content[i].Value, root.Content[i+1]
+		switch key {
+		case "dns", "tun":
+			if v.Kind != yaml.MappingNode {
+				return nil, errPatch
+			}
+			for j := 0; j < len(v.Content); j += 2 {
+				field := v.Content[j].Value
+				if (key == "tun" && field != "mtu") || field == "listen" || field == "listen-routing-mark" || field == "<<" {
+					return nil, errPatch
+				}
+			}
+		case "ipv6", "tcp-concurrent", "sniffer", "hosts", "rules", "sub-rules", "proxies", "proxy-groups", "proxy-providers", "rule-providers":
+		default:
+			return nil, errPatch
+		}
+	}
+	strict := yaml.NewDecoder(strings.NewReader(text))
+	strict.KnownFields(true)
+	if strict.Decode(config.DefaultRawConfig()) != nil {
+		return nil, errPatch
+	}
+	return root, nil
+}
+
+func mergedConfig(text string, opts networkOptions) (*config.RawConfig, bool, error) {
+	data, err := age.DecryptBytes([]byte(text))
+	if err != nil {
+		return nil, false, errProfile
+	}
+	var doc yaml.Node
+	if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, false, errProfile
+	}
+	root := doc.Content[0]
+	if err := opts.overlay(root); err != nil {
+		return nil, false, err
+	}
+	bypass := opts.BypassLAN
+	if patch := strings.TrimSpace(opts.Overrides.YAML); patch != "" {
+		node, err := readPatch(patch)
+		if err != nil {
+			return nil, false, err
+		}
+		for i := 0; i < len(node.Content); i += 2 {
+			if node.Content[i].Value == "rules" {
+				bypass = false
+			}
+		}
+		mergeMapping(root, node)
+	}
+	if err := opts.Overrides.overlay(root); err != nil {
+		return nil, false, err
+	}
+	raw := config.DefaultRawConfig()
+	// Profiles without a DNS switch keep the VPN's internal resolver.
+	// Explicit false leaves DNS selection to Android.
+	raw.DNS.Enable = true
+	if root.Decode(raw) != nil {
+		return nil, false, errProfile
+	}
+	return raw, bypass, nil
+}

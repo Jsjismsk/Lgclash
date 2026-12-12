@@ -166,7 +166,7 @@ proxy-providers:
 	}
 	if raw.AllowLan || raw.Port != 0 || raw.MixedPort != 0 || raw.ExternalController != "" ||
 		raw.ExternalUI != "" || len(raw.Listeners) != 0 || raw.Tun.Enable || raw.LogLevel != log.SILENT ||
-		!raw.DNS.Enable || raw.DNS.Listen != "" || raw.DNS.IPv6 || raw.IPv6 ||
+		raw.DNS.Enable || raw.DNS.Listen != "" || !raw.DNS.IPv6 || !raw.IPv6 ||
 		raw.ProxyProvider["a"]["path"] != nil {
 		t.Fatal("untrusted configuration escaped the routing allowlist")
 	}

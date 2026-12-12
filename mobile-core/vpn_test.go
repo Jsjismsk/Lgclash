@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/metacubex/gvisor/pkg/tcpip"
+	"github.com/metacubex/gvisor/pkg/tcpip/checksum"
 	"github.com/metacubex/gvisor/pkg/tcpip/header"
+	"github.com/metacubex/mihomo/component/resolver"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/miekg/dns"
@@ -45,36 +47,55 @@ func vpnPair(t *testing.T) [2]int {
 	return fds
 }
 
-func vpnA(t *testing.T, pair [2]int, host string) netip.Addr {
+func sendVPNPacket(t *testing.T, pair [2]int, dst netip.AddrPort, body []byte) {
 	t.Helper()
-	// Exercise the TUN read loop, gVisor, and the embedded DNS handler. On
-	// macOS utun frames also have a four-byte address family prefix.
-	query := new(dns.Msg).SetQuestion(dns.Fqdn(host), dns.TypeA)
+	af, size, src := unix.AF_INET, header.IPv4MinimumSize, vpnAddr
+	if dst.Addr().Is6() {
+		af, size, src = unix.AF_INET6, header.IPv6MinimumSize, vpnAddr6
+	}
+	local := tcpip.AddrFromSlice(netip.MustParseAddr(src).AsSlice())
+	remote := tcpip.AddrFromSlice(dst.Addr().AsSlice())
+	frame := make([]byte, 4+size+header.UDPMinimumSize+len(body))
+	packet := frame[4:]
+	udp := header.UDP(packet[size:])
+	udp.Encode(&header.UDPFields{SrcPort: 41000, DstPort: dst.Port(), Length: uint16(len(udp))})
+	copy(udp.Payload(), body)
+	if dst.Addr().Is6() {
+		header.IPv6(packet).Encode(&header.IPv6Fields{
+			PayloadLength: uint16(len(udp)), HopLimit: 64, TransportProtocol: header.UDPProtocolNumber,
+			SrcAddr: local, DstAddr: remote,
+		})
+		pseudo := header.PseudoHeaderChecksum(header.UDPProtocolNumber, local, remote, udp.Length())
+		sum := ^checksum.Checksum(udp, pseudo)
+		if sum == 0 {
+			sum = 0xffff
+		}
+		udp.SetChecksum(sum)
+	} else {
+		ip := header.IPv4(packet)
+		ip.Encode(&header.IPv4Fields{
+			TotalLength: uint16(len(ip)), TTL: 64, Protocol: unix.IPPROTO_UDP,
+			SrcAddr: local, DstAddr: remote,
+		})
+		ip.SetChecksum(^ip.CalculateChecksum())
+	}
+	if runtime.GOOS == "darwin" { // utun frames have a four-byte address family prefix.
+		binary.BigEndian.PutUint32(frame, uint32(af))
+		packet = frame
+	}
+	if _, err := unix.Write(pair[1], packet); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func vpnQuestion(t *testing.T, pair [2]int, server, host string, qtype uint16) *dns.Msg {
+	t.Helper()
+	query := new(dns.Msg).SetQuestion(dns.Fqdn(host), qtype)
 	body, err := query.Pack()
 	if err != nil {
 		t.Fatal(err)
 	}
-	prefix := 0
-	if runtime.GOOS == "darwin" {
-		prefix = 4
-	}
-	packet := make([]byte, prefix+header.IPv4MinimumSize+header.UDPMinimumSize+len(body))
-	if prefix > 0 {
-		binary.BigEndian.PutUint32(packet, unix.AF_INET)
-	}
-	ip := header.IPv4(packet[prefix:])
-	ip.Encode(&header.IPv4Fields{
-		TotalLength: uint16(len(ip)), TTL: 64, Protocol: unix.IPPROTO_UDP,
-		SrcAddr: tcpip.AddrFrom4([4]byte{172, 19, 0, 1}),
-		DstAddr: tcpip.AddrFrom4([4]byte{172, 19, 0, 2}),
-	})
-	ip.SetChecksum(^ip.CalculateChecksum())
-	udp := header.UDP(ip.Payload())
-	udp.Encode(&header.UDPFields{SrcPort: 41000, DstPort: 53, Length: uint16(len(udp))})
-	copy(udp.Payload(), body)
-	if _, err := unix.Write(pair[1], packet); err != nil {
-		t.Fatal(err)
-	}
+	sendVPNPacket(t, pair, netip.AddrPortFrom(netip.MustParseAddr(server), 53), body)
 	poll := []unix.PollFd{{Fd: int32(pair[1]), Events: unix.POLLIN}}
 	for deadline := time.Now().Add(3 * time.Second); ; {
 		n, err := unix.Poll(poll, max(1, int(time.Until(deadline).Milliseconds())))
@@ -91,11 +112,37 @@ func vpnA(t *testing.T, pair [2]int, host string) netip.Addr {
 	if err != nil {
 		t.Fatal(err)
 	}
+	packet := response[:n]
+	if runtime.GOOS == "darwin" {
+		packet = packet[4:]
+	}
+	var udp header.UDP
+	if server == vpnDNS6 {
+		ip := header.IPv6(packet)
+		if !ip.IsValid(len(packet)) || ip.SourceAddress().String() != server || ip.DestinationAddress().String() != vpnAddr6 {
+			t.Fatal("invalid IPv6 reply")
+		}
+		udp = header.UDP(ip.Payload())
+		if !udp.IsChecksumValid(ip.SourceAddress(), ip.DestinationAddress(), checksum.Checksum(udp.Payload(), 0)) {
+			t.Fatal("bad UDPv6 checksum")
+		}
+	} else {
+		udp = header.UDP(header.IPv4(packet).Payload())
+	}
 	answer := new(dns.Msg)
-	if err := answer.Unpack(header.UDP(header.IPv4(response[prefix:n]).Payload()).Payload()); err != nil {
+	if err := answer.Unpack(udp.Payload()); err != nil {
 		t.Fatal(err)
 	}
-	if answer.Id != query.Id || answer.Rcode != dns.RcodeSuccess || len(answer.Answer) != 1 {
+	if answer.Id != query.Id || answer.Rcode != dns.RcodeSuccess {
+		t.Fatalf("unexpected DNS response: %v", answer)
+	}
+	return answer
+}
+
+func vpnA(t *testing.T, pair [2]int, host string) netip.Addr {
+	t.Helper()
+	answer := vpnQuestion(t, pair, vpnDNS, host, dns.TypeA)
+	if len(answer.Answer) != 1 {
 		t.Fatalf("unexpected DNS response: %v", answer)
 	}
 	record, ok := answer.Answer[0].(*dns.A)
@@ -139,6 +186,64 @@ func TestVpnDNS(t *testing.T) {
 	stopped := readRequests(t, "dns", log.Revision)
 	if stopped.Running || stopped.DNSCount != 0 || len(*stopped.Items) != 0 {
 		t.Fatal("DNS history survived stop")
+	}
+}
+
+func TestVpnDualStackDNS(t *testing.T) {
+	for _, tc := range []struct {
+		ipv6, dnsEnabled, aaaa bool
+	}{
+		{true, true, true},
+		{true, true, false},
+		{false, true, true},
+		{true, false, true},
+	} {
+		t.Run(fmt.Sprintf("ipv6=%t/dns=%t/aaaa=%t", tc.ipv6, tc.dnsEnabled, tc.aaaa), func(t *testing.T) {
+			pair := vpnPair(t)
+			profile := sample + fmt.Sprintf(`ipv6: %t
+hosts: {dual.invalid: [192.0.2.5, '2001:db8::5']}
+dns: {enable: %t, ipv6: %t, use-hosts: true, use-system-hosts: false}
+`, tc.ipv6, tc.dnsEnabled, tc.aaaa)
+			if err := Start(profile, t.TempDir(), int64(pair[0]), guardFunc(func(int64) bool { return false }), "rule"); err != nil {
+				t.Fatal(err)
+			}
+			if resolver.IsSystemDnsBlacklisted(vpnDNS) != tc.dnsEnabled ||
+				resolver.IsSystemDnsBlacklisted(vpnDNS6) != (tc.ipv6 && tc.dnsEnabled) {
+				t.Fatal("virtual DNS blacklist differs from the VPN routes")
+			}
+			if !tc.dnsEnabled {
+				if resolver.DefaultService != nil {
+					t.Fatal("DNS service active despite dns.enable=false")
+				}
+				return
+			}
+			servers := []string{vpnDNS}
+			if tc.ipv6 {
+				servers = append(servers, vpnDNS6)
+			}
+			for _, server := range servers {
+				a := vpnQuestion(t, pair, server, "dual.invalid", dns.TypeA)
+				if len(a.Answer) != 1 || a.Answer[0].(*dns.A).A.String() != "192.0.2.5" {
+					t.Fatalf("wrong A response over %s: %v", server, a)
+				}
+				r := vpnQuestion(t, pair, server, "dual.invalid", dns.TypeAAAA)
+				if !tc.ipv6 || !tc.aaaa {
+					if len(r.Answer) != 0 {
+						t.Fatalf("unexpected AAAA response over %s: %v", server, r)
+					}
+				} else if len(r.Answer) != 1 || r.Answer[0].(*dns.AAAA).AAAA.String() != "2001:db8::5" {
+					t.Fatalf("wrong AAAA response over %s: %v", server, r)
+				}
+			}
+			log := readRequests(t, "dns", 0)
+			if log.DNSCount != 2*len(servers) || log.NormalCount != 0 || (*log.Items)[0].QueryType != "AAAA" {
+				t.Fatalf("unexpected DNS history: %+v", log)
+			}
+			Stop()
+			if resolver.IsSystemDnsBlacklisted(vpnDNS, vpnDNS6) {
+				t.Fatal("virtual DNS blacklist survived Stop")
+			}
+		})
 	}
 }
 

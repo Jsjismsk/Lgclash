@@ -3,61 +3,15 @@ package mobilecore
 import (
 	"encoding/json"
 	"errors"
-	"net/netip"
 	"sort"
 	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/component/resolver"
-	"github.com/metacubex/mihomo/config"
 	P "github.com/metacubex/mihomo/constant/provider"
 )
 
-type networkOptions struct {
-	MTU        int
-	Concurrent string
-	BypassLAN  bool
-	DNS        string
-}
-
-var network = networkOptions{MTU: 1500}
 var testSeconds atomic.Int32
-
-// ConfigureNetwork is applied before establishing the VPN. Validation of
-// downloaded YAML and offline tests always use the unmodified subscription.
-func ConfigureNetwork(options string) error {
-	mu.Lock()
-	defer mu.Unlock()
-	if active != nil {
-		return errRunning
-	}
-	var next networkOptions
-	if json.Unmarshal([]byte(options), &next) != nil || next.MTU < 1280 || next.MTU > 9000 ||
-		(next.Concurrent != "profile" && next.Concurrent != "on" && next.Concurrent != "off") {
-		return errors.New("无效的网络设置")
-	}
-	if next.DNS != "" {
-		ip, err := netip.ParseAddr(next.DNS)
-		if err != nil || !ip.Is4() || ip.IsUnspecified() || ip.IsMulticast() || next.DNS == vpnDNS {
-			return errors.New("无效的 DNS 地址")
-		}
-	}
-	network = next
-	return nil
-}
-
-func (o networkOptions) apply(raw *config.RawConfig) {
-	if o.Concurrent != "" && o.Concurrent != "profile" {
-		raw.TCPConcurrent = o.Concurrent == "on"
-	}
-	if o.BypassLAN {
-		raw.Rule = append([]string{"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve", "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve", "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"}, raw.Rule...)
-	}
-	if o.DNS != "" {
-		raw.DNS.NameServer = []string{o.DNS}
-		raw.DNS.Fallback = nil
-	}
-}
 
 func SetDelayTimeout(seconds int) error {
 	switch seconds {

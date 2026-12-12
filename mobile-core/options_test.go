@@ -28,12 +28,11 @@ func TestNetworkSettings(t *testing.T) {
 		}
 	}
 	const yaml = "proxies:\n  - {name: example, type: http, server: 192.0.2.2, port: 8080}\n"
-	raw, err := sanitized(yaml)
+	raw, err := effectiveRaw(yaml, network)
 	if err != nil {
 		t.Fatal(err)
 	}
-	network.apply(raw)
-	if !raw.TCPConcurrent || len(raw.Rule) != 4 || raw.Rule[3] != "MATCH,GLOBAL" || raw.DNS.NameServer[0] != "192.0.2.1" {
+	if !raw.TCPConcurrent || len(raw.Rule) != 6 || raw.Rule[5] != "MATCH,GLOBAL" || raw.DNS.NameServer[0] != "192.0.2.1" {
 		t.Fatal("overrides")
 	}
 	cfg, err := parseWithNetwork(yaml, t.TempDir(), network)

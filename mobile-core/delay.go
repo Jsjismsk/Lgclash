@@ -70,7 +70,7 @@ func StartDelayTest(yaml, home, group, name, selections string) (string, error) 
 			return "", errors.New("无法读取已选节点")
 		}
 		var err error
-		cfg, err = parseProfile(yaml, home)
+		cfg, err = parseWithNetwork(yaml, home, network)
 		if err != nil {
 			return "", err
 		}

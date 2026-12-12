@@ -150,3 +150,36 @@ func TestRequestUDP(t *testing.T) {
 	}
 	t.Fatalf("UDP history was lost: %s", RequestLog("normal", 0))
 }
+
+func TestVpnIPv6Request(t *testing.T) {
+	// Force a local REJECT rule so the original packet must travel through
+	// gVisor, the TUN listener and Mihomo's normal routing path without egress.
+	dst := netip.MustParseAddrPort("[2001:db8::5]:443")
+	pair := vpnPair(t)
+	profile := "ipv6: true\n" + strings.Replace(sample, "MATCH,自动选择", "IP-CIDR6,2001:db8::/32,REJECT,no-resolve", 1)
+	release := holdOwner(t, func(protocol int64, src []byte, sport int64, remote []byte, dport int64) int64 {
+		if protocol == 17 && sport == 41000 && dport == 443 && net.IP(src).String() == vpnAddr6 &&
+			net.IP(remote).String() == dst.Addr().String() {
+			return 10234
+		}
+		return -1
+	})
+	if err := Start(profile, t.TempDir(), int64(pair[0]), guardFunc(func(int64) bool { return false }), "rule"); err != nil {
+		t.Fatal(err)
+	}
+	sendVPNPacket(t, pair, dst, []byte("offline"))
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		log := readRequests(t, "normal", 0)
+		if log.NormalCount == 0 || (*log.Items)[0].Status != "closed" {
+			continue
+		}
+		release()
+		entry := (*readRequests(t, "normal", 0).Items)[0]
+		if entry.UID != 10234 || entry.Network != "UDP" || entry.Source != "["+vpnAddr6+"]:41000" ||
+			entry.Destination != dst.String() || !slices.Equal(entry.Chains, []string{"REJECT"}) || log.DNSCount != 0 {
+			t.Fatalf("unexpected IPv6 request: %+v", entry)
+		}
+		return
+	}
+	t.Fatalf("IPv6 packet was not routed: %s", RequestLog("normal", 0))
+}
