@@ -14,7 +14,7 @@ export default defineConfig({
         codeSplitting: {
           groups: [
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-            { name: "gsap", test: /node_modules[\\/](gsap|@gsap[\\/]react)[\\/]/ },
+            { name: "ogl", test: /node_modules[\\/]ogl[\\/]/ },
           ],
         },
       },

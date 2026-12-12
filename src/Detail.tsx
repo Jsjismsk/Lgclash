@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { ChevronLeft } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
+import { PageTitle } from "@/PageTitle";
 import { android } from "@/proxy";
 
 // Release the listener on exit so Android keeps its normal back gesture at the root.
@@ -31,7 +32,7 @@ export function DetailHeader({ title, back }: { title: string; back: () => void 
         material="tinted"
         onClick={back}
       />
-      <h1>{title}</h1>
+      <PageTitle>{title}</PageTitle>
     </header>
   );
 }

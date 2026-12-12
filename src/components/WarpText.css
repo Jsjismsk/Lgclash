@@ -1,0 +1,34 @@
+.warp-text, .warp-text__label {
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+}
+
+.warp-text {
+  position: relative;
+  isolation: isolate;
+}
+.warp-text__baseline { display: inline-block; }
+.warp-text canvas {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  /* Add the complementary alpha values during the handoff to native text. */
+  mix-blend-mode: plus-lighter;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .warp-text[data-fallback] .warp-text__label {
+    animation: warp-reveal 640ms ease-out;
+    transform-origin: left center;
+  }
+}
+
+@keyframes warp-reveal {
+  from {
+    opacity: .35;
+    transform: scaleX(.92) skewX(-10deg);
+    text-shadow: -2px 0 #54bbfa, 2px 0 #eb72a1;
+  }
+  48% { transform: scaleX(1.02) skewX(2deg); }
+}
