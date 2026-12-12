@@ -11,7 +11,7 @@
 
 ## Tokens
 
-以 [src/tokens.css](src/tokens.css) 中的 Tailwind v4 主题为准。界面使用系统中文字体，计时、速度和节点数量使用本地 Chivo Mono。
+以 [src/tokens.css](src/tokens.css) 中的 Tailwind v4 主题为准。默认使用系统字体，计时、速度和节点数量使用本地 Chivo Mono。选择[内嵌字体](src/theme/fonts.ts)后，界面文字和数字随之切换，缺字由系统字体补齐。字号可调至 85%～130%，保持图标和最小触控区域大小不变。
 
 默认调色板从主色到最后一个辅助色依次为 `#d95b56`、`#ba5046`、`#ffa24c`、`#ffe0b3`、`#93f1ff`、`#3569fa`、`#193d9b`。颜色少于七种时，光带在相邻色间插值，各页控件就近取色。只有一个颜色时，全部角色使用同一色相。
 

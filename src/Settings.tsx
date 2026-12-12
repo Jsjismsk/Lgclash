@@ -148,7 +148,7 @@ function About() {
       >
         GitHub
       </GlassButton>
-      <p className="select-text text-center text-sm text-muted">{repository}</p>
+      <p className="select-text text-center text-sm text-muted wrap-anywhere">{repository}</p>
       {failed && <p className="hint" role="alert">{t("无法打开浏览器，请复制上方地址。", "Copy the link above to your browser.")}</p>}
     </div>
   );

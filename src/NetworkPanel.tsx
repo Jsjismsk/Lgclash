@@ -42,7 +42,7 @@ export function NetworkPanel({ access, back, running }: { access: boolean; back:
   }
   return <section className="page tools-page network-page" data-stagger="">
     <DetailHeader title={access ? t("访问控制", "App access") : t("高级配置", "Advanced")} back={back}>
-      <GlassButton material="tinted" className="ml-auto bg-glacier text-accent"
+      <GlassButton material="tinted" className="ml-auto bg-glacier text-accent px-3!"
         disabled={!value || running || busy || JSON.stringify(saved) === JSON.stringify(value)}
         onClick={save}>{busy ? t("正在保存", "Saving") : t("保存", "Save")}</GlassButton>
     </DetailHeader>
@@ -104,7 +104,7 @@ function Access({ value, update }: Editor) {
   return <>
     <div className="tool-field">
       <Choices<NetworkSettings["access"]> label={t("代理范围", "VPN scope")} value={value.access}
-        choices={[["all", t("全部应用", "All")], ["only", t("仅所选", "Only selected")], ["except", t("排除所选", "Exclude")]]}
+        choices={[["all", t("全部应用", "All")], ["only", t("仅所选", "Selected")], ["except", t("排除所选", "Exclude")]]}
         onChange={access => update({ access })} />
       <p className="hint">{value.access === "all" ? t("其他应用的 IPv4 流量都通过 VPN。", "Route IPv4 traffic from other apps through the VPN.")
         : value.access === "only" ? t("仅选中的应用通过 VPN，其他应用直接联网。", "Only selected apps use the VPN. Others connect directly.")

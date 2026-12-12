@@ -5,6 +5,7 @@ import { DetailHeader } from "@/Detail";
 import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { FontEditor } from "./FontEditor";
 import { PaletteEditor } from "./PaletteEditor";
 import { useAppearance } from "./appearance";
 import { preview } from "./Background";
@@ -21,7 +22,7 @@ const allTiles: Background[] = ["photo", "solid", ...effects];
 export function ThemePanel({ back }: { back: () => void }) {
   const { prefs, update, dark, ink, reset, pending, error, photo, setWallpaper, reduceMotion } = useAppearance();
   const [index, select] = useState(0);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [editor, setEditor] = useState<"font" | "color" | null>(null);
   const [category, setCategory] = useState(-1);
   const file = useRef<HTMLInputElement>(null);
   const selected = prefs.background;
@@ -30,7 +31,7 @@ export function ThemePanel({ back }: { back: () => void }) {
 
   return (
     <section className="page theme-panel" data-stagger="">
-      <DetailHeader title={t("主题", "Theme")} back={pickerOpen ? () => setPickerOpen(false) : back}>
+      <DetailHeader title={t("主题", "Theme")} back={editor ? () => setEditor(null) : back}>
         <GlassButton className="ml-auto bg-ice text-accent px-3! text-sm!" material="tinted"
           icon={<RotateCcw />} iconPosition="start" onClick={() => { select(0); setCategory(-1); reset(); }} disabled={pending}>
           {t("恢复默认", "Reset")}
@@ -40,7 +41,8 @@ export function ThemePanel({ back }: { back: () => void }) {
         options={modes} onValueChange={mode => update({ mode })}
         highlightClassName="bg-paper shadow-sm"
         className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[role=radio]]:gap-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!" />
-      <PaletteEditor index={index} select={select} open={pickerOpen} setOpen={setPickerOpen} />
+      <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
+      <FontEditor open={editor === "font"} setOpen={open => setEditor(open ? "font" : null)} />
       <section className="theme-section" aria-label={t("背景", "Background")} data-stagger="">
         <div className="theme-heading">
           <h2>{t("背景", "Background")}</h2>

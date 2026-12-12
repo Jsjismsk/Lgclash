@@ -16,18 +16,33 @@
   --color-accent-2: #d9e6ff;
   --color-focus: #2f52a8;
   --color-success: #037765;
-  --font-body: -apple-system, BlinkMacSystemFont, Roboto, "PingFang SC", "Noto Sans SC", sans-serif;
-  --font-display: "Chivo Mono", ui-monospace, monospace;
-  --text-xs: .75rem;
-  --text-sm: .875rem;
-  --text-md: 1rem;
-  --text-lg: 1.2rem;
-  --text-xl: 1.44rem;
-  --text-display: 1.728rem;
+  --font-body: var(--app-font, var(--font-system));
+  --font-sans: var(--font-body);
+  --font-display: var(--app-font, "Chivo Mono", ui-monospace, monospace);
+  --text-xs: var(--text-12);
+  --text-sm: var(--text-14);
+  --text-base: var(--text-16);
+  --text-md: var(--text-16);
+  --text-lg: calc(1.2rem * var(--font-scale));
+  --text-xl: calc(1.44rem * var(--font-scale));
+  --text-display: calc(1.728rem * var(--font-scale));
   --ease-glide: cubic-bezier(.2, .8, .24, 1);
 }
 
 :root {
+  /* Leave the root rem alone so icons, spacing and hit targets stay put. */
+  --font-scale: 1;
+  --font-system: -apple-system, BlinkMacSystemFont, Roboto, "PingFang SC", "Noto Sans SC", sans-serif;
+  --text-10: calc(0.625rem * var(--font-scale));
+  --text-11: calc(0.6875rem * var(--font-scale));
+  --text-12: calc(0.75rem * var(--font-scale));
+  --text-13: calc(0.8125rem * var(--font-scale));
+  --text-14: calc(0.875rem * var(--font-scale));
+  --text-15: calc(0.9375rem * var(--font-scale));
+  --text-16: calc(1rem * var(--font-scale));
+  --text-17: calc(1.0625rem * var(--font-scale));
+  --text-18: calc(1.125rem * var(--font-scale));
+  --text-20: calc(1.25rem * var(--font-scale));
   color-scheme: light;
   --marks: #b4bcc7;
   --list-base: #f5f6f8;

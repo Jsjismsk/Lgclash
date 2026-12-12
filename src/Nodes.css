@@ -55,17 +55,20 @@
 }
 .node-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding-inline: 8px 0;
   gap: 8px;
 }
+.node-heading > [role="toolbar"] { margin-inline-start: auto; }
 .node-progress {
   font-size: var(--text-sm);
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
 }
 .nodes { max-height: 48dvh; }
+.node-row button { min-height: calc(100% - 8px); }
 .node-row:not(:first-child, [data-selected], [data-selected] + .node-row)::before {
   content: "";
   position: absolute;

@@ -5,6 +5,7 @@ import { DnsCacheButton } from "@/DnsCacheButton";
 import { DetailHeader } from "@/Detail";
 import { android, type RequestKind } from "@/proxy";
 import { useRequestLog, type RequestEntry } from "@/requestLog";
+import { useAppearance } from "@/theme/appearance";
 import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import {
@@ -129,7 +130,9 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
   );
 }
 
-function Row({ item, dns, open }: { item: RequestEntry; dns: boolean; open: (item: RequestEntry) => void }) {
+function Row({ item, dns, open, rowHeight }: {
+  item: RequestEntry; dns: boolean; open: (item: RequestEntry) => void; rowHeight: number;
+}) {
   const result = state(item);
   const failed = dns ? result !== "NOERROR" : result === "failed" || result === "rejected";
   const port = !dns && item.host && item.destination?.match(/:\d+$/)?.[0];
@@ -158,22 +161,26 @@ function Row({ item, dns, open }: { item: RequestEntry; dns: boolean; open: (ite
 }
 
 // Keep the toolbar still and limit updates to one viewport plus a few rows.
-const rowHeight = 80;
 function LogList({ rows, dns, open, hold }: {
   rows: RequestEntry[];
   dns: boolean;
   open: (item: RequestEntry) => void;
   hold: (value: boolean) => void;
 }) {
+  const { prefs } = useAppearance();
+  const rowHeight = Math.ceil(80 * Math.max(1, prefs.fontScale / 100));
   const ref = useRef<HTMLDivElement>(null);
   const [start, setStart] = useState(0);
   const [size, setSize] = useState(14);
   useLayoutEffect(() => {
     const list = ref.current!;
-    const observer = new ResizeObserver(() => setSize(Math.ceil(list.clientHeight / rowHeight) + 9));
+    const observer = new ResizeObserver(() => {
+      setStart(Math.max(0, Math.floor(list.scrollTop / rowHeight) - 4));
+      setSize(Math.ceil(list.clientHeight / rowHeight) + 9);
+    });
     observer.observe(list);
     return () => observer.disconnect();
-  }, []);
+  }, [rowHeight]);
   const end = Math.min(rows.length, start + size);
   return (
     <div ref={ref} className="request-list" aria-label={t("请求记录", "Request log")} role="region"
@@ -183,7 +190,7 @@ function LogList({ rows, dns, open, hold }: {
         setStart(Math.max(0, Math.floor(top / rowHeight) - 4));
       }}>
       <div style={{ paddingTop: start * rowHeight, paddingBottom: (rows.length - end) * rowHeight }}>
-        {rows.slice(start, end).map(item => <Row key={item.id} item={item} dns={dns} open={open} />)}
+        {rows.slice(start, end).map(item => <Row key={item.id} item={item} dns={dns} open={open} rowHeight={rowHeight} />)}
       </div>
     </div>
   );
@@ -279,7 +286,7 @@ export function Requests({ back }: { back: () => void }) {
       <GlassInput aria-label={t("搜索请求", "Search requests")} material="tinted" className="w-full bg-ice text-ink"
         autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
         start={<Search />} clearLabel={t("清空搜索", "Clear search")} value={query}
-        placeholder={dns ? t("搜索应用、域名或 IP", "Search apps, DNS or IP") : t("搜索应用、域名或节点", "Search apps or hosts")}
+        placeholder={dns ? t("搜索应用、域名或 IP", "Apps, DNS or IP") : t("搜索应用、域名或节点", "Apps or hosts")}
         onValueChange={text => { setQuery(text); top(); }}
         onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <div className="request-feed">

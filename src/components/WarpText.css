@@ -1,7 +1,8 @@
 .warp-text, .warp-text__label {
   display: block;
   width: max-content;
-  white-space: nowrap;
+  max-width: 100%;
+  white-space: normal;
 }
 
 .warp-text {

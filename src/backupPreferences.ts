@@ -1,6 +1,7 @@
 import { intervals } from "@/proxy";
 import { language } from "@/locale";
 import { effects } from "@/theme/catalog";
+import { fontScale as scale, isFontScale, isTypeface } from "@/theme/fonts";
 import { isHex } from "@/theme/palette";
 
 // Only these preferences cross the backup boundary. No arbitrary storage
@@ -18,16 +19,18 @@ export function collectPreferences(appearance: object) {
 export function parsePreferences(json: string) {
   const prefs = JSON.parse(json);
   const { appearance, traffic, interval, language, motion } = prefs;
-  const { mode, colors, background, intensity } = appearance;
+  // Backups from before 0.1.21 lack typography fields.
+  const { mode, colors, background, intensity, font = "system", fontScale = scale.initial } = appearance;
   const toggle = (value: unknown) => value === "on" || value === "off";
   if (!toggle(traffic) || !toggle(motion) || !intervals.some(item => item.value === interval)
     || !["system", "zh", "en"].includes(language) || !["system", "light", "dark"].includes(mode)
     || ![...effects, "solid", "photo"].includes(background) || !Array.isArray(colors)
     || colors.length < 1 || colors.length > 7 || !colors.every(isHex)
+    || !isTypeface(font) || !isFontScale(fontScale)
     || !Number.isFinite(intensity) || intensity < 10 || intensity > 100
     || typeof appearance.motion !== "boolean") throw new Error("invalid backup settings");
   return {
-    appearance: JSON.stringify({ mode, colors, background, intensity, motion: appearance.motion }),
+    appearance: JSON.stringify({ mode, colors, background, intensity, font, fontScale, motion: appearance.motion }),
     traffic, interval, language, motion,
   } satisfies Record<string, string>;
 }

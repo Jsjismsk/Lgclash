@@ -6,6 +6,13 @@ dependency archives contain notices for multiple platforms and build tools.
 Identical texts appear once, with the relevant component names listed above.
 The original copyrights and license terms remain with their respective owners.
 
+EMBEDDED FONTS
+
+The 15 bundled typefaces and their preview subsets are distributed under
+the SIL Open Font License 1.1. See public/font-licenses.txt (packaged as
+font-licenses.txt in the application) for sources, modifications, copyright
+notices, reserved font names and license terms.
+
 MIHOMO
 
 MetaCubeX/mihomo v1.19.35 is distributed under the GNU General Public

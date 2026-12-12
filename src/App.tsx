@@ -173,7 +173,7 @@ export default function App() {
           options={tabs}
           value={tab(page)}
           onValueChange={navigate}
-          className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:flex-col [&_[role=radio]]:min-h-12 [&_[role=radio]]:gap-0.5! [&_[role=radio]]:px-1! [&_[role=radio]]:text-xs! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
+          className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:flex-col [&_[role=radio]]:min-h-12 [&_[role=radio]]:gap-0.5! [&_[role=radio]]:px-1! [&_[role=radio]]:min-w-0 [&_[role=radio]]:text-[length:var(--nav-size)]! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
           highlightClassName="bg-paper shadow-sm"
         />
       </nav>

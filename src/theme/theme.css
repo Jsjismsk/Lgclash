@@ -69,9 +69,13 @@
   gap: 4px;
 }
 .tile-caption {
-  font-size: 13px;
+  font-size: var(--text-13);
   line-height: 1.2;
   font-weight: 600;
+}
+.wallpaper[data-background="photo"]:not(:has(img)) .tile-caption {
+  max-width: 100%;
+  font-size: min(var(--text-13), 3.8vw);
 }
 .wallpaper:has(img) .tile-caption {
   align-self: end;
@@ -112,7 +116,7 @@
   .page.theme-panel { gap: 16px; }
   .wallpapers { gap: 10px; }
   .wallpaper { border-radius: 13px; }
-  .theme-panel [role="radio"] { font-size: 13px; }
+  .theme-panel [role="radio"] { font-size: var(--text-13); }
   .theme-panel [role="radio"] svg { width: 15px; height: 15px; }
 }
 
@@ -128,7 +132,7 @@
   flex: 1 0 auto;
   padding: 8px 6px;
   border-radius: 12px;
-  font-size: 13px;
+  font-size: var(--text-13);
   font-weight: 600;
   color: var(--color-muted);
   background-color: var(--color-list);
@@ -147,7 +151,7 @@
 
 @media (max-width: 359px) {
   .wallpaper:has(img) .tile-caption {
-    font-size: 11px;
+    font-size: var(--text-11);
     margin: 0 0 5px 5px;
     padding: 4px;
     max-width: calc(100% - 10px);

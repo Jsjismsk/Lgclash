@@ -247,6 +247,8 @@ export default function WarpText({ text }) {
   useLayoutEffect(() => {
     const container = containerRef.current;
     const label = container.firstElementChild;
+    // The shader draws one baseline. Keep wrapped titles in the DOM.
+    const wrapped = () => label.clientHeight > parseFloat(getComputedStyle(label).lineHeight) + 1;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     if (reduced.matches) return;
 
@@ -277,8 +279,11 @@ export default function WarpText({ text }) {
 
     // Sweep the glass lens once. Hand the last frames back to native text
     // so static titles stay crisp and no idle animation loop is needed.
+    let dirty = false;
     function frame(now) {
-      if (uniforms.uBackdrop.value !== (document.documentElement.classList.contains('dark') ? 0 : 1)) {
+      if (dirty || uniforms.uBackdrop.value !== (document.documentElement.classList.contains('dark') ? 0 : 1)) {
+        dirty = false;
+        if (wrapped()) return stop();
         rasterize(label, text);
       }
       const elapsed = Math.max(0, now - start);
@@ -307,7 +312,7 @@ export default function WarpText({ text }) {
     }
 
     function play(event) {
-      if (lost || document.hidden || reduced.matches) return;
+      if (lost || document.hidden || reduced.matches || wrapped()) return;
       const now = performance.now();
       if (!raf) {
         rasterize(label, text);
@@ -332,12 +337,18 @@ export default function WarpText({ text }) {
       shared = undefined;
       stop();
     };
+    // A local font can finish decoding while the entrance animation is playing.
+    const typography = new MutationObserver(() => { dirty = !!raf; });
+    typography.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    window.addEventListener('resize', stop);
     canvas.addEventListener('webglcontextlost', onLost);
     document.addEventListener('visibilitychange', stop);
     reduced.addEventListener('change', stop);
     container.addEventListener('click', play);
     play();
     return () => {
+      typography.disconnect();
+      window.removeEventListener('resize', stop);
       container.removeEventListener('click', play);
       document.removeEventListener('visibilitychange', stop);
       reduced.removeEventListener('change', stop);

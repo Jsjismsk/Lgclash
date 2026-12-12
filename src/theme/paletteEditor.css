@@ -59,6 +59,8 @@
   align-items: center;
 }
 
+.palette-editor .theme-heading { flex-wrap: wrap; gap: 4px; }
+.palette-editor .theme-heading button { padding-inline: 10px; }
 .orb-preview { aspect-ratio: 1; }
 .picker-sample { width: 21px; height: 21px; }
 

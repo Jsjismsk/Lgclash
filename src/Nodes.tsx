@@ -124,14 +124,14 @@ const GroupTile = memo(function GroupTile({ group, open }: PanelProps) {
   );
 });
 
-const rowHeight = 56;
 const nonEndpoints = new Set(["COMPATIBLE", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "DNS", "REMATCH"]);
 
 function Nodes({ group, open }: PanelProps) {
   const { client, offsets, delay } = useContext(GroupActions)!;
   const { locked, run } = client;
   const list = useRef<HTMLDivElement>(null);
-  const { reduceMotion } = useAppearance();
+  const { reduceMotion, prefs } = useAppearance();
+  const rowHeight = Math.ceil(56 * Math.max(1, prefs.fontScale / 100));
   const { options, selected } = group;
   const { progress, delays } = delay;
   const testing = progress?.group === group.name;
@@ -184,8 +184,8 @@ function Nodes({ group, open }: PanelProps) {
         open={open}
         reduceMotion={reduceMotion}
         rowHeight={rowHeight}
-        initialScrollTop={offsets.current.get(group.name) ?? 0}
-        onScrollTopChange={top => offsets.current.set(group.name, top)}
+        initialScrollTop={(offsets.current.get(group.name) ?? 0) * rowHeight}
+        onScrollTopChange={top => offsets.current.set(group.name, top / rowHeight)}
         renderItem={(name, active) => (
           <NodeActions
             group={group.name} name={name} active={active} protocol={group.types?.[name]}
@@ -212,7 +212,7 @@ const NodeActions = memo(function NodeActions({
     <>
       <GlassButtonGroupItem
         asChild aria-label={name} aria-pressed={active} disabled={!selectable}
-        className="min-h-12 min-w-0! flex-1 justify-start! px-2! text-[15px]! font-semibold aria-pressed:text-accent disabled:opacity-100!"
+        className="min-w-0! flex-1 justify-start! px-2! text-[length:var(--text-15)]! font-semibold aria-pressed:text-accent disabled:opacity-100!"
         onClick={() => {
           if (selectable && !active) void run({ action: "selectProxy", group, name });
         }}
@@ -233,7 +233,7 @@ const NodeActions = memo(function NodeActions({
         <GlassButtonGroupItem
           aria-label={`${t("测试延迟", "Test latency")} ${name}`}
           disabled={!canTest}
-          className="min-h-12 w-19 px-1! text-sm! font-medium tabular-nums disabled:opacity-100!"
+          className="min-w-19! whitespace-nowrap px-1! text-sm! font-medium tabular-nums disabled:opacity-100!"
           onClick={() => void test(group, name)}
         >
           {ms === undefined

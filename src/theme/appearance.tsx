@@ -5,11 +5,14 @@ import {
 import { android, request } from "@/proxy";
 import { defaultColors, paletteRoles, readColors, readableColor } from "./palette";
 import { effects, type Background } from "./catalog";
+import { fontScale, isFontScale, isTypeface, useTypography, type Typeface } from "./fonts";
 import { loadWallpaper, removeWallpaper, saveWallpaper } from "./wallpaper";
 
 export type Mode = "system" | "light" | "dark";
 type Preference = {
   mode: Mode;
+  font: Typeface;
+  fontScale: number;
   colors: string[];
   background: Background;
   intensity: number;
@@ -17,6 +20,7 @@ type Preference = {
 };
 
 const defaults: Preference = {
+  font: "system", fontScale: fontScale.initial,
   mode: "system", colors: defaultColors, background: "DotGrid", intensity: 70, motion: true,
 };
 const scheme = matchMedia("(prefers-color-scheme: dark)");
@@ -26,6 +30,8 @@ function readSettings(): Preference {
   try {
     const saved = JSON.parse(localStorage.getItem("appearance") ?? "{}");
     return {
+      font: isTypeface(saved.font) ? saved.font : defaults.font,
+      fontScale: isFontScale(saved.fontScale) ? saved.fontScale : defaults.fontScale,
       mode: ["system", "dark", "light"].includes(saved.mode) ? saved.mode : defaults.mode,
       background: [...effects, "solid", "photo"].includes(saved.background) ? saved.background : defaults.background,
       colors: readColors(saved.colors, saved.accent),
@@ -39,6 +45,7 @@ function readSettings(): Preference {
 
 function useSettings() {
   const [prefs, setPrefs] = useState(readSettings);
+  const fontFailed = useTypography(prefs.font, prefs.fontScale);
   const [deviceDark, setDeviceDark] = useState(scheme.matches);
   const [reduceMotion, setReduced] = useState(reduced.matches);
   const [photo, setPhoto] = useState<string>();
@@ -131,7 +138,7 @@ function useSettings() {
   }
 
   return {
-    prefs, update, dark, ink, reduceMotion, photo, pending, setWallpaper, error,
+    prefs, update, dark, ink, reduceMotion, fontFailed, photo, pending, setWallpaper, error,
     reset: () => { setPrefs(defaults); setError(""); },
   };
 }
