@@ -1,0 +1,266 @@
+// Package mobilecore binds a single Mihomo runtime to Android's VpnService.
+package mobilecore
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"sort"
+	"sync"
+	"sync/atomic"
+	"syscall"
+
+	"github.com/metacubex/mihomo/adapter/outboundgroup"
+	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/resolver"
+	"github.com/metacubex/mihomo/component/trie"
+	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
+	P "github.com/metacubex/mihomo/constant/provider"
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/statistic"
+)
+
+// Protector lets Android exempt outbound sockets from the VPN before connect.
+type Protector interface {
+	Protect(fd int64) bool
+}
+
+var (
+	mu         sync.Mutex // Mihomo configuration, routing and home are process-wide.
+	active     *config.Config
+	device     *vpnDevice
+	guard      atomic.Pointer[Protector]
+	errRunning = errors.New("请先断开当前连接")
+	errStopped = errors.New("代理尚未启动")
+	errMode    = errors.New("不支持的代理模式")
+	errProfile = errors.New("无法解析 Mihomo 配置，请检查节点、规则和所需资源")
+)
+
+func init() {
+	log.SetLevel(log.SILENT)
+	// Install once. Mihomo calls this concurrently from its own dialers.
+	dialer.DefaultSocketHook = protectSocket
+}
+
+func protectSocket(_, _ string, conn syscall.RawConn) error {
+	p := guard.Load()
+	if p == nil { // Validation before VPN startup may fetch Mihomo's GeoIP files.
+		return nil
+	}
+	ok := false
+	if err := conn.Control(func(fd uintptr) { ok = (*p).Protect(int64(fd)) }); err != nil {
+		return err
+	}
+	if !ok {
+		return errors.New("无法保护代理连接")
+	}
+	return nil
+}
+
+// Validate parses the profile without starting listeners or provider updaters.
+func Validate(yaml, home string) (string, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if active != nil {
+		return "", errRunning
+	}
+	cfg, err := parseProfile(yaml, home)
+	if err != nil {
+		return "", err
+	}
+	defer release(cfg)
+	return groupsJSON(cfg.Proxies), nil
+}
+
+// Start borrows the VpnService descriptor. The caller retains ownership.
+func Start(yaml, home string, fd int64, protector Protector, mode string) (err error) {
+	mu.Lock()
+	defer mu.Unlock()
+	if active != nil {
+		return errRunning
+	}
+	m, ok := tunnel.ModeMapping[mode]
+	if !ok {
+		return errMode
+	}
+	if fd < 0 || fd > 1<<31-1 || protector == nil {
+		return errors.New("VPN 接口不可用")
+	}
+	guard.Store(&protector)
+	defer func() {
+		if recover() != nil {
+			err = errors.New("初始化 Mihomo 失败")
+		}
+		if err != nil {
+			stopLocked()
+		}
+	}()
+
+	cfg, err := parseProfile(yaml, home)
+	if err != nil {
+		return err
+	}
+	cfg.General.Mode = m
+	active = cfg
+	executor.ApplyConfig(cfg, true)
+	// ApplyConfig only logs failed provider downloads. A fallback to DIRECT
+	// for an empty provider would silently bypass the intended policy.
+	for _, p := range cfg.Providers {
+		if p.VehicleType() != P.Compatible && p.Count() == 0 {
+			return errors.New("节点提供器为空或下载失败")
+		}
+	}
+	for _, p := range cfg.RuleProviders {
+		if p.Count() == 0 {
+			return errors.New("规则提供器为空或下载失败")
+		}
+	}
+	statistic.DefaultManager.ResetStatistic()
+	device, err = openDevice(int(fd))
+	if err != nil {
+		return errors.New("无法启动 VPN 网络接口")
+	}
+	return nil
+}
+
+// Stop is idempotent, including after a failed Start.
+func Stop() {
+	mu.Lock()
+	defer mu.Unlock()
+	stopLocked()
+}
+
+func stopLocked() {
+	defer guard.Store(nil)
+	if active == nil {
+		return
+	}
+	tunnel.OnSuspend()
+	if device != nil {
+		device.close()
+		device = nil
+	}
+	statistic.DefaultManager.Range(func(t statistic.Tracker) bool {
+		_ = t.Close()
+		return true
+	})
+	executor.Shutdown()
+	resolver.ResetConnection()
+	resolver.ClearCache()
+	// Do not use a removed profile's DNS policy, hosts, or fake IP mappings
+	// during the next import. Mihomo otherwise reuses its last enhancer.
+	resolver.DefaultResolver = nil
+	resolver.DefaultHostMapper = nil
+	resolver.DefaultService = nil
+	resolver.ProxyServerHostResolver = nil
+	resolver.DirectHostResolver = nil
+	resolver.DefaultHosts = resolver.NewHosts(trie.New[resolver.HostValue]())
+	tunnel.UpdateRules(nil, nil, nil)
+	tunnel.UpdateProxies(nil, nil)
+	release(active)
+	active = nil
+	statistic.DefaultManager.ResetStatistic()
+}
+
+func release(cfg *config.Config) {
+	for _, p := range cfg.Providers {
+		if closer, ok := p.(io.Closer); ok {
+			_ = closer.Close()
+		}
+		// Provider.Close stops refresh and health checks. Actual proxy clients
+		// from inline or HTTP providers are not included in cfg.Proxies.
+		if p.VehicleType() != P.Compatible {
+			for _, node := range p.Proxies() {
+				_ = node.Close()
+			}
+		}
+	}
+	for _, p := range cfg.RuleProviders {
+		if closer, ok := p.(io.Closer); ok {
+			_ = closer.Close()
+		}
+	}
+	for _, p := range cfg.Proxies {
+		_ = p.Close()
+	}
+}
+
+// Stats returns the current session's byte counters.
+func Stats() string {
+	up, down := statistic.DefaultManager.Total()
+	return fmt.Sprintf(`{"upTotal":%d,"downTotal":%d}`, up, down)
+}
+
+type group struct {
+	Name     string   `json:"name"`
+	Options  []string `json:"options"`
+	Selected string   `json:"selected"`
+}
+
+func groupsJSON(proxies map[string]C.Proxy) string {
+	groups := make([]group, 0)
+	for name, proxy := range proxies {
+		s, ok := proxy.Adapter().(*outboundgroup.Selector)
+		if !ok || s.Hidden() {
+			continue
+		}
+		g := group{Name: name, Options: []string{}}
+		for _, p := range s.Proxies() {
+			// Provider entries become available after ApplyConfig.
+			if p.Type() != C.Compatible {
+				g.Options = append(g.Options, p.Name())
+			}
+		}
+		if len(g.Options) > 0 {
+			g.Selected = s.Now()
+		}
+		groups = append(groups, g)
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		a, b := groups[i].Name, groups[j].Name
+		return a != "GLOBAL" && (b == "GLOBAL" || a < b)
+	})
+	data, _ := json.Marshal(groups)
+	return string(data)
+}
+
+func Groups() string {
+	mu.Lock()
+	defer mu.Unlock()
+	if active == nil {
+		return "[]"
+	}
+	return groupsJSON(active.Proxies)
+}
+
+func SelectProxy(group, name string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if active == nil {
+		return errStopped
+	}
+	if p := active.Proxies[group]; p != nil {
+		if s, ok := p.Adapter().(*outboundgroup.Selector); ok && s.Set(name) == nil {
+			return nil
+		}
+	}
+	return errors.New("代理组或节点不存在")
+}
+
+func SetMode(mode string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	if active == nil {
+		return errStopped
+	}
+	m, ok := tunnel.ModeMapping[mode]
+	if !ok {
+		return errMode
+	}
+	tunnel.SetMode(m)
+	return nil
+}

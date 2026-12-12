@@ -2,3 +2,5 @@
 node = "26"
 "npm:pnpm" = "11.25.0"
 rust = { version = "stable", profile = "minimal" }
+go = "1.26.4"
+java = "temurin-21"

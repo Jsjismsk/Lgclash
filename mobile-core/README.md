@@ -1,0 +1,36 @@
+# Android Mihomo 内核
+
+在项目根目录安装 `mise.toml` 声明的 Go 和 JDK，并准备好 Android SDK 和 NDK r29。默认使用 `$HOME/Library/Android/sdk`，也可设置 `ANDROID_HOME` 和 `NDK_HOME`。
+
+```sh
+cd mobile-core
+mise exec -- ./test.sh
+mise exec -- go vet -tags=with_gvisor ./...
+mise exec -- ./build-android.sh
+```
+
+默认生成 API 24 及以上的 ARM64 库，输出到 `src-tauri/gen/android/app/libs/mobilecore.aar`，由 Gradle 打包。需要同时支持 x86_64 模拟器时，使用 `MOBILE_TARGET=android/arm64,android/amd64 mise exec -- ./build-android.sh`，并为应用选择相应的 Rust 目标。
+
+## 运行约定
+
+- 一个进程只运行一个 Mihomo 实例。先停止代理再校验新配置。校验可能需要下载 Mihomo 的 GeoIP 或 GeoSite 数据。
+- 接受含节点或提供器的 Mihomo YAML。提供器支持内联数据或 HTTPS，单次下载限制为 16 MiB。应用接管监听端口、控制器、证书信任、TUN 和运行模式。没有规则时使用 `MATCH,GLOBAL`。
+- Android 负责建立 IPv4 VPN，地址为 `172.19.0.1/30`，DNS 为 `172.19.0.2`，MTU 为 1500。Go 使用复制的文件描述符，停止后由 Kotlin 关闭原描述符。应用通过 `VpnService.protect` 保护外连套接字。
+- 代理组接口只返回可手动选择的可见组。远程提供器的节点在启动时加载。流量统计以本次连接累计的字节数为准。
+
+## 验证范围
+
+带 `with_gvisor` 标签的测试使用本地数据报套接字模拟 TUN，校验 DNS 收发、启停和描述符所有权。独立的本地 HTTP CONNECT 测试检查路由、套接字保护和双向字节计数。这些测试无法覆盖 Android 的授权或设备网络环境。
+
+## 日志并发修复
+
+Mihomo v1.19.35 解析配置失败时，Go 可能稍后才回收已经创建的代理。回收回调会读取日志级别，此时下一次启动的 `ApplyConfig` 可能正在写入同一字段。应用在初始化时已固定使用 `SILENT`，因此只在级别发生变化时才需要再次写入。
+
+`build-android.sh` 和 `test.sh` 共用 `prepare-overlay.sh`。脚本核对 Mihomo 版本、模块校验和与 `executor.go` 的 SHA-256，通过 Go 的 `-overlay` 为这一次赋值增加判断。Go 不允许直接覆盖模块缓存中的文件，脚本在独立临时目录内编译，结束后清理副本。升级内核时须重新核对上游代码，校验不符会中止构建。
+
+直接执行 `go test` 会跳过这一修复。使用以下命令重复运行配置拒绝、重新连接和完整测试集，脚本默认启用竞态检测。
+
+```sh
+mise exec -- ./test.sh -count=5 -run 'Test(RejectProfiles|VpnLifecycle)$'
+mise exec -- ./test.sh -count=5 -timeout=120s
+```
