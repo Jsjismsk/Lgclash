@@ -65,6 +65,8 @@ mise exec -- pnpm android:release
 
 页面标题和全局背景分别使用 React Bits 的 `WarpText-JS-CSS` 和 `DotGrid-JS-CSS`，组件源码已随项目提交。主页面和详情页的标题共用一个 OGL 渲染器，进入页面时播放折射动画，再恢复为原生文字。没有 WebGL2 时，标题改用 CSS 动画，背景点阵改用 Canvas 2D。
 
+配置同步时，按钮使用 React Bits `LatticeLoader` 的圆点轨道动画。项目只保留图标部分，由 CSS 控制动画，按钮的 `aria-busy` 表示同步状态。
+
 `components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 
 性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。首页滑块有提示动画，整段测试的总帧数受页面内容和空闲时间影响。

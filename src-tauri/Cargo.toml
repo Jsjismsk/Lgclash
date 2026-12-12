@@ -1,6 +1,6 @@
 [package]
 name = "liquid-glass-proxy"
-version = "0.1.10"
+version = "0.1.11"
 description = "Liquid Glass Proxy"
 edition = "2024"
 

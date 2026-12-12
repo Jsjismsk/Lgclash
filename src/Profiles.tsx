@@ -5,6 +5,7 @@ import {
   RefreshCw, Trash2,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
+import LatticeLoader from "@/components/LatticeLoader";
 import {
   GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard,
 } from "@/components/liquid-glass";
@@ -64,7 +65,7 @@ export function Profiles({ client, add, view }: {
               disabled={!profiles.length || frozen}
               onClick={() => void run({ action: "refreshAllProfiles" })}
             >
-              <RefreshCw />
+              {updating ? <LatticeLoader /> : <RefreshCw />}
             </GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
             <GlassDropdownMenuTrigger asChild disabled={frozen}>
@@ -122,7 +123,7 @@ export function Profiles({ client, add, view }: {
                     disabled={frozen}
                     onClick={() => void run({ action: "refreshProfile", id: item.id })}
                   >
-                    <RefreshCw />
+                    {syncing ? <LatticeLoader /> : <RefreshCw />}
                   </GlassButtonGroupItem>
                   <GlassButtonGroupSeparator />
                   <GlassDropdownMenuTrigger asChild>

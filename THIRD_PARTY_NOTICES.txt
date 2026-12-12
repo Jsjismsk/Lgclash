@@ -59,7 +59,8 @@ INTERFACE
 Liquid Glass UI by Bilal Abdullah Gürşen is included under the MIT License.
 https://github.com/bilalgursen/liquid-glass
 
-The page titles and background use React Bits WarpText and DotGrid by David Haz (notice 256).
+Page titles, the background and profile sync indicators use React Bits
+WarpText, DotGrid and LatticeLoader by David Haz (notice 256).
 OGL by Nathan Gordon is distributed under the Unlicense.
 https://github.com/oframe/ogl
 
@@ -16351,7 +16352,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ========================================================================
 NOTICE 256
-React Bits — WarpText and DotGrid
+React Bits — WarpText, DotGrid and LatticeLoader
 https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md
 
 MIT + Commons Clause License Condition v1.0
