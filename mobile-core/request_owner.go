@@ -40,6 +40,10 @@ type ownerFlow struct {
 var ownerSlots = make(chan struct{}, 16)
 
 func (f ownerFlow) startLookup() *atomic.Int64 {
+	return f.lookup(nil)
+}
+
+func (f ownerFlow) lookup(done chan<- struct{}) *atomic.Int64 {
 	owner := ownerLookup.Load()
 	if owner == nil || !f.local.IsValid() || !f.remote.IsValid() || f.local.Port() == 0 || f.remote.Port() == 0 {
 		return nil
@@ -57,6 +61,9 @@ func (f ownerFlow) startLookup() *atomic.Int64 {
 	started := make(chan struct{})
 	go func() {
 		defer func() { <-ownerSlots }()
+		if done != nil {
+			defer close(done)
+		}
 		local, remote := f.local.Addr().Unmap().AsSlice(), f.remote.Addr().Unmap().AsSlice()
 		close(started)
 		uid := (*owner).Lookup(f.protocol, local, int64(f.local.Port()), remote, int64(f.remote.Port()))

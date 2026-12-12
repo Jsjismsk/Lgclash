@@ -1,12 +1,15 @@
 package mobilecore
 
 import (
+	"context"
+	"github.com/miekg/dns"
 	"net"
 	"net/netip"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	C "github.com/metacubex/mihomo/constant"
@@ -130,6 +133,55 @@ func TestFlowOwnerIsolation(t *testing.T) {
 			if result == nil || result.Load() != 10123 || readRequests(t, "normal", s.Revision).Items != nil {
 				t.Fatal("late owner result leaked into replacement history")
 			}
+		})
+	}
+}
+
+// Simulate the race between a cached DNS response, the client closing its
+// socket and Android reporting the UID. Fake time keeps these checks stable.
+func TestDNSOwnerWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name                     string
+		lookup, resolve, elapsed time.Duration
+		uid                      int64
+	}{
+		{"fast owner", time.Millisecond, 0, time.Millisecond, 10123},
+		{"slow owner", 40 * time.Millisecond, 0, 5 * time.Millisecond, 0},
+		{"network query", time.Millisecond, 20 * time.Millisecond, 20 * time.Millisecond, 10123},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				resetHistory(true)
+				defer resetHistory(false)
+				closed := make(chan struct{})
+				SetConnectionOwner(testOwner(func(int64, []byte, int64, []byte, int64) int64 {
+					time.Sleep(tc.lookup)
+					select {
+					case <-closed:
+						return -1
+					default:
+						return 10123
+					}
+				}))
+				defer SetConnectionOwner(nil)
+				svc := requestDNS{dnsReply(func(_ context.Context, q *dns.Msg) (*dns.Msg, error) {
+					time.Sleep(tc.resolve)
+					return new(dns.Msg).SetReply(q), nil
+				})}
+				flow := ownerFlow{syscall.IPPROTO_UDP, netip.MustParseAddrPort("172.19.0.1:4538"), netip.MustParseAddrPort("172.19.0.2:53")}
+				ctx := context.WithValue(t.Context(), dnsFlowKey{}, flow)
+				start := time.Now()
+				_, err := svc.ServeMsg(ctx, new(dns.Msg).SetQuestion("app.test.", dns.TypeA))
+				close(closed)
+				if err != nil || time.Since(start) != tc.elapsed {
+					t.Fatalf("unexpected response window %v: %v", time.Since(start), err)
+				}
+				waitForOwners(t)
+				snap := readRequests(t, "dns", 0)
+				if snap.DNSCount != 1 || (*snap.Items)[0].UID != tc.uid || (*snap.Items)[0].Duration != tc.resolve.Milliseconds() {
+					t.Fatal("incorrect UID or resolver duration")
+				}
+			})
 		})
 	}
 }

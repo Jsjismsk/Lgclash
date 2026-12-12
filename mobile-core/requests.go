@@ -250,9 +250,15 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 	}
 	q := msg.Question[0]
 	start := time.Now()
-	// The UDP relay runs in its own goroutine, not on the packet dispatcher.
-	flow, _ := ctx.Value(dnsFlowKey{}).(ownerFlow)
-	owner := flow.startLookup()
+	// Run Android's ownership check alongside DNS resolution. For fast local
+	// answers the client may close its UDP socket as soon as we send the
+	// response, after which Android no longer has a UID for that tuple.
+	var owner *atomic.Int64
+	var done chan struct{}
+	if flow, ok := ctx.Value(dnsFlowKey{}).(ownerFlow); ok {
+		done = make(chan struct{})
+		owner = flow.lookup(done)
+	}
 	reply, err := s.Service.ServeMsg(ctx, msg)
 	entry := &requestEntry{
 		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")), owner: owner,
@@ -276,6 +282,16 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 			if len(entry.Answers) >= 16 {
 				break
 			}
+		}
+	}
+	// Only a DNS relay goroutine can wait here. Bound the entire window
+	// from query arrival, including time already spent resolving it. Slow
+	// system calls can still fill this exact record after the deadline.
+	if left := 5*time.Millisecond - time.Since(start); owner != nil && left > 0 {
+		select {
+		case <-done:
+		case <-ctx.Done():
+		case <-time.After(left):
 		}
 	}
 	history.dns.add(start, entry)
