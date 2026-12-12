@@ -1,8 +1,11 @@
 import { memo, useCallback, useState } from "react";
 import { FileSliders, House, Settings2, Waypoints } from "lucide-react";
+import { GlassCard, GlassTabs, setGlassTempo } from "@/components/liquid-glass";
 import { Home as HomeScreen } from "@/Home";
 import * as Screens from "@/Pages";
 import { intervals, useProxy } from "@/proxy";
+
+setGlassTempo("quick");
 
 const pages = [
   { value: "home", title: "主页", Icon: House },
@@ -11,6 +14,12 @@ const pages = [
   { value: "settings", title: "设置", Icon: Settings2 },
 ] as const;
 type Page = (typeof pages)[number]["value"];
+
+const navigation = pages.map(({ value, title, Icon }) => ({
+  value,
+  label: title,
+  icon: <Icon aria-hidden />,
+}));
 
 const Home = memo(HomeScreen);
 const Profiles = memo(Screens.Profiles);
@@ -70,20 +79,21 @@ export default function App() {
           />
         </div>
       </main>
-      {client.error && <p role="alert" className="error-banner">{client.error}</p>}
-      <nav className="dock glass" aria-label="页面导航">
-        <span className="dock-lens" aria-hidden />
-        {pages.map(({ value, title, Icon }) => (
-          <button
-            key={value}
-            name={value}
-            aria-current={page === value ? "page" : undefined}
-            onClick={() => navigate(value)}
-          >
-            <Icon size={22} strokeWidth={1.8} aria-hidden />
-            {title}
-          </button>
-        ))}
+      {client.error && (
+        <GlassCard role="alert" material="tinted" className="error-banner bg-rose-50 text-rose-800">
+          {client.error}
+        </GlassCard>
+      )}
+      <nav aria-label="页面导航">
+        <GlassTabs
+          aria-label="页面"
+          size="lg"
+          options={navigation}
+          value={page}
+          onValueChange={navigate}
+          className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:gap-1! [&_[role=radio]]:px-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
+          highlightClassName="bg-white shadow-sm"
+        />
       </nav>
     </div>
   );

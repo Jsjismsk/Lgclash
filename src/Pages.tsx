@@ -1,9 +1,15 @@
 import { memo, useMemo, useRef, useState } from "react";
+import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
   Check, ChevronDown, CloudDownload, FileCheck2, Globe2, Link2, LocateFixed,
-  RefreshCw, Search, Trash2, Waypoints, X,
+  Plus, RefreshCw, Search, Trash2, Waypoints,
 } from "lucide-react";
 import appIcon from "@/assets/icon.webp";
+import {
+  GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassTabs,
+} from "@/components/liquid-glass";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -13,37 +19,9 @@ import {
   GlassDialogTitle,
   GlassDialogTrigger,
 } from "@/components/liquid-glass/glass-dialog";
-import { intervals, modes, type ProxyClient, type Status } from "@/proxy";
+import { intervals, modes, requestDesktopIcon, type ProxyClient, type Status } from "@/proxy";
 
-function Segments<T extends string>({
-  label, options, value, disabled, onValueChange,
-}: {
-  label: string;
-  options: readonly { value: T; label: string }[];
-  value: T;
-  disabled: boolean;
-  onValueChange: (next: T) => void;
-}) {
-  return (
-    <div className="segments" role="group" aria-label={label}>
-      <span
-        aria-hidden
-        className="segment-lens"
-        style={{ transform: `translateX(${options.findIndex((o) => o.value === value) * 100}%)` }}
-      />
-      {options.map((choice) => (
-        <button
-          key={choice.value}
-          disabled={disabled}
-          aria-pressed={choice.value === value}
-          onClick={() => { if (choice.value !== value) onValueChange(choice.value); }}
-        >
-          {choice.label}
-        </button>
-      ))}
-    </div>
-  );
-}
+const tabs = "w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!";
 
 export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () => void }) {
   const { status, run, locked, busy, clearError } = client;
@@ -75,34 +53,42 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
       {profile && (
         <div className="block-section">
           <h2>当前配置</h2>
-          <div className="summary-row">
-            <FileCheck2 size={24} aria-hidden />
+          <GlassCard material="tinted" className="summary-row bg-ice p-5">
+            <FileCheck2 size={24} className="text-accent" aria-hidden />
             <div className="min-w-0">
               <strong className="block truncate">{profile.name}</strong>
               <p className="hint">更新于 {new Date(profile.updatedAt).toLocaleString("zh-CN", { hour12: false })}</p>
             </div>
-          </div>
+          </GlassCard>
           {connected ? (
             <>
               <p className="hint">断开代理后才能更改配置。</p>
-              <button className="action glass" onClick={goHome}>返回主页</button>
+              <GlassButton size="lg" material="tinted" className="bg-glacier text-accent" onClick={goHome}>
+                返回主页
+              </GlassButton>
             </>
           ) : (
-            <div className="actions">
-              <button
-                className="action glass"
+            <div className="flex gap-3">
+              <GlassButton
+                size="lg"
+                material="tinted"
+                className="flex-1 bg-glacier text-accent"
+                icon={<RefreshCw />}
+                iconPosition="start"
                 disabled={locked}
                 onClick={() => void run({ action: "refreshProfile" })}
               >
-                <RefreshCw size={17} aria-hidden />
                 {busy === "refreshProfile" ? "正在更新…" : "更新配置"}
-              </button>
+              </GlassButton>
               <GlassDialog alert>
-                <GlassDialogTrigger asChild>
-                  <button aria-label="删除配置" className="icon-button glass danger" disabled={locked}>
-                    <Trash2 size={19} aria-hidden />
-                  </button>
-                </GlassDialogTrigger>
+                <GlassDialogTrigger
+                  aria-label="删除配置"
+                  material="tinted"
+                  size="lg"
+                  className="w-12 bg-rose-50 px-0! text-rose-700"
+                  disabled={locked}
+                  icon={<Trash2 />}
+                />
                 <GlassDialogContent>
                   <GlassDialogTitle>删除当前配置？</GlassDialogTitle>
                   <GlassDialogDescription>
@@ -111,7 +97,7 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
                   <GlassDialogFooter>
                     <GlassDialogClose>取消</GlassDialogClose>
                     <GlassDialogClose
-                      variant="destructive"
+                      variant="solid"
                       onClick={() => {
                         setUrl("");
                         setInvalid(false);
@@ -136,53 +122,46 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
             void submit();
           }}
         >
-          <label htmlFor="subscription">远程配置链接</label>
-          <div className="field">
-            <Link2 size={19} aria-hidden />
-            <input
-              id="subscription"
-              name="subscription"
+          <Field name="subscription" invalid={invalid} className="grid min-w-0 gap-3">
+            <FieldLabel className="font-semibold">远程配置链接</FieldLabel>
+            <GlassInput
+              material="tinted"
+              className="w-full bg-glacier text-ink"
+              size="lg"
+              start={<Link2 />}
               type="url"
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
               placeholder="https://"
-              aria-invalid={invalid}
+              clearLabel="清空链接"
               aria-describedby="url-note"
               value={url}
               disabled={locked}
-              onChange={(event) => {
-                setUrl(event.target.value);
+              onValueChange={(next) => {
+                setUrl(next);
                 setInvalid(false);
                 clearError();
               }}
             />
-            {url && (
-              <button
-                type="button"
-                disabled={locked}
-                aria-label="清空链接"
-                onClick={() => {
-                  setUrl("");
-                  setInvalid(false);
-                  clearError();
-                }}
-              >
-                <X size={18} aria-hidden />
-              </button>
-            )}
-          </div>
-          {invalid ? (
-            <p id="url-note" role="alert" className="hint danger">请输入有效的 HTTPS 链接。</p>
-          ) : (
-            <p id="url-note" className="hint">
-              请使用可信来源的完整 Mihomo YAML 配置。{profile && "导入成功后将替换当前配置。"}
-            </p>
-          )}
-          <button className="action primary" type="submit" disabled={locked}>
-            <CloudDownload size={19} aria-hidden />
+            <div className="min-h-10">
+              <GlassInputError match={invalid} hideAfter={0}>请输入有效的 HTTPS 链接。</GlassInputError>
+              <p id="url-note" className={invalid ? "hint invisible" : "hint"}>
+                请使用可信来源的完整 Mihomo YAML 配置。{profile && "导入成功后将替换当前配置。"}
+              </p>
+            </div>
+          </Field>
+          <GlassButton
+            size="lg"
+            material="tinted"
+            type="submit"
+            className="mt-3 w-full bg-graphite text-white"
+            icon={<CloudDownload />}
+            iconPosition="start"
+            disabled={locked}
+          >
             {busy === "importProfile" ? "正在下载并校验…" : profile ? "替换配置" : "导入配置"}
-          </button>
+          </GlassButton>
         </form>
       )}
     </section>
@@ -195,10 +174,102 @@ const descriptions = {
   direct: "所有流量直接连接，不经过代理节点。",
 };
 
-// The scroller is at most 640px tall. Render its visible rows plus a full
-// viewport on either side. Cross a block boundary before scheduling a render.
-const rowHeight = 52;
-const blockSize = 16;
+// Stack five lg toolbar items per glass body. Keep only the blocks near the
+// viewport mounted so the number of WebGL surfaces stays independent of list size.
+const perGroup = 5;
+const itemHeight = 40;
+const padding = 4;
+const gap = 12;
+const stride = itemHeight * perGroup + padding * 2 + gap;
+const overscan = 2;
+const maxVisible = Math.ceil(640 / stride) + 1;
+
+function ChoiceGroup({
+  label, options, value, disabled, onChoose,
+}: {
+  label: string;
+  options: string[];
+  value: string;
+  disabled: boolean;
+  onChoose: (name: string) => void;
+}) {
+  return (
+    <GlassButtonGroup
+      aria-label={label}
+      orientation="vertical"
+      size="lg"
+      material="tinted"
+      className="w-full bg-ice text-ink"
+      disabled={disabled}
+    >
+      {options.map((name) => (
+        <GlassButtonGroupItem
+          key={name}
+          aria-pressed={name === value}
+          className="justify-start! aria-pressed:text-accent"
+          onClick={() => onChoose(name)}
+        >
+          <Globe2 aria-hidden />
+          <span className="flex-1 truncate text-left">{name}</span>
+          {name === value && <Check aria-hidden />}
+        </GlassButtonGroupItem>
+      ))}
+    </GlassButtonGroup>
+  );
+}
+
+function GroupPicker({
+  groups, value, disabled, onChange,
+}: {
+  groups: Status["groups"];
+  value: string;
+  disabled: boolean;
+  onChange: (name: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <GlassDialog open={open} onOpenChange={setOpen}>
+      <div className="grid min-w-0 gap-2">
+        <h2>策略组</h2>
+        <GlassDialogTrigger
+          aria-label={`选择策略组，当前为${value}`}
+          size="lg"
+          material="tinted"
+          className="w-full bg-glacier text-ink"
+          icon={<ChevronDown />}
+          disabled={disabled}
+        >
+          <span className="block max-w-[min(65vw,360px)] truncate">{value}</span>
+        </GlassDialogTrigger>
+      </div>
+      <GlassDialogContent>
+        <GlassDialogTitle>选择策略组</GlassDialogTitle>
+        <div className="min-h-0 w-full overflow-y-auto">
+          <GlassTabs
+            aria-label="策略组"
+            orientation="vertical"
+            size="lg"
+            className="w-full bg-glacier! [&_[role=radio]]:justify-start! [&_[aria-checked=true]]:text-accent!"
+            highlightClassName="bg-white shadow-sm"
+            options={groups.map(({ name }) => ({
+              value: name,
+              label: <span className="block max-w-[min(50vw,220px)] truncate">{name}</span>,
+              icon: name === value ? <Check /> : <Globe2 />,
+            }))}
+            value={value}
+            onValueChange={(next) => {
+              onChange(next);
+              setOpen(false);
+            }}
+          />
+        </div>
+        <GlassDialogFooter>
+          <GlassDialogClose>取消</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+  );
+}
 
 const Nodes = memo(function Nodes({ group, locked, run }: {
   group: Status["groups"][number];
@@ -212,74 +283,84 @@ const Nodes = memo(function Nodes({ group, locked, run }: {
     const filter = query.trim().toLowerCase();
     return filter ? group.options.filter((name) => name.toLowerCase().includes(filter)) : group.options;
   }, [group.options, query]);
-  // A provider refresh may replace a long list with a shorter one.
-  const currentBlock = Math.min(block, Math.floor(nodes.length / blockSize));
-  const offset = Math.max(0, currentBlock - 1) * blockSize;
-  const visible = nodes.slice(offset, (currentBlock + 3) * blockSize);
+  const count = Math.ceil(nodes.length / perGroup);
+  const first = Math.max(0, Math.min(block, count - 1) - overscan);
+  const end = Math.min(count, first + maxVisible + overscan * 2);
   const selected = useMemo(() => nodes.indexOf(group.selected), [nodes, group.selected]);
+
   function locateSelected() {
     const scroller = list.current;
     if (!scroller || selected < 0) return;
-    const top = (selected + 0.5) * rowHeight - scroller.clientHeight / 2;
-    scroller.scrollTop = Math.max(0, top);
-    setBlock(Math.floor(scroller.scrollTop / (rowHeight * blockSize)));
+    const center = Math.floor(selected / perGroup) * stride + padding + (selected % perGroup + .5) * itemHeight;
+    scroller.scrollTop = Math.max(0, center - scroller.clientHeight / 2);
+    setBlock(Math.floor(scroller.scrollTop / stride));
   }
+
   return (
     <div className="node-browser">
       <div className="node-heading">
         <h2>代理节点 <span className="count">{nodes.length}</span></h2>
         {selected >= 0 && (
-          <button
+          <GlassButton
             aria-label={`定位当前节点 ${group.selected}`}
-            className="locate"
+            material="tinted"
+            className="max-w-[52%] bg-ice text-accent"
+            icon={<LocateFixed />}
+            iconPosition="start"
             onClick={locateSelected}
           >
-            <LocateFixed size={16} aria-hidden />
-            <span className="truncate">{group.selected}</span>
-          </button>
+            <span className="block max-w-[min(26vw,130px)] truncate">{group.selected}</span>
+          </GlassButton>
         )}
       </div>
       {group.options.length > 0 ? (
         <>
-          <label className="field">
-            <Search size={18} aria-hidden />
-            <input
+          <Field name="node-filter">
+            <FieldLabel className="sr-only">搜索节点</FieldLabel>
+            <GlassInput
               type="search"
-              aria-label="搜索节点"
+              size="lg"
+              material="tinted"
+              className="w-full bg-glacier"
+              start={<Search />}
               placeholder="搜索节点"
+              clearLabel="清空搜索"
               value={query}
-              onChange={(event) => {
+              onValueChange={(next) => {
                 if (list.current) list.current.scrollTop = 0;
                 setBlock(0);
-                setQuery(event.target.value);
+                setQuery(next);
               }}
             />
-          </label>
+          </Field>
           {!nodes.length && <p className="hint" role="status">没有匹配的节点。</p>}
           <div
             className="nodes"
             ref={list}
             onScroll={(event) => {
-              const next = Math.floor(event.currentTarget.scrollTop / (rowHeight * blockSize));
+              const next = Math.floor(event.currentTarget.scrollTop / stride);
               if (next !== block) setBlock(next);
             }}
           >
-            <ul style={{ height: nodes.length * rowHeight, paddingTop: offset * rowHeight }}>
-              {visible.map((name, index) => (
-                <li key={name} aria-posinset={offset + index + 1} aria-setsize={nodes.length}>
-                  <button
-                    style={{ height: rowHeight }}
+            <div
+              className="flex flex-col"
+              style={{ paddingTop: first * stride, paddingBottom: (count - end) * stride, gap }}
+            >
+              {Array.from({ length: end - first }, (_, i) => {
+                const from = (first + i) * perGroup;
+                const options = nodes.slice(from, from + perGroup);
+                return (
+                  <ChoiceGroup
+                    key={from}
+                    label={`节点 ${from + 1} 至 ${from + options.length}`}
+                    options={options}
+                    value={group.selected}
                     disabled={locked}
-                    aria-pressed={name === group.selected}
-                    onClick={() => void run({ action: "selectProxy", group: group.name, name })}
-                  >
-                    <Globe2 size={17} aria-hidden />
-                    <span className="truncate">{name}</span>
-                    {name === group.selected && <Check size={19} aria-hidden />}
-                  </button>
-                </li>
-              ))}
-            </ul>
+                    onChoose={(name) => void run({ action: "selectProxy", group: group.name, name })}
+                  />
+                );
+              })}
+            </div>
           </div>
         </>
       ) : <p className="hint">启动代理后加载节点。</p>}
@@ -303,48 +384,87 @@ export function Proxies({ client, openProfile }: { client: ProxyClient; openProf
       <h1>代理</h1>
       <div className="block-section">
         <h2>代理模式</h2>
-        <Segments
-          label="代理模式"
-          options={modes}
-          value={mode}
-          disabled={locked}
-          onValueChange={(value) => {
-            if (!locked) void run({ action: "setMode", mode: value });
-          }}
-        />
+        <div inert={locked} aria-disabled={locked}>
+          <GlassTabs
+            aria-label="代理模式"
+            size="lg"
+            options={modes}
+            value={mode}
+            className={tabs}
+            highlightClassName="bg-white shadow-sm"
+            onValueChange={(value) => {
+              if (!locked && value !== mode) void run({ action: "setMode", mode: value });
+            }}
+          />
+        </div>
         <p className="hint">{descriptions[mode]}</p>
       </div>
       {!status.profile ? (
         <div className="empty-state">
-          <Waypoints size={48} strokeWidth={1.25} aria-hidden />
-          <h2>暂无节点</h2>
-          <p className="hint">导入远程配置后即可选择代理节点。</p>
-          <button className="action primary" onClick={openProfile}>
-            <CloudDownload size={19} aria-hidden />
+          <GlassCard material="tinted" className="grid w-full justify-items-center gap-2 bg-ice px-4 py-6">
+            <Waypoints size={40} strokeWidth={1.5} className="mb-2 text-accent" aria-hidden />
+            <h2>暂无节点</h2>
+            <p className="hint">导入远程配置后即可选择代理节点。</p>
+          </GlassCard>
+          <GlassButton
+            size="lg"
+            material="tinted"
+            className="w-full bg-graphite text-white"
+            icon={<CloudDownload />}
+            iconPosition="start"
+            onClick={openProfile}
+          >
             导入配置
-          </button>
+          </GlassButton>
         </div>
       ) : mode !== "direct" && (
         group ? (
           <>
             {mode === "rule" && (
-              <label className="group-select">
-                策略组
-                <select
-                  value={group.name}
-                  disabled={locked}
-                  onChange={(event) => setGroupName(event.target.value)}
-                >
-                  {groups.map(({ name }) => <option key={name} value={name}>{name}</option>)}
-                </select>
-                <ChevronDown size={16} aria-hidden />
-              </label>
+              <GroupPicker groups={groups} value={group.name} disabled={locked} onChange={setGroupName} />
             )}
             <Nodes key={group.name} group={group} locked={locked} run={run} />
           </>
         ) : <p className="hint">当前配置没有可手动切换的策略组。</p>
       )}
     </section>
+  );
+}
+
+function DesktopIcon() {
+  const [pending, setPending] = useState(false);
+  const [manual, setManual] = useState(false);
+  async function add() {
+    setPending(true);
+    try {
+      setManual(!(await requestDesktopIcon()));
+    } catch {
+      setManual(true);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <div className="block-section">
+      <div className="flex items-center justify-between gap-3">
+        <h2>透明桌面图标</h2>
+        <GlassButton
+          material="tinted"
+          className="bg-glacier text-accent"
+          icon={<Plus />}
+          iconPosition="start"
+          disabled={pending}
+          onClick={add}
+        >
+          添加到桌面
+        </GlassButton>
+      </div>
+      <p className="hint" role="status">
+        {manual
+          ? "长按桌面空白处，在小组件中找到 Liquid Glass Proxy，拖放「透明中继环」即可。"
+          : "如果系统给图标加了底色，可以添加 1×1 的「透明中继环」小组件。轻触即可打开应用。"}
+      </p>
+    </div>
   );
 }
 
@@ -363,26 +483,32 @@ export function Settings({
     <section className="page settings">
       <h1>设置</h1>
       <div className="block-section">
-        <label className="switch-row">
-          主页显示实时流量
-          <input
-            role="switch"
-            type="checkbox"
+        <div className="grid pb-3 [&_[data-theme]]:justify-between">
+          <Switch
+            theme="light"
+            label="主页显示实时流量"
+            labelSide="left"
+            size="lg"
             checked={traffic}
-            onChange={(event) => setTraffic(event.target.checked)}
+            onChange={setTraffic}
           />
-        </label>
+        </div>
         <h2>流量刷新频率</h2>
-        <Segments
-          label="流量刷新频率"
-          options={intervals}
-          value={interval}
-          disabled={!traffic}
-          onValueChange={setInterval}
-        />
+        <div inert={!traffic} aria-disabled={!traffic}>
+          <GlassTabs
+            aria-label="流量刷新频率"
+            size="lg"
+            options={intervals}
+            value={interval}
+            className={tabs}
+            highlightClassName="bg-white shadow-sm"
+            onValueChange={setInterval}
+          />
+        </div>
         <p className="hint">离开主页后暂停流量刷新，不影响 VPN 连接。</p>
       </div>
-      <div className="about">
+      <DesktopIcon />
+      <GlassCard material="tinted" className="about bg-ice p-5">
         <div className="summary-row">
           <img src={appIcon} width="52" height="52" alt="" />
           <div>
@@ -393,7 +519,7 @@ export function Settings({
         <p className="hint">
           VPN 在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。
         </p>
-      </div>
+      </GlassCard>
     </section>
   );
 }

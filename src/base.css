@@ -33,23 +33,4 @@ h1, h2 {
 h1 { font-size: var(--text-display); }
 h2 { font-size: var(--text-md); }
 p { text-wrap: pretty; }
-button, select, input[type=checkbox] { cursor: pointer; touch-action: manipulation; }
-button, label { user-select: none; }
-button { transition: transform var(--dur-tap) var(--ease-glide); }
-button:enabled:active { transform: scale(.966); }
-button:disabled, select:disabled {
-  cursor: not-allowed;
-  color: var(--color-muted);
-  background: var(--color-rail);
-}
 svg { flex-shrink: 0; }
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: .01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: .01ms !important;
-    scroll-behavior: auto !important;
-  }
-  button:enabled:active { transform: none; }
-}

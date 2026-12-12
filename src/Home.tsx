@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import relay from "@/assets/relay.webp";
-import { setGlassTempo } from "@/components/liquid-glass/engine";
+import { GlassButton, GlassCard, GlassCounter } from "@/components/liquid-glass";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -24,7 +24,7 @@ const phases = {
   error: "连接失败",
 };
 
-setGlassTempo("quick");
+const clockFormat = { minimumIntegerDigits: 2, useGrouping: false } as const;
 
 const marks = Array.from({ length: 60 }, (_, i) => (
   <path
@@ -35,10 +35,10 @@ const marks = Array.from({ length: 60 }, (_, i) => (
   />
 ));
 
-function Elapsed({ start, phase }: { start?: number; phase: string }) {
+function Elapsed({ start, phase, live }: { start?: number; phase: string; live: boolean }) {
   const [time, setTime] = useState(Date.now);
   useEffect(() => {
-    if (!start) return;
+    if (!start || !live) return;
     let timer: number;
     const resume = () => {
       clearInterval(timer);
@@ -52,9 +52,8 @@ function Elapsed({ start, phase }: { start?: number; phase: string }) {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [start]);
+  }, [start, live]);
   const seconds = start ? Math.max(0, Math.floor((time - start) / 1000)) : 0;
-  const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
   const Icon = start ? ShieldCheck : Shield;
   return (
     <div className="instrument">
@@ -70,7 +69,11 @@ function Elapsed({ start, phase }: { start?: number; phase: string }) {
         </div>
       </div>
       <div className="timer" role="timer" aria-label="连接时长">
-        {parts.map((part) => String(part).padStart(2, "0")).join(":")}
+        <GlassCounter value={Math.floor(seconds / 3600)} format={clockFormat} />
+        <span>:</span>
+        <GlassCounter value={Math.floor(seconds / 60) % 60} format={clockFormat} />
+        <span>:</span>
+        <GlassCounter value={seconds % 60} format={clockFormat} />
       </div>
     </div>
   );
@@ -109,10 +112,10 @@ function TrafficCard({
 }) {
   const sample = useTraffic(status, interval, reload);
   return (
-    <div className="traffic">
+    <GlassCard material="tinted" className="traffic bg-ice">
       <Transfer rate={sample.down} total={sample.downTotal} />
       <Transfer up rate={sample.up} total={sample.upTotal} />
-    </div>
+    </GlassCard>
   );
 }
 
@@ -120,11 +123,12 @@ function ConnectionDetails({ status }: { status: Status }) {
   const mode = modes.find((m) => m.value === status.mode)?.label;
   return (
     <GlassDialog>
-      <GlassDialogTrigger asChild>
-        <button className="icon-button glass" aria-label="连接详情">
-          <ChartNoAxesCombined size={20} aria-hidden />
-        </button>
-      </GlassDialogTrigger>
+      <GlassDialogTrigger
+        aria-label="连接详情"
+        icon={<ChartNoAxesCombined />}
+        material="tinted"
+        className="w-10 px-0! bg-glacier text-accent"
+      />
       <GlassDialogContent>
         <GlassDialogTitle>连接详情</GlassDialogTitle>
         <GlassDialogDescription>{phases[status.phase]}</GlassDialogDescription>
@@ -135,7 +139,7 @@ function ConnectionDetails({ status }: { status: Status }) {
           <dt>网络接口</dt><dd>Android VPN (IPv4)</dd>
         </dl>
         <GlassDialogFooter>
-          <GlassDialogClose variant="solid" className="dialog-done">关闭</GlassDialogClose>
+          <GlassDialogClose variant="solid">关闭</GlassDialogClose>
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
@@ -164,31 +168,43 @@ export function Home({
     <section className="home" data-active={active}>
       <header className="topbar">
         <h1>Liquid Glass</h1>
-        <button className="mode-link" onClick={openProxy}>
+        <GlassButton
+          material="tinted"
+          className="ml-auto bg-ice text-ink px-3!"
+          icon={<ChevronRight />}
+          onClick={openProxy}
+        >
           {modes.find((m) => m.value === status.mode)?.label}模式
-          <ChevronRight size={15} aria-hidden />
-        </button>
+        </GlassButton>
         <ConnectionDetails status={status} />
       </header>
       <div className="connection">
-        <Elapsed phase={label} start={live ? status.startedAt : undefined} />
+        <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />
         {status.profile && (
-          <button className="profile-link" onClick={openProfile}>
-            <Waypoints size={16} aria-hidden />
-            <span className="truncate">{status.profile.name}</span>
-            <ChevronRight size={16} aria-hidden />
-          </button>
+          <GlassButton
+            size="md"
+            material="tinted"
+            className="max-w-full bg-ice text-ink"
+            icon={<Waypoints />}
+            iconPosition="start"
+            onClick={openProfile}
+          >
+            <span className="block max-w-[56vw] truncate">{status.profile.name}</span>
+          </GlassButton>
         )}
-        <button
-          className="action primary connect"
+        <GlassButton
+          size="lg"
+          material="tinted"
+          className="min-w-[58%] bg-graphite text-white"
+          icon={locked ? <LoaderCircle className="animate-spin" /> : !status.profile ? <CloudDownload /> : undefined}
+          iconPosition="start"
           disabled={locked}
           onClick={() =>
             status.profile ? void run({ action: active ? "stop" : "start" }) : openProfile()
           }
         >
-          {locked ? <LoaderCircle size={19} aria-hidden /> : !status.profile && <CloudDownload size={19} aria-hidden />}
           {!status.profile ? "导入配置" : active ? "断开代理" : "启动代理"}
-        </button>
+        </GlassButton>
       </div>
       {traffic && (
         <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />

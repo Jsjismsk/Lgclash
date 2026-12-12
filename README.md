@@ -11,6 +11,8 @@
 3. 在「主页」点「启动代理」，同意 Android 的 VPN 请求。Android 13 及以上还会询问是否允许通知。授权后可从通知栏断开连接。
 4. 在「设置」开启或关闭流量卡片，选择每 1、2 或 5 秒刷新。离开主页后暂停流量卡片采样。切入后台后暂停前端轮询，连接由原生服务维持。
 
+应用图标使用透明背景的玻璃中继环。部分安卓桌面会自行加底色。要让壁纸从环心透出来，请在「设置」中点「添加到桌面」，确认添加 1×1 的「透明中继环」。不支持快捷添加的桌面可从系统小组件列表拖入。轻触中继环即可打开应用。
+
 当前保留一份配置。断开后可以更新、替换或删除。下载和校验成功后才切换到新配置。配置和源链接保存在应用私有的 `noBackupFilesDir`，未额外加密。请仅在可信设备上测试，避免在截图或日志中暴露带令牌的链接。
 
 VPN 只接管其他应用的 IPv4 流量，IPv6 未启用。应用接管 TUN、监听端口和控制器等设置。内置 GeoSite 和国家级 GeoIP 数据库，常规规则校验无需额外访问 GitHub。显式使用 `geodata-mode: true` 的 GeoIP 规则、ASN 数据和远程提供器仍可能需要联网下载。详见 [内核说明](mobile-core/README.md)。
@@ -51,7 +53,7 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-`@/` 指向 `src/`。四个页面在启动时挂载，切换页面会保留表单内容和列表位置。连接详情与删除确认使用 `src/components/liquid-glass/` 中的对话框。底栏和分段选择器由 CSS 合成图层绘制，节点列表按滚动位置分段渲染，支持搜索。样式约定位于 [design.md](design.md)。
+`@/` 指向 `src/`。应用控件来自 `src/components/liquid-glass/`。四页在启动时挂载，通过交叉淡入淡出切换，保留表单和滚动位置。底栏使用 GlassTabs，节点以纵向 GlassButtonGroup 分组渲染。策略组在 GlassDialog 中选择，支持长列表滚动。样式约定位于 [design.md](design.md)。
 
 性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。动画结束后应用会停止绘制，整段测试的总帧数受空闲时间影响。
 
