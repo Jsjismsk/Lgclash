@@ -110,8 +110,8 @@ func Resources() string {
 	return string(body)
 }
 
-// Only update a provider already registered by the current profile. Never
-// forward provider URLs, headers or raw errors back to the WebView.
+// Clear DNS answers or update a registered provider. Never forward provider
+// URLs, headers or raw errors back to the WebView.
 func UpdateResource(kind, name string) (err error) {
 	mu.Lock()
 	defer mu.Unlock()
@@ -131,7 +131,15 @@ func UpdateResource(kind, name string) (err error) {
 	case "Rule":
 		p = active.RuleProviders[name]
 	case "DNS":
-		resolver.ClearCache()
+		// resolver.ClearCache dispatches asynchronously. Clear both caches
+		// before returning, keeping DNS transports and FakeIP mappings alive.
+		// Mihomo's default resolver includes the proxy and direct resolvers.
+		if r := resolver.DefaultResolver; r != nil {
+			r.ClearCache()
+		}
+		if r := resolver.SystemResolver; r != nil {
+			r.ClearCache()
+		}
 		return nil
 	}
 	if p == nil || p.VehicleType() != P.HTTP || p.Update() != nil {

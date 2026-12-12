@@ -80,8 +80,9 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     @Command
     fun updateResource(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
-        updateResource(app, args.getString("kind"), args.getString("name"))
-        invoke.resolve(resources())
+        val kind = args.getString("kind")
+        updateResource(app, kind, args.getString("name"))
+        invoke.resolve(if (kind == "DNS") JSObject() else resources())
     }
 
     @Command

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Database, FileCode2, RefreshCw, Waypoints } from "lucide-react";
+import { DnsCacheButton } from "@/DnsCacheButton";
 import { GlassButton } from "@/components/liquid-glass";
 import { Choices, ConfirmAction, Note } from "@/SettingControls";
 import { android, request, type ProxyClient } from "@/proxy";
@@ -35,14 +36,14 @@ export function Resources({ client }: { client: ProxyClient }) {
     return () => { active = false; };
   }, [status.profile?.id, running, retry]);
 
-  async function refresh(kind: Resource["kind"] | "Geo" | "DNS", name: string) {
+  async function refresh(kind: Resource["kind"] | "Geo", name: string) {
     if (locked) return;
     setPending(kind + name);
     setFeedback("");
     try {
       setItems(await request<Inventory>({ action: "updateResource", kind, name }));
       if (kind === "Proxy") await reload();
-      setFeedback(kind === "DNS" ? t("已清除 DNS 缓存。", "DNS cache cleared.") : name + t(" 已更新", " updated"));
+      setFeedback(name + t(" 已更新", " updated"));
     } catch {
       setFeedback(t("更新失败，请检查当前连接和配置。", "Update failed. Check the connection and profile."));
     } finally { setPending(""); }
@@ -86,8 +87,7 @@ export function Resources({ client }: { client: ProxyClient }) {
           </li>;
         })}</ul>}
     </section>
-    {running && <GlassButton material="tinted" size="lg" className="bg-glacier text-accent"
-      disabled={locked} onClick={() => void refresh("DNS", "")}>{t("清除 DNS 缓存", "Clear DNS cache")}</GlassButton>}
+    {running && <DnsCacheButton disabled={locked} />}
   </div>;
 }
 

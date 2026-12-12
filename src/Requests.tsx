@@ -1,6 +1,7 @@
 import { t } from "@/locale";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, AppWindow, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
+import { DnsCacheButton } from "@/DnsCacheButton";
 import { DetailHeader } from "@/Detail";
 import { android, type RequestKind } from "@/proxy";
 import { useRequestLog, type RequestEntry } from "@/requestLog";
@@ -258,12 +259,15 @@ export function Requests({ back }: { back: () => void }) {
         onValueChange={text => { setQuery(text); top(); }}
         onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <div className="request-feed">
-        <div className="request-summary">
-          {clearFailed ? <span role="alert">{t("清空失败，请重试", "Could not clear the log. Try again.")}</span>
-            : problem ? <button onClick={() => { follow(); reload(); }}>{problem}{t("，重试", ". Retry")}</button>
-            : <span>{!ready && android ? t("正在读取", "Loading") : !snapshot?.running ? t("未连接", "Disconnected") : paused ? t("已暂停刷新", "Paused") : browsing ? t("查看历史", "Browsing history") : t("实时更新", "Live")}</span>}
-          {browsing ? <button type="button" onClick={follow}><ArrowUpToLine size={15} />{t("回到最新", "Latest")}</button>
-            : <span>{search ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
+        <div className="request-summary-line">
+          <div className="request-summary">
+            {clearFailed ? <span role="alert">{t("清空失败，请重试", "Could not clear the log. Try again.")}</span>
+              : problem ? <button onClick={() => { follow(); reload(); }}>{problem}{t("，重试", ". Retry")}</button>
+              : <span>{!ready && android ? t("正在读取", "Loading") : !snapshot?.running ? t("未连接", "Disconnected") : paused ? t("已暂停刷新", "Paused") : browsing ? t("查看历史", "Browsing history") : t("实时更新", "Live")}</span>}
+            {browsing ? <button type="button" onClick={follow}><ArrowUpToLine size={15} />{t("回到最新", "Latest")}</button>
+              : <span>{search ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
+          </div>
+          {dns && <DnsCacheButton compact disabled={!ready || !snapshot?.running || clearing} />}
         </div>
         {rows.length ? (
           <LogList key={position} rows={rows} dns={dns} open={setDetail} hold={setBrowsing} />
