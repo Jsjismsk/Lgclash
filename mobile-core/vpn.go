@@ -78,7 +78,7 @@ func openDevice(fd int) (*vpnDevice, error) {
 	}
 	opts := tun.Options{
 		FileDescriptor:           dup,
-		MTU:                      1500,
+		MTU:                      uint32(network.MTU),
 		Inet4Address:             []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")},
 		DNSMode:                  tun.DNSModeDisabled,
 		Logger:                   log.SingLogger,
@@ -104,11 +104,11 @@ func openDevice(fd int) (*vpnDevice, error) {
 		ICMPTimeout:     sing.ICMPTimeout,
 		Logger:          log.SingLogger,
 		InterfaceFinder: sing_tun.DefaultInterfaceFinder,
-		Handler: &sing_tun.ListenerHandler{
+		Handler: requestListener{&sing_tun.ListenerHandler{
 			ListenerHandler: handler,
 			Inet4Address:    opts.Inet4Address,
 			DnsAddrPorts:    []netip.AddrPort{netip.MustParseAddrPort(vpnDNS + ":53")},
-		},
+		}},
 	})
 	if err != nil {
 		_ = iface.Close()

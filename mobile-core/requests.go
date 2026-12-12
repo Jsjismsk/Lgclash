@@ -24,6 +24,7 @@ type requestEntry struct {
 	ID          string   `json:"id"`
 	Time        int64    `json:"time"`
 	Host        string   `json:"host"`
+	UID         int64    `json:"uid,omitempty"`
 	Status      string   `json:"status"`
 	Network     string   `json:"network,omitempty"`
 	Source      string   `json:"source,omitempty"`
@@ -169,7 +170,7 @@ func logLabel(s string) string {
 	return strings.Clone(s)
 }
 
-func observeRequest(start time.Time, m *C.Metadata, rule C.Rule, proxy C.Proxy, tracker statistic.Tracker) func() {
+func observeRequest(start time.Time, uid int64, m *C.Metadata, rule C.Rule, proxy C.Proxy, tracker statistic.Tracker) func() {
 	if m.Type != C.TUN {
 		return func() {}
 	}
@@ -177,7 +178,7 @@ func observeRequest(start time.Time, m *C.Metadata, rule C.Rule, proxy C.Proxy, 
 	if host == "" && m.DstIP.IsValid() {
 		host = m.DstIP.String()
 	}
-	e := &requestEntry{Time: start.UnixMilli(), Host: logLabel(host), Network: strings.ToUpper(m.NetWork.String())}
+	e := &requestEntry{Time: start.UnixMilli(), Host: logLabel(host), UID: uid, Network: strings.ToUpper(m.NetWork.String())}
 	if m.SourceValid() {
 		e.Source = m.SourceAddress()
 	}
@@ -238,9 +239,12 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 	}
 	q := msg.Question[0]
 	start := time.Now()
+	// The UDP relay runs in its own goroutine, not on the packet dispatcher.
+	flow, _ := ctx.Value(dnsFlowKey{}).(ownerFlow)
+	uid := flow.uid()
 	reply, err := s.Service.ServeMsg(ctx, msg)
 	entry := &requestEntry{
-		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")),
+		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")), UID: uid,
 		QueryType: dns.Type(q.Qtype).String(), Duration: time.Since(start).Milliseconds(),
 		Status: "SERVFAIL",
 	}

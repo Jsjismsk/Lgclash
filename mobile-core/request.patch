@@ -1,25 +1,25 @@
 --- tunnel.go
 +++ tunnel.go
 @@ -74,0 +75,2 @@
-+var ObserveMobileRequest func(time.Time, *C.Metadata, C.Rule, C.Proxy, statistic.Tracker) func()
++var BeginMobileRequest func(*C.Metadata) func(C.Rule, C.Proxy, statistic.Tracker) func()
 +
-@@ -455,0 +458 @@ Start timing only on the first packet of a UDP association.
-+		requestStart := time.Now()
+@@ -458,0 +461 @@ Capture the initial UDP tuple once, before sniffing and address translation.
++			observe := BeginMobileRequest(metadata)
 @@ -481,0 +485 @@ Notify one terminal failure after all dial retries.
-+				ObserveMobileRequest(requestStart, metadata, rule, proxy, nil)
++				observe(rule, proxy, nil)
 @@ -492 +496,5 @@
 -			go handleUDPToLocal(writeBackProxy, pc, sender, key, oAddrPort)
-+			finish := ObserveMobileRequest(requestStart, metadata, rule, proxy, pc)
++			finish := observe(rule, proxy, pc)
 +			go func() {
 +				defer finish()
 +				handleUDPToLocal(writeBackProxy, pc, sender, key, oAddrPort)
 +			}()
-@@ -518,0 +527 @@ Start timing TCP before routing.
-+	requestStart := time.Now()
+@@ -523,0 +532 @@ Capture the initial TCP tuple before address translation.
++	observe := BeginMobileRequest(metadata)
 @@ -617,0 +627 @@ Notify one terminal failure after all dial retries.
-+		ObserveMobileRequest(requestStart, metadata, rule, proxy, nil)
++		observe(rule, proxy, nil)
 @@ -622 +632,3 @@
 -	remoteConn = statistic.NewTCPTracker(remoteConn, statistic.DefaultManager, metadata, rule, int64(peekLen), 0, true)
 +	tracked := statistic.NewTCPTracker(remoteConn, statistic.DefaultManager, metadata, rule, int64(peekLen), 0, true)
 +	remoteConn = tracked
-+	defer ObserveMobileRequest(requestStart, metadata, rule, proxy, tracked)()
++	defer observe(rule, proxy, tracked)()

@@ -20,7 +20,11 @@ type parsedProfile struct {
 	implicitGlobal bool
 }
 
-func parseProfile(text, home string) (cfg *parsedProfile, err error) {
+func parseProfile(text, home string) (*parsedProfile, error) {
+	return parseWithNetwork(text, home, networkOptions{})
+}
+
+func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfile, err error) {
 	// Never expose subscription fragments, credentials or download URLs over JNI.
 	defer func() {
 		if recover() != nil {
@@ -35,6 +39,7 @@ func parseProfile(text, home string) (cfg *parsedProfile, err error) {
 	if err != nil {
 		return nil, err
 	}
+	opts.apply(raw)
 	if _, err := os.Stat(filepath.Join(home, "Country.mmdb")); err == nil && !raw.GeodataMode {
 		useLocalAddressRules(raw.Rule)
 		for _, rules := range raw.SubRules {

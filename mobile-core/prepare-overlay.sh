@@ -36,7 +36,7 @@ if [[ "$(shasum -a 256 < "$tunnel" | cut -d' ' -f1)" != 9248f1e12b2db0abd17babca
   exit 1
 fi
 patch -s -o "$tools/tunnel.go" "$tunnel" < request.patch
-if [[ "$(shasum -a 256 < "$tools/tunnel.go" | cut -d' ' -f1)" != 8a03b98df1349c28b8c9006cd2f5d4565352077c587a305d2d9a2a23ce0ebdab ]]; then
+if [[ "$(shasum -a 256 < "$tools/tunnel.go" | cut -d' ' -f1)" != c90dea960e37f874cf4dc3f5910d3afbb93e31991dbf750879722799c56e30fa ]]; then
   echo "Unexpected request observer output." >&2
   exit 1
 fi

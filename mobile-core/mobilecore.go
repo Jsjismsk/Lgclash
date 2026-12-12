@@ -102,7 +102,7 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 		}
 	}()
 
-	cfg, err := parseProfile(yaml, home)
+	cfg, err := parseWithNetwork(yaml, home, network)
 	if err != nil {
 		return err
 	}

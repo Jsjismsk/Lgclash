@@ -182,7 +182,7 @@ send:
 }
 
 func measureDelay(parent context.Context, proxy C.Proxy) (ms int) {
-	ctx, cancel := context.WithTimeout(parent, delayTimeout)
+	ctx, cancel := context.WithTimeout(parent, testTimeout())
 	defer cancel()
 	defer func() {
 		if recover() != nil {

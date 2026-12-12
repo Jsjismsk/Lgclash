@@ -46,6 +46,14 @@ func vpnPair(t *testing.T) [2]int {
 }
 
 func TestVpnDNS(t *testing.T) {
+	SetConnectionOwner(testOwner(func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
+		if protocol == unix.IPPROTO_UDP && sport == 41000 && dport == 53 &&
+			net.IP(src).String() == "172.19.0.1" && net.IP(dst).String() == vpnDNS {
+			return 10123
+		}
+		return -1
+	}))
+	t.Cleanup(func() { SetConnectionOwner(nil) })
 	pair := vpnPair(t)
 	profile := sample + "hosts: {test.invalid: 192.0.2.5}\n"
 	if err := Start(profile, t.TempDir(), int64(pair[0]), guardFunc(func(int64) bool { return false }), "rule"); err != nil {
@@ -101,7 +109,7 @@ func TestVpnDNS(t *testing.T) {
 		t.Fatalf("unexpected TUN DNS snapshot: %+v", log)
 	}
 	e := (*log.Items)[0]
-	if e.Host != "test.invalid" || e.QueryType != "A" || e.Status != "NOERROR" || len(e.Answers) != 1 || e.Answers[0] != "192.0.2.5" {
+	if e.UID != 10123 || e.Host != "test.invalid" || e.QueryType != "A" || e.Status != "NOERROR" || len(e.Answers) != 1 || e.Answers[0] != "192.0.2.5" {
 		t.Fatalf("unexpected DNS record: %+v", e)
 	}
 	Stop()

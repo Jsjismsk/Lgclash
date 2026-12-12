@@ -96,6 +96,13 @@ func TestRequestUDP(t *testing.T) {
 	}
 	defer server.Close()
 	port := uint16(server.LocalAddr().(*net.UDPAddr).Port)
+	SetConnectionOwner(testOwner(func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
+		if protocol == 17 && sport == 44223 && dport == int64(port) && net.IP(dst).String() == "127.0.0.1" {
+			return 10124
+		}
+		return -1
+	}))
+	t.Cleanup(func() { SetConnectionOwner(nil) })
 	if err := Start(sample, t.TempDir(), int64(vpnPair(t)[0]), guardFunc(func(int64) bool { return true }), "direct"); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +135,7 @@ func TestRequestUDP(t *testing.T) {
 		items := *readRequests(t, "normal", 0).Items
 		if len(items) == 1 && items[0].Status == "closed" {
 			e := items[0]
-			if e.Network != "UDP" || e.Host != "127.0.0.1" || e.Upload != 4 || e.Download != 4 ||
+			if e.UID != 10124 || e.Network != "UDP" || e.Host != "127.0.0.1" || e.Upload != 4 || e.Download != 4 ||
 				!slices.Equal(e.Chains, []string{"DIRECT"}) {
 				t.Fatalf("unexpected UDP record: %+v", e)
 			}

@@ -1,0 +1,95 @@
+package mobilecore
+
+import (
+	"context"
+	"net"
+	"net/netip"
+	"sync/atomic"
+	"syscall"
+
+	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/listener/sing_tun"
+	"github.com/metacubex/sing/common/buf"
+	M "github.com/metacubex/sing/common/metadata"
+	N "github.com/metacubex/sing/common/network"
+)
+
+// ConnectionOwner is Android's getConnectionOwnerUid for the original TUN
+// socket. No hostname, packet content, rule, or proxy destination crosses JNI.
+type ConnectionOwner interface {
+	Lookup(protocol int64, localIP []byte, localPort int64, remoteIP []byte, remotePort int64) int64
+}
+
+var ownerLookup atomic.Pointer[ConnectionOwner]
+
+// SetConnectionOwner installs the app-scoped platform lookup, if supported.
+func SetConnectionOwner(owner ConnectionOwner) {
+	if owner == nil {
+		ownerLookup.Store(nil)
+		return
+	}
+	ownerLookup.Store(&owner)
+}
+
+type ownerFlow struct {
+	protocol      int64
+	local, remote netip.AddrPort
+}
+
+// Skip attribution rather than queuing packets during a burst of Binder calls.
+var ownerSlots = make(chan struct{}, 16)
+
+func (f ownerFlow) uid() int64 {
+	owner := ownerLookup.Load()
+	if owner == nil || !f.local.IsValid() || !f.remote.IsValid() || f.local.Port() == 0 || f.remote.Port() == 0 {
+		return 0
+	}
+	select {
+	case ownerSlots <- struct{}{}:
+		defer func() { <-ownerSlots }()
+	default:
+		return 0
+	}
+	uid := (*owner).Lookup(f.protocol, f.local.Addr().Unmap().AsSlice(), int64(f.local.Port()),
+		f.remote.Addr().Unmap().AsSlice(), int64(f.remote.Port()))
+	if uid <= 0 || uid > 1<<31-1 {
+		return 0
+	}
+	return uid
+}
+
+func flowOwner(m *C.Metadata) int64 {
+	if m.Type != C.TUN {
+		return 0
+	}
+	flow := ownerFlow{local: m.SourceAddrPort(), remote: m.AddrPort()}
+	switch m.NetWork {
+	case C.TCP:
+		flow.protocol = syscall.IPPROTO_TCP
+	case C.UDP:
+		flow.protocol = syscall.IPPROTO_UDP
+	default:
+		return 0
+	}
+	return flow.uid()
+}
+
+// TUN DNS bypasses the normal tunnel. Carry its exact tuple through the
+// existing TCP/UDP relay context, never by matching domains or DNS IDs.
+type requestListener struct{ *sing_tun.ListenerHandler }
+type dnsFlowKey struct{}
+
+func (l requestListener) dnsContext(ctx context.Context, protocol int64, m M.Metadata) context.Context {
+	if ownerLookup.Load() == nil || !l.ShouldHijackDns(m.Destination.AddrPort()) {
+		return ctx
+	}
+	return context.WithValue(ctx, dnsFlowKey{}, ownerFlow{protocol, m.Source.AddrPort(), m.Destination.AddrPort()})
+}
+
+func (l requestListener) NewConnection(ctx context.Context, conn net.Conn, m M.Metadata) error {
+	return l.ListenerHandler.NewConnection(l.dnsContext(ctx, syscall.IPPROTO_TCP, m), conn, m)
+}
+
+func (l requestListener) NewPacket(ctx context.Context, key netip.AddrPort, packet *buf.Buffer, m M.Metadata, init func(N.PacketConn) N.PacketWriter) {
+	l.ListenerHandler.NewPacket(l.dnsContext(ctx, syscall.IPPROTO_UDP, m), key, packet, m, init)
+}
