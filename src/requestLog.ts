@@ -19,6 +19,9 @@ export type RequestEntry = {
   duration?: number;
   queryType?: string;
   answers?: string[];
+  fakeIp?: string;
+  lookup?: "pending" | "resolved" | "empty" | "failed";
+  aliases?: string[];
 };
 
 type RequestApp = { name: string; packageName: string; icon?: string };
@@ -32,6 +35,24 @@ type Update = {
 };
 
 type Snapshot = Update & { kind: RequestKind; items: RequestEntry[] };
+
+// A paused list keeps its original order and revision. Resuming must fetch
+// rows that arrived while we were only following outstanding DNS lookups.
+function finishLookups(snapshot: Snapshot, incoming: RequestEntry[]) {
+  const latest = new Map(incoming.map(item => [item.id, item]));
+  let changed = false;
+  const items = snapshot.items.map(item => {
+    if (item.lookup !== "pending") return item;
+    const next = latest.get(item.id);
+    if (next?.lookup === "pending") return item;
+    changed = true;
+    // Evicted entries have no final result available from the core.
+    return next
+      ? { ...item, lookup: next.lookup, answers: next.answers, aliases: next.aliases }
+      : { ...item, lookup: undefined };
+  });
+  return changed ? { ...snapshot, items } : snapshot;
+}
 
 // Keep icons out of the 650 ms polling response. Resolve each distinct UID
 // once per view, including negative lookups for shared or invisible packages.
@@ -86,9 +107,10 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
   const [problem, setProblem] = useState("");
   const [clearing, setClearing] = useState(false);
   const [retry, setRetry] = useState(0);
+  const polling = !held || (kind === "dns" && snapshot?.kind === kind && snapshot.items.some(item => item.lookup === "pending"));
 
   useEffect(() => {
-    if (!android || held || clearing) return;
+    if (!android || !polling || clearing) return;
     let disposed = false;
     let pending = false;
     let revision = 0;
@@ -104,6 +126,9 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
         if (next.running && !revision && !next.items) throw new Error();
         revision = next.revision;
         setSnapshot(old => {
+          if (held && old?.kind === kind && next.running) {
+            return next.items ? finishLookups(old, next.items) : old;
+          }
           if (old?.kind === kind && old.revision === next.revision && old.running === next.running) return old;
           const items = next.items ?? (old?.kind === kind ? old.items : []);
           return { ...next, kind, items: next.running ? items : [] };
@@ -128,7 +153,7 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [kind, held, clearing, retry]);
+  }, [kind, held, polling, clearing, retry]);
 
   async function clear() {
     if (clearing) return;
@@ -149,7 +174,7 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
 
   const attributed = useRequestApps(snapshot);
   return {
-    snapshot: attributed, problem, clear, clearing,
+    snapshot: attributed?.kind === kind ? attributed : undefined, problem, clear, clearing,
     reload: () => setRetry(n => n + 1),
   };
 }

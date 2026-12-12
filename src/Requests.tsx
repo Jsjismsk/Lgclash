@@ -44,8 +44,20 @@ function bytes(value: number) {
 
 function matches(row: RequestEntry, text: string) {
   return [row.app?.name, row.app?.packageName, row.host, row.network, row.source, row.destination, row.rule, row.status, statusText(state(row)),
-    row.queryType, ...(row.chains ?? []), ...(row.answers ?? [])]
+    row.queryType, row.fakeIp, ...(row.chains ?? []), ...(row.answers ?? []), ...(row.aliases ?? [])]
     .some(value => value?.toLowerCase().includes(text));
+}
+
+function dnsAnswers(item: RequestEntry, separator: string) {
+  if (!item.fakeIp) return item.answers?.join(separator) || t("无记录", "No records");
+  const addresses = item.answers?.filter(ip => ip !== item.fakeIp);
+  if (addresses?.length) return addresses.join(separator);
+  switch (item.lookup) {
+    case "pending": return t("正在查询真实 IP…", "Looking up IP…");
+    case "empty": return t("未返回 IP 地址", "No IP address returned");
+    case "failed": return t("真实 IP 查询失败", "IP lookup failed");
+    default: return t("真实 IP 不可用", "IP unavailable");
+  }
 }
 
 function AppIcon({ item }: { item: RequestEntry }) {
@@ -79,8 +91,11 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
           {dns ? (
             <>
               <dt>{t("查询类型", "Query type")}</dt><dd>{item.queryType}</dd>
-              <dt>{t("返回码", "Response")}</dt><dd>{item.status}</dd>
-              <dt>{t("解析结果", "Answers")}</dt><dd>{item.answers?.join("\n") || t("无记录", "No records")}</dd>
+              <dt>{item.fakeIp ? t("原返回码", "Original RCODE") : t("返回码", "Response")}</dt><dd>{item.status}</dd>
+              <dt>{item.fakeIp ? t("真实解析 IP", "Resolved IPs") : t("解析结果", "Answers")}</dt>
+              <dd aria-live="polite">{dnsAnswers(item, "\n")}</dd>
+              {item.fakeIp && <><dt>Fake-IP</dt><dd>{item.fakeIp}</dd></>}
+              {!!item.aliases?.length && <><dt>CNAME</dt><dd>{item.aliases.join("\n")}</dd></>}
             </>
           ) : (
             <>
@@ -97,8 +112,15 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
             </>
           )}
           {item.duration != null && (item.status !== "active" || item.duration > 0) &&
-            <><dt>{dns ? t("解析耗时", "Lookup time") : t("持续时间", "Duration")}</dt><dd>{duration(item.duration)}</dd></>}
+            <><dt>{item.fakeIp ? t("原响应耗时", "Original latency") : dns ? t("解析耗时", "Lookup time") : t("持续时间", "Duration")}</dt>
+              <dd>{duration(item.duration)}</dd></>}
         </dl>
+        {item.fakeIp && (
+          <p className="mt-4 text-xs text-muted">
+            {t("补查使用当前配置的 DNS，结果可能与代理出口实际连接的 IP 不同。",
+              "This lookup uses the configured DNS servers. The proxy may connect to a different IP address.")}
+          </p>
+        )}
       </div>
       <GlassDialogFooter>
         <GlassDialogClose variant="solid" className="bg-graphite!">{t("关闭", "Close")}</GlassDialogClose>
@@ -112,7 +134,7 @@ function Row({ item, dns, open }: { item: RequestEntry; dns: boolean; open: (ite
   const failed = dns ? result !== "NOERROR" : result === "failed" || result === "rejected";
   const port = !dns && item.host && item.destination?.match(/:\d+$/)?.[0];
   const info = dns
-    ? failed ? item.status : item.answers?.join(", ") || t("无记录", "No records")
+    ? failed ? item.status : dnsAnswers(item, ", ")
     : item.chains?.join(" → ") || item.rule || item.destination;
   const status = dns
     ? item.duration == null ? item.status : duration(item.duration)
@@ -189,6 +211,7 @@ export function Requests({ back }: { back: () => void }) {
     } else if (detail) {
       const current = items.find(item => item.id === detail.id);
       if (current && current !== detail) setDetail(current);
+      else if (!current && detail.lookup === "pending") setDetail({ ...detail, lookup: undefined });
     }
   }, [snapshot?.running, items, detail]);
   const search = query.trim().toLowerCase();
@@ -245,6 +268,7 @@ export function Requests({ back }: { back: () => void }) {
         ]}
         onValueChange={next => {
           if (next === kind || clearing) return;
+          dismiss();
           setKind(next);
           setClearFailed(false);
           setQuery("");
@@ -255,7 +279,7 @@ export function Requests({ back }: { back: () => void }) {
       <GlassInput aria-label={t("搜索请求", "Search requests")} material="tinted" className="w-full bg-ice text-ink"
         autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
         start={<Search />} clearLabel={t("清空搜索", "Clear search")} value={query}
-        placeholder={dns ? t("搜索应用、域名或查询类型", "Search apps or DNS") : t("搜索应用、域名或节点", "Search apps or hosts")}
+        placeholder={dns ? t("搜索应用、域名或 IP", "Search apps, DNS or IP") : t("搜索应用、域名或节点", "Search apps or hosts")}
         onValueChange={text => { setQuery(text); top(); }}
         onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <div className="request-feed">
