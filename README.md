@@ -1,6 +1,8 @@
 # Liquid Glass Proxy
 
-首版面向 Android ARM64，使用 Tauri 2、React 19、Vite、Tailwind CSS v4 和 Liquid Glass UI。Android 前台服务负责 VPN，Mihomo v1.19.35 负责分流。当前浏览器和桌面端可以预览界面，代理能力只在 Android 应用中启用。
+面向 Android ARM64，使用 Tauri 2、React 19、Vite、Tailwind CSS v4 和 Liquid Glass UI。Android 前台服务负责 VPN，Mihomo v1.19.35 负责分流。当前浏览器和桌面端可以预览界面，代理能力只在 Android 应用中启用。
+
+从 [GitHub Releases](https://github.com/Jsjismsk/Lscla/releases) 获取签名 APK。旧调试包与发布包使用不同签名。如果 Android 提示签名冲突，先保存订阅链接，再卸载旧调试包并安装发布版。卸载会清除本机配置。
 
 ## 首次连接
 
@@ -11,7 +13,7 @@
 
 当前保留一份配置。断开后可以更新、替换或删除。下载和校验成功后才切换到新配置。配置和源链接保存在应用私有的 `noBackupFilesDir`，未额外加密。请仅在可信设备上测试，避免在截图或日志中暴露带令牌的链接。
 
-VPN 只接管其他应用的 IPv4 流量，IPv6 未启用。应用接管 TUN、监听端口和控制器等设置。GeoIP、GeoSite 或远程提供器可能需要额外下载。更详细的配置限制及测试方法见 [内核说明](mobile-core/README.md)。
+VPN 只接管其他应用的 IPv4 流量，IPv6 未启用。应用接管 TUN、监听端口和控制器等设置。内置 GeoSite 和国家级 GeoIP 数据库，常规规则校验无需额外访问 GitHub。显式使用 `geodata-mode: true` 的 GeoIP 规则、ASN 数据和远程提供器仍可能需要联网下载。详见 [内核说明](mobile-core/README.md)。
 
 ## 在 macOS 构建
 
@@ -31,6 +33,16 @@ mise exec -- pnpm android:apk
 ```sh
 "$ANDROID_HOME/platform-tools/adb" install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
 ```
+
+## 构建发布包
+
+沿用上述 Android 环境，设置 `LSCLA_SIGNING_DIR` 指向项目外的签名目录，默认使用 `~/.android/lscla-release`。目录中应有别名为 `lscla` 的 PKCS#12 密钥库 `release.p12` 和仅供当前用户读取的 `store.pass`。请将两者安全备份，更新应用需要相同的签名密钥。
+
+```sh
+mise exec -- pnpm android:release
+```
+
+该命令会重建内核和前端、检查 APK 内置数据库和对齐方式、签名并验证。APK 和 SHA-256 校验文件生成在 `src-tauri/gen/android/app/build/outputs/apk/universal/release/`。发布时附上 [第三方许可说明](THIRD_PARTY_NOTICES.txt)。
 
 ## 开发与验证
 

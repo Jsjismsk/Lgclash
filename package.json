@@ -1,7 +1,7 @@
 {
   "name": "liquid-glass-proxy",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
@@ -11,6 +11,7 @@
     "tauri": "tauri",
     "android:core": "./mobile-core/build-android.sh",
     "android:apk": "pnpm android:core && pnpm tauri android build --debug --apk --target aarch64",
+    "android:release": "pnpm android:core && pnpm tauri android build --apk --target aarch64 && ./scripts/sign-android.sh",
     "test:core": "./mobile-core/test.sh"
   },
   "dependencies": {

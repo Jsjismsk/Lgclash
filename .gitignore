@@ -11,6 +11,13 @@ node_modules
 dist
 dist-ssr
 *.local
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+*.idsig
+*.tsbuildinfo
 
 # Editor directories and files
 .vscode/*
