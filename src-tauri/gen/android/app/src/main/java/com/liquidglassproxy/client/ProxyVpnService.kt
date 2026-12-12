@@ -78,7 +78,7 @@ class ProxyVpnService : VpnService() {
         val launch = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val stop = Intent(this, ProxyVpnService::class.java).setAction(STOP)
         return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_vpn_status)
             .setContentTitle("Liquid Glass Proxy")
             .setContentText(status)
             .setContentIntent(PendingIntent.getActivity(this, 0, launch, flags))

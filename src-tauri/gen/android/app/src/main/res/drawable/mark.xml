@@ -1,10 +1,5 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="36" android:viewportHeight="36">
-    <group android:pivotX="18" android:pivotY="18" android:scaleX="0.62" android:scaleY="0.62">
-        <path android:fillColor="#FFFFFF"
-            android:pathData="M17,2 C14,7 4,17 4,23 a14,14 0,0 0,1 5 L20,8 l-3,-6 Z" />
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-            android:pathData="M22,10 L7,30 c3,3 6,4 11,4 C31,34 36,22 22,10 Z M21,20 c4,5 3,10 -6,9 l6,-9 Z" />
-    </group>
-</vector>
+<!-- The ring spans 72% of the source. Its 63dp diameter sits inside the
+     66dp safe circle while the graphite backdrop extends past the mask. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/relay_ring"
+    android:inset="9.5%" />

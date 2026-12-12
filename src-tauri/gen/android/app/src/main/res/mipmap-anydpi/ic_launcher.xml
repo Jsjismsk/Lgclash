@@ -1,12 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp" android:height="48dp"
-    android:viewportWidth="36" android:viewportHeight="36">
-    <path android:fillColor="#254979"
-        android:pathData="M0,9 Q0,0 9,0 H27 Q36,0 36,9 V27 Q36,36 27,36 H9 Q0,36 0,27 Z" />
-    <group android:pivotX="18" android:pivotY="18" android:scaleX="0.74" android:scaleY="0.74">
-        <path android:fillColor="#FFFFFF"
-            android:pathData="M17,2 C14,7 4,17 4,23 a14,14 0,0 0,1 5 L20,8 l-3,-6 Z" />
-        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
-            android:pathData="M22,10 L7,30 c3,3 6,4 11,4 C31,34 36,22 22,10 Z M21,20 c4,5 3,10 -6,9 l6,-9 Z" />
-    </group>
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="48dp" android:height="48dp"
+        android:gravity="center" android:drawable="@drawable/relay_ring" />
+</layer-list>
