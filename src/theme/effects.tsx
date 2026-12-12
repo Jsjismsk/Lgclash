@@ -1,5 +1,6 @@
 import { lazy, useMemo, type ComponentType } from "react";
 import DotGrid from "@/components/DotGrid";
+import { renderRatio } from "@/components/backgrounds/renderRatio";
 import { effects, type Effect } from "./catalog";
 
 // Every registry component (and its CSS) is a separate, local Vite chunk.
@@ -117,11 +118,57 @@ function sceneProps(name: Effect, dark: boolean, palette: string[]): Props {
   }
 }
 
-export function EffectScene({ name, dark, colors, onError }: {
-  name: Effect; dark: boolean; colors: string[]; onError?: () => void;
+// At maximum strength, remove extra defocus and downsampling without
+// changing the underlying animation or its palette.
+function sharpSettings(name: Effect): Props {
+  switch (name) {
+    case "AeroShards": return { depthOfField: 0 };
+    case "Beams":
+    case "DarkVeil":
+    case "Plasma":
+    case "PlasmaWave": return { quality: 1 };
+    case "GradientWaves": return { quality: "high" };
+    case "Iridescence":
+    case "Prism":
+    case "PrismaticBurst":
+    case "LiquidEther": return { resolution: 1 };
+    case "LightPillar": return { resolution: 1, bloom: 0 };
+    case "Lightfall": return { bloom: 0, backgroundGlow: 0 };
+    case "LightRays": return { fullResolution: true };
+    case "Balatro": return { pixelSize: 0 };
+    case "LineSpiral":
+    case "SlicedWaves": return { blur: 0 };
+    case "LiquidChrome": return { roughness: 0 };
+    case "CRTWarp": return { bloom: 0 };
+    case "Hyperspeed": return { glow: 0 };
+    case "GridMotion": return { dim: 0, fade: 0 };
+    case "PatternWaves": return { fade: "none" };
+    case "MagnetLines":
+    case "NeonGlyphs":
+    case "RippleGrid":
+    case "ShapeWaves": return { fade: 0 };
+    default: return {};
+  }
+}
+
+export function EffectScene({ name, dark, colors, full, thumbnail, onError }: {
+  name: Effect; dark: boolean; colors: string[]; full?: boolean; thumbnail?: boolean; onError?: () => void;
 }) {
   const Scene = scenes[name];
-  const props = useMemo(() => sceneProps(name, dark, colors), [name, dark, colors]);
+  const props = useMemo(() => {
+    const base = sceneProps(name, dark, colors);
+    if (!full && !thumbnail) return base;
+    const ratio = thumbnail ? 1 : renderRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, 2);
+    if ("maxDevicePixelRatio" in base) base.maxDevicePixelRatio = ratio;
+    else if ("pixelRatio" in base) base.pixelRatio = ratio;
+    else base.dpr = ratio;
+    if (thumbnail && name === "GridMotion") base.intro = false;
+    if (thumbnail && name === "Hyperspeed") base.glow = 0;
+    if (thumbnail && name === "DotGrid") Object.assign(base, { dotSize: 4, gap: 12, autoPulse: true });
+    if (thumbnail && name === "DotField") Object.assign(base, { waveAmplitude: 9, sparkle: true });
+    if (thumbnail && name === "PatternWaves") Object.assign(base, { fade: "none", markSize: 2.8 });
+    return full ? { ...base, ...sharpSettings(name) } : base;
+  }, [name, dark, colors, full, thumbnail]);
   return name === "AeroShards" || name === "ShapeWaves" || name === "LiquidEther"
     ? <Scene {...props} onError={onError} />
     : <Scene {...props} />;

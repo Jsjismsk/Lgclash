@@ -376,10 +376,12 @@ const MicroSlats = ({
   intro = true,
   introDuration = 1.5,
   paused = false,
+  dpr,
   className = '',
   style
 }) => {
   const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const settingsRef = useRef(null);
   const wakeRef = useRef(null);
 
@@ -398,6 +400,7 @@ const MicroSlats = ({
   useEffect(() => {
     settingsRef.current = {
       ...colors,
+      dpr,
       slatWidth,
       slatHeight,
       gap,
@@ -428,7 +431,7 @@ const MicroSlats = ({
     const container = containerRef.current;
     if (!container) return undefined;
 
-    const renderer = new Renderer({ alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
+    const renderer = new Renderer({ canvas: canvasRef.current, alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
     const gl = renderer.gl;
     if (!renderer.isWebgl2) {
       gl.getExtension('WEBGL_lose_context')?.loseContext();
@@ -439,8 +442,6 @@ const MicroSlats = ({
     canvas.style.display = 'block';
     canvas.style.width = '100%';
     canvas.style.height = '100%';
-    canvas.setAttribute('aria-hidden', 'true');
-    container.appendChild(canvas);
 
     const geometry = new Triangle(gl);
     const blank = new Texture(gl);
@@ -627,10 +628,12 @@ const MicroSlats = ({
     };
 
     let resizePending = false;
+    let sizedDpr;
     const applyResize = () => {
       width = Math.max(1, container.clientWidth);
       height = Math.max(1, container.clientHeight);
-      renderer.dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIXEL_BUDGET / (width * height)));
+      sizedDpr = settingsRef.current.dpr;
+      renderer.dpr = Math.min(sizedDpr || Math.min(window.devicePixelRatio || 1, 2), Math.sqrt(PIXEL_BUDGET / (width * height)));
       renderer.setSize(width, height);
       buildFluid();
     };
@@ -737,7 +740,7 @@ const MicroSlats = ({
 
     const frame = now => {
       raf = 0;
-      if (resizePending) {
+      if (resizePending || sizedDpr !== settingsRef.current.dpr) {
         resizePending = false;
         applyResize();
       }
@@ -917,12 +920,19 @@ const MicroSlats = ({
       wakeRef.current = null;
       disposeFluid();
       dispose(fieldTarget);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+      const passes = [fieldMesh, slatMesh, splatPass, curlPass, vorticityPass, divergencePass, pressurePass, projectPass, advectPass, scalePass];
+      for (const mesh of passes) mesh.program.remove();
+      geometry.remove();
+      gl.deleteTexture(blank.texture);
+      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, []);
 
-  return <div ref={containerRef} className={`micro-slats ${className}`.trim()} style={style} />;
+  return (
+    <div ref={containerRef} className={`micro-slats ${className}`.trim()} style={style}>
+      <canvas ref={canvasRef} aria-hidden="true" />
+    </div>
+  );
 };
 
 export default MicroSlats;

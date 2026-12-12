@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  virtual-webgl@1.0.7: 6a25f283682bd0dd3f46cc3f68a57b97195fc445ce5f4ca078d22d0891ef19f4
+
 importers:
 
   .:
@@ -41,6 +44,9 @@ importers:
       vgpu:
         specifier: ^0.3.1
         version: 0.3.1
+      virtual-webgl:
+        specifier: 1.0.7
+        version: 1.0.7(patch_hash=6a25f283682bd0dd3f46cc3f68a57b97195fc445ce5f4ca078d22d0891ef19f4)
     devDependencies:
       '@tailwindcss/vite':
         specifier: ^4
@@ -655,6 +661,9 @@ packages:
     resolution: {integrity: sha512-NeEETis2aCr0I9/8dy42lueNGNs3GZxL+0OmjLI82wlgPD/4WpW/XNX4xduc+ChxFqOJtjEYsz297VS9GmIuyA==}
     hasBin: true
 
+  virtual-webgl@1.0.7:
+    resolution: {integrity: sha512-ILG/VXXOJe9bZnDSA9pFQI/ILSs+qf9SDLs0TzZWhLp9iW0pwQ27/C9CY69X3Ty1d9guqaXKvB+gQRBMW7SpHg==}
+
   vite@8.4.2:
     resolution: {integrity: sha512-d4dCHvfwICKgIMhjM/z7jeDck0b8i/Wx+gXXKNPeJ/kWiwssd8b0euHVSV1AXPJfnT/WcTIaxsueWBemexUpzw==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -1139,6 +1148,8 @@ snapshots:
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
+
+  virtual-webgl@1.0.7(patch_hash=6a25f283682bd0dd3f46cc3f68a57b97195fc445ce5f4ca078d22d0891ef19f4): {}
 
   vite@8.4.2(@types/node@26.6.12)(jiti@2.7.0):
     dependencies:

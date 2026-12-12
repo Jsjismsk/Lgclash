@@ -2,6 +2,7 @@
 
 import { Renderer, Program, Mesh, Triangle, Texture } from 'ogl';
 import { useEffect, useRef } from 'react';
+import { renderRatio } from './renderRatio';
 import './EvilEye.css';
 
 function hexToVec3(hex) {
@@ -163,6 +164,7 @@ void main() {
 `;
 
 export default function EvilEye({
+  dpr,
   eyeColor = '#FF6F37',
   intensity = 1.5,
   pupilSize = 0.6,
@@ -176,11 +178,14 @@ export default function EvilEye({
   lightMode = false
 }) {
   const containerRef = useRef(null);
+  const canvasRef = useRef(null);
+  const dprRef = useRef(dpr);
+  dprRef.current = dpr;
 
   useEffect(() => {
     if (!containerRef.current) return;
     const container = containerRef.current;
-    const renderer = new Renderer({ alpha: true, premultipliedAlpha: false });
+    const renderer = new Renderer({ canvas: canvasRef.current, alpha: true, depth: false, premultipliedAlpha: false });
     const gl = renderer.gl;
     gl.clearColor(0, 0, 0, 0);
 
@@ -216,8 +221,13 @@ export default function EvilEye({
 
     let program;
 
+    let sizedDpr;
     function resize() {
-      renderer.setSize(container.offsetWidth, container.offsetHeight);
+      const width = Math.max(1, container.clientWidth);
+      const height = Math.max(1, container.clientHeight);
+      sizedDpr = dprRef.current;
+      renderer.dpr = renderRatio(width, height, sizedDpr, 1, 2_400_000);
+      renderer.setSize(width, height);
       if (program) {
         program.uniforms.uResolution.value = [gl.canvas.width, gl.canvas.height, gl.canvas.width / gl.canvas.height];
       }
@@ -255,12 +265,11 @@ export default function EvilEye({
     });
 
     const mesh = new Mesh(gl, { geometry, program });
-    container.appendChild(gl.canvas);
 
     let animationFrameId;
 
     function update(time) {
-      if (resizePending) {
+      if (resizePending || sizedDpr !== dprRef.current) {
         resizePending = false;
         resize();
       }
@@ -280,8 +289,10 @@ export default function EvilEye({
       window.removeEventListener('pointerdown', onMouseMove);
       window.removeEventListener('pointermove', onMouseMove);
       window.removeEventListener('blur', onMouseLeave);
-      container.removeChild(gl.canvas);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      geometry.remove();
+      program.remove();
+      gl.deleteTexture(noiseTexture.texture);
+      if (!gl.canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, [
     eyeColor,
@@ -297,5 +308,9 @@ export default function EvilEye({
     lightMode
   ]);
 
-  return <div ref={containerRef} className="evil-eye-container" />;
+  return (
+    <div ref={containerRef} className="evil-eye-container">
+      <canvas ref={canvasRef} aria-hidden="true" />
+    </div>
+  );
 }

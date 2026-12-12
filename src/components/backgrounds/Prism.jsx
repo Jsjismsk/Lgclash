@@ -338,11 +338,12 @@ const Prism = ({
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
+    const renderScale = s => (s.dpr || Math.min(window.devicePixelRatio || 1, 2)) * s.resolution;
     const resize = () => {
       const s = settingsRef.current;
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      view.scale = Math.min(s.dpr || window.devicePixelRatio || 1, 2) * s.resolution;
+      view.scale = renderScale(s);
       canvas.width = Math.max(1, Math.round(view.width * view.scale));
       canvas.height = Math.max(1, Math.round(view.height * view.scale));
       draw();
@@ -353,7 +354,7 @@ const Prism = ({
       raf = 0;
       if (!visible || document.hidden) return;
       const s = settingsRef.current;
-      if (Math.round(view.width * Math.min(s.dpr || window.devicePixelRatio || 1, 2) * s.resolution) !== canvas.width) {
+      if (view.scale !== renderScale(s)) {
         resize();
         return;
       }

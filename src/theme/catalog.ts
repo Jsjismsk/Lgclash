@@ -1,37 +1,7 @@
 import { t } from "@/locale";
 
-// React Bits Backgrounds, grouped for browsing. Keep the original ten together.
-export const collections = [
-  {
-    get label() { return t("精选", "Featured"); },
-    items: ["DotGrid", "Aurora", "Silk", "Galaxy", "GradientBlinds", "LineWaves", "Iridescence", "LightRays", "Waves", "ShapeGrid"],
-  },
-  {
-    get label() { return t("光影", "Light"); },
-    items: ["Beams", "DarkVeil", "GradientWaves", "Heatwave", "LightPillar", "LightTunnel", "Lightfall", "Lightning", "MagicRings", "Orb", "Prism", "PrismaticBurst", "SideRays", "SoftAurora"],
-  },
-  {
-    get label() { return t("流体", "Fluid"); },
-    items: ["Balatro", "ColorBends", "Ferrofluid", "Grainient", "LiquidChrome", "LiquidEther", "MoltenMetal", "Plasma", "PlasmaWave", "SlicedWaves"],
-  },
-  {
-    get label() { return t("粒子", "Particles"); },
-    items: ["AeroShards", "Antigravity", "Ballpit", "DotField", "GhostFibers", "Hyperspeed", "Particles", "PixelSnow", "PixelBlast", "WebThreads"],
-  },
-  {
-    get label() { return t("线条", "Lines"); },
-    items: ["FloatingLines", "FluxLines", "LineSpiral", "MagnetLines", "MicroSlats", "PatternWaves", "RippleGrid", "ShapeWaves", "Threads", "Topography"],
-  },
-  {
-    get label() { return t("数字", "Digital"); },
-    items: ["AcidSquares", "CRTWarp", "Dither", "EvilEye", "FaultyTerminal", "GradientASCII", "GridMotion", "GridScan", "HoloMosaic", "LetterGlitch", "NeonGlyphs", "Radar", "Scanner"],
-  },
-] as const;
-export type Effect = (typeof collections)[number]["items"][number];
-export type Background = Effect | "solid" | "photo";
-export const effects: Effect[] = collections.flatMap<Effect>(group => group.items);
-
-const names: Record<Effect, string> = {
+// The React Bits gallery follows the order of these labels.
+const names = {
   DotGrid: "点阵",
   Aurora: "极光",
   Silk: "丝绸",
@@ -100,6 +70,10 @@ const names: Record<Effect, string> = {
   Radar: "雷达",
   Scanner: "扫描仪",
 };
+
+export type Effect = keyof typeof names;
+export type Background = Effect | "solid" | "photo";
+export const effects = Object.keys(names) as Effect[];
 
 export function backgroundName(name: Background) {
   if (name === "solid") return t("纯色", "Solid");

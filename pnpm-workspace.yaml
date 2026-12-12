@@ -1,3 +1,5 @@
 allowBuilds:
   '@vgpu/adapter-node': false
   webgpu: false
+patchedDependencies:
+  virtual-webgl@1.0.7: patches/virtual-webgl@1.0.7.patch

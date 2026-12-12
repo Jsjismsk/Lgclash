@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { renderRatio } from './renderRatio';
 
 import './DarkVeil.css';
 
@@ -300,13 +301,16 @@ export const DarkVeil = ({
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
-    const texture = gl.createTexture();
+    let texture;
     const framebuffer = gl.createFramebuffer();
     const target = { width: 0, height: 0 };
     const sizeTarget = (width, height) => {
       if (target.width === width && target.height === height) return;
       target.width = width;
       target.height = height;
+      // texStorage2D cannot resize storage that has already been allocated.
+      if (texture) gl.deleteTexture(texture);
+      texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
       const levels = Math.floor(Math.log2(Math.max(width, height))) + 1;
       gl.texStorage2D(gl.TEXTURE_2D, levels, floatTargets ? gl.RGBA16F : gl.RGBA8, width, height);
@@ -469,12 +473,12 @@ export const DarkVeil = ({
       const s = settingsRef.current;
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const ratio = renderRatio(width, height, s.dpr, 2);
       view.width = width;
       view.height = height;
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
-      let fieldScale = s.quality;
+      let fieldScale = s.quality * (s.dpr === undefined ? 1 : ratio);
       if (width * height * fieldScale * fieldScale > MAX_FIELD_PIXELS) {
         fieldScale = Math.sqrt(MAX_FIELD_PIXELS / (width * height));
       }
@@ -539,7 +543,7 @@ export const DarkVeil = ({
       window.removeEventListener('pointermove', onPointerMove);
       document.documentElement.removeEventListener('pointerleave', onPointerLeave);
       document.removeEventListener('visibilitychange', onVisibility);
-      gl.deleteTexture(texture);
+      if (texture) gl.deleteTexture(texture);
       gl.deleteFramebuffer(framebuffer);
       gl.deleteProgram(fieldProgram.program);
       gl.deleteProgram(compositeProgram.program);

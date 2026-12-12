@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { renderRatio } from './renderRatio';
 import './SoftAurora.css';
 
 const MAX_PULSES = 4;
@@ -261,6 +262,7 @@ const SoftAurora = ({
   intro = true,
   lightMode = false,
   opacity = 1,
+  dpr,
   className = '',
   style
 }) => {
@@ -270,6 +272,7 @@ const SoftAurora = ({
   const [generation, setGeneration] = useState(0);
 
   const settings = {
+    dpr,
     speed: Math.max(0, speed),
     scale: Math.max(0.01, scale),
     brightness: Math.max(0, brightness),
@@ -333,10 +336,10 @@ const SoftAurora = ({
     let resizePending = false;
     const applyResize = () => {
       const s = settingsRef.current;
-      const rect = container.getBoundingClientRect();
-      const cssWidth = Math.max(1, rect.width);
-      const cssHeight = Math.max(1, rect.height);
-      const ratio = clamp(0.35 + 0.04 * s.noiseFrequency * s.scale, 0.5, 1);
+      const cssWidth = Math.max(1, container.clientWidth);
+      const cssHeight = Math.max(1, container.clientHeight);
+      const adaptive = clamp(0.35 + 0.04 * s.noiseFrequency * s.scale, 0.5, 1);
+      const ratio = renderRatio(cssWidth, cssHeight, s.dpr, adaptive, 2_400_000);
       const width = Math.max(1, Math.round(cssWidth * ratio));
       const height = Math.max(1, Math.round(cssHeight * ratio));
       if (canvas.width !== width || canvas.height !== height) {

@@ -248,6 +248,7 @@ export default function MoltenMetal({
   style
 }) {
   const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const colorKey = [...colors.slice(0, MAX_COLORS - 1), coreColor].join('|');
   const palette = useMemo(
     () => colorKey.split('|').map(value => parseColor(value, [1, 1, 1]) ?? [1, 1, 1]),
@@ -287,9 +288,7 @@ export default function MoltenMetal({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
-    const canvas = document.createElement('canvas');
-    canvas.className = CANVAS;
-    container.appendChild(canvas);
+    const canvas = canvasRef.current;
     const gl = canvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
@@ -299,7 +298,6 @@ export default function MoltenMetal({
       powerPreference: 'high-performance'
     });
     if (!gl) {
-      canvas.remove();
       return undefined;
     }
 
@@ -307,7 +305,6 @@ export default function MoltenMetal({
     const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
     const program = gl.createProgram();
     if (!vertex || !fragment || !program) {
-      canvas.remove();
       return undefined;
     }
     gl.attachShader(program, vertex);
@@ -318,7 +315,6 @@ export default function MoltenMetal({
     gl.deleteShader(fragment);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
       gl.deleteProgram(program);
-      canvas.remove();
       return undefined;
     }
     const names = [
@@ -597,10 +593,13 @@ export default function MoltenMetal({
       gl.deleteProgram(program);
       gl.deleteBuffer(buffer);
       gl.deleteVertexArray(vao);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      canvas.remove();
+      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, []);
 
-  return <div ref={containerRef} className={[ROOT, className].filter(Boolean).join(' ')} style={style} />;
+  return (
+    <div ref={containerRef} className={[ROOT, className].filter(Boolean).join(' ')} style={style}>
+      <canvas ref={canvasRef} className={CANVAS} aria-hidden="true" />
+    </div>
+  );
 }

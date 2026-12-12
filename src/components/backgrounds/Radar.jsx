@@ -87,7 +87,9 @@ void main() {
   vec2 tangent = vec2(radial.y, -radial.x);
   float pxR = max(length(vec2(dot(radial, dpdx), dot(radial, dpdy))), 0.000001);
   float pxT = max(length(vec2(dot(tangent, dpdx), dot(tangent, dpdy))), 0.000001);
-  float bearing = atan(p.x, p.y);
+  // Odd-sized previews have a fragment at the exact centre. An undefined
+  // atan(0, 0) here would propagate through every level of the bloom pass.
+  float bearing = r > 0.00001 ? atan(p.x, p.y) : 0.0;
   float turn = fract(bearing / TAU + 1.0);
   float inside = 1.0 - smoothstep(1.0 - pxR, 1.0 + pxR, r);
 
@@ -829,7 +831,7 @@ export default function Radar({
       const s = settingsRef.current;
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const base = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const base = s.dpr || Math.min(window.devicePixelRatio || 1, 2);
       const longest = Math.max(width, height) * base;
       const ratio = longest > MAX_RENDER_DIM ? (base * MAX_RENDER_DIM) / longest : base;
       view.width = width;

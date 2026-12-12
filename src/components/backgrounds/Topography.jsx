@@ -741,7 +741,7 @@ const Topography = ({
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
-    const ratio = Math.min(settingsRef.current.dpr || window.devicePixelRatio || 1, 2);
+    const ratio = settingsRef.current.dpr || Math.min(window.devicePixelRatio || 1, 2);
     const gl = canvas?.getContext('webgl2', {
       alpha: true,
       premultipliedAlpha: true,
@@ -1294,7 +1294,7 @@ const Topography = ({
       sizedDpr = s.dpr;
       view.width = Math.max(1, container.clientWidth);
       view.height = Math.max(1, container.clientHeight);
-      view.ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      view.ratio = s.dpr || Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.max(1, Math.round(view.width * view.ratio));
       canvas.height = Math.max(1, Math.round(view.height * view.ratio));
       render();

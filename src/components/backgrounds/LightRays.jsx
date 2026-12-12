@@ -248,6 +248,7 @@ const LightRays = ({
   lightMode = false,
   opacity = 1,
   maxDevicePixelRatio = 2,
+  fullResolution = false,
   className = '',
   style
 }) => {
@@ -281,6 +282,7 @@ const LightRays = ({
     intro,
     light: lightMode,
     opacity: clamp(opacity, 0, 1),
+    fullResolution,
     maxRatio: clamp(maxDevicePixelRatio, 0.5, 3)
   };
   const settingsRef = useRef(settings);
@@ -333,8 +335,8 @@ const LightRays = ({
       const ratio = Math.min(
         window.devicePixelRatio || 1,
         s.maxRatio,
-        sampling,
-        Math.sqrt(PIXEL_BUDGET / (cssWidth * cssHeight))
+        s.fullResolution ? s.maxRatio : sampling,
+        Math.sqrt((s.fullResolution ? 4.5e6 : PIXEL_BUDGET) / (cssWidth * cssHeight))
       );
       const width = Math.max(1, Math.round(cssWidth * ratio));
       const height = Math.max(1, Math.round(cssHeight * ratio));

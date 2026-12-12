@@ -338,7 +338,8 @@ const Balatro = ({
       const cssWidth = Math.max(1, rect.width);
       const cssHeight = Math.max(1, rect.height);
       const dpr = Math.min(window.devicePixelRatio || 1, s.maxRatio);
-      const budget = Math.ceil(Math.sqrt((cssWidth * cssHeight * dpr * dpr) / PIXEL_BUDGET) - 0.05);
+      const pixels = s.pixelSize === 0 ? 4.5e6 : PIXEL_BUDGET;
+      const budget = Math.ceil(Math.sqrt((cssWidth * cssHeight * dpr * dpr) / pixels) - 0.05);
       const device = Math.max(s.pixelSize > 0 ? Math.round(s.pixelSize * dpr) : 1, budget, 1);
       const width = Math.max(1, Math.ceil((cssWidth * dpr) / device));
       const height = Math.max(1, Math.ceil((cssHeight * dpr) / device));

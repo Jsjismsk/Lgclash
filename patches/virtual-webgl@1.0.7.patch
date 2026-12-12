@@ -1,0 +1,127 @@
+diff --git a/src/virtual-webgl2.js b/src/virtual-webgl2.js
+index 931ffe4997da824de219409e23697b52b1e45b646c4c52e34489caae8ae996e8..dbfc64fbc1dafdbfea5f33eacdcbba2fdbd30c088b40caa86852aaab9ab9af5a 100644
+--- a/src/virtual-webgl2.js
++++ b/src/virtual-webgl2.js
+@@ -32,7 +32,8 @@
+  */
+ /* eslint-env browser */
+
+-(function() {
++// One renderer per gallery. Only the supplied canvases participate.
++module.exports = function createRenderer(sharedWebGLContext) {
+   const settings = {
+     disableWebGL1: false,
+     compositorCreator() {
+@@ -46,10 +47,10 @@
+   let currentVirtualContext = null;
+   let someContextsNeedRendering;
+
+-  const sharedWebGLContext = document.createElement('canvas').getContext('webgl2');
+   const numAttribs = sharedWebGLContext.getParameter(sharedWebGLContext.MAX_VERTEX_ATTRIBS);
+-  const numTextureUnits = sharedWebGLContext.getParameter(sharedWebGLContext.MAX_COMBINED_TEXTURE_IMAGE_UNITS);
+-  const numUniformBufferBindings = sharedWebGLContext.getParameter(sharedWebGLContext.MAX_UNIFORM_BUFFER_BINDINGS);
++  // The preview shaders bind only 2D textures on units 0–3.
++  const numTextureUnits = 8;
++  const numUniformBufferBindings = 0;
+   const baseState = makeDefaultState(sharedWebGLContext, 300, 150);
+
+   const INT = 0x1404
+@@ -109,18 +110,6 @@
+
+   saveAllState(baseState);
+
+-    HTMLCanvasElement.prototype.getContext = (function(origFn) {
+-    return function(type, contextAttributes) {
+-      if (type === 'webgl' || type === 'experimental-webgl') {
+-        return createOrGetVirtualWebGLContext(this, type, contextAttributes);
+-      } else if (type === 'webgl2') {
+-        return createOrGetVirtualWebGLContext(this, type, contextAttributes);
+-      }
+-      return origFn.call(this, type, contextAttributes);
+-    };
+-
+-  }(HTMLCanvasElement.prototype.getContext));
+-
+   function valueOrDefault(value, defaultValue) {
+     return value === undefined ? defaultValue : value;
+   }
+@@ -225,11 +214,13 @@
+     this._state.drawFramebuffer = this._drawingbufferFramebuffer;
+     this._state.readBuffer = gl.COLOR_ATTACHMENT0;
+
+-    this._state.vertexArray = gl.createVertexArray();
++    currentVirtualContext = null;
+     this._defaultVertexArray = this._state.vertexArray;
+   }
+
+   function virtualGLDispose() {
++    if (currentVirtualContext === this) currentVirtualContext = null;
++    sharedWebGLContext.deleteVertexArray(this._defaultVertexArray);
+     this._disposeHelper();
+     const gl = sharedWebGLContext;
+     gl.deleteFramebuffer(this._drawingbufferFramebuffer);
+@@ -245,8 +236,10 @@
+         this[key] = errorDisposedContext(key);
+       }
+     }
+-    for (const [key, value] of Object.entries(this.prototype)) {
+-      if (typeof value === 'function') {
++    // A scene can request WEBGL_lose_context from a deferred unmount.
++    this.getExtension = () => null;
++    for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(Object.getPrototypeOf(this)))) {
++      if (key !== 'getExtension' && typeof descriptor.value === 'function') {
+         this[key] = errorDisposedContext(key);
+       }
+     }
+@@ -560,6 +553,7 @@
+   const virtualFns = {
+     getExtension(extensionName) {
+       extensionName = extensionName.toLowerCase();
++      if (extensionName === 'webgl_lose_context') return null;
+       // just like the real context each extension needs a virtual class because each use
+       // of the extension might be modified (as in people adding properties to it)
+       const existingExt = this._extensions[extensionName];
+@@ -1126,7 +1120,6 @@
+         // it's a getter/setter ?
+         const virtualPropDesc = Object.getOwnPropertyDescriptor(VirtualClass.prototype, key);
+         if (!virtualPropDesc) {
+-          console.warn(`WebGL2RenderingContext.${key} is not supported`);
+           Object.defineProperty(VirtualClass.prototype, key, {
+             get() {
+               return propDesc.get.call(sharedWebGLContext);
+@@ -1151,7 +1144,7 @@
+               newValue = createWrapper(value, key);
+             }
+           }
+-           VirtualClass.prototype[key] = newValue;
++           if (typeof newValue === 'function') VirtualClass.prototype[key] = newValue;
+            break;
+         }
+       }
+@@ -1395,24 +1388,5 @@
+     }
+   }
+
+-  window.requestAnimationFrame = (function(origFn) {
+-    return function(callback) {
+-      return origFn.call(window, (time) => {
+-        const result = callback(time);
+-        renderAllDirtyVirtualCanvases();
+-        return result;
+-      });
+-    };
+-
+-  }(window.requestAnimationFrame));
+-
+-  function setup(options) {
+-    Object.assign(settings, options);
+-  }
+-
+-  window.virtualWebGL = {
+-    setup,
+-  };
+-
+-}());
+-
++  return createOrGetVirtualWebGLContext;
++};

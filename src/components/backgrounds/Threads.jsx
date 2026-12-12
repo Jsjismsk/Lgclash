@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { renderRatio } from './renderRatio';
 
 import './Threads.css';
 
@@ -191,6 +192,7 @@ const Threads = ({
   fade = 0,
   opacity = 1,
   paused = false,
+  dpr,
   ...rest
 }) => {
   const containerRef = useRef(null);
@@ -200,6 +202,7 @@ const Threads = ({
     Array.isArray(accentColor) ? accentColor.join(',') : String(accentColor ?? '')
   }`;
   const settings = {
+    dpr,
     color,
     accentColor,
     colorKey,
@@ -344,14 +347,16 @@ const Threads = ({
       gl.bufferData(gl.ARRAY_BUFFER, points, gl.STATIC_DRAW);
     };
 
+    let sizedDpr;
     const resize = () => {
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const baseDpr = Math.min(window.devicePixelRatio || 1, 2);
-      const longest = Math.max(width, height) * baseDpr;
-      const dpr = longest > MAX_RENDER_DIM ? (baseDpr * MAX_RENDER_DIM) / longest : baseDpr;
-      canvas.width = Math.max(1, Math.round(width * dpr));
-      canvas.height = Math.max(1, Math.round(height * dpr));
+      sizedDpr = settingsRef.current.dpr;
+      const ratio = sizedDpr
+        ? renderRatio(width, height, sizedDpr, 2)
+        : Math.min(window.devicePixelRatio || 1, 2, MAX_RENDER_DIM / Math.max(width, height));
+      canvas.width = Math.max(1, Math.round(width * ratio));
+      canvas.height = Math.max(1, Math.round(height * ratio));
       state.width = width;
       state.height = height;
       gl.bindTexture(gl.TEXTURE_2D, target);
@@ -501,7 +506,8 @@ const Threads = ({
     resize();
 
     wakeRef.current = () => {
-      if (!raf) render();
+      if (sizedDpr !== settingsRef.current.dpr) resize();
+      else if (!raf) render();
       wake();
     };
 

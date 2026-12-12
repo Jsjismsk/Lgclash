@@ -409,7 +409,7 @@ const Lightning = ({
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
-      const ratio = Math.min(settingsRef.current.dpr ?? window.devicePixelRatio ?? 1, 2);
+      const ratio = settingsRef.current.dpr ?? Math.min(window.devicePixelRatio ?? 1, 2);
       view.width = Math.max(1, rect.width);
       view.height = Math.max(1, rect.height);
       view.left = rect.left;

@@ -147,6 +147,7 @@ const Iridescence = ({
   grain = 0,
   fade = 0,
   opacity = 1,
+  dpr,
   resolution = 1,
   paused = false,
   className = '',
@@ -176,6 +177,7 @@ const Iridescence = ({
     grain: clamp(grain, 0, 1),
     fade: clamp(fade, 0, 1),
     opacity: clamp(opacity, 0, 1),
+    dpr,
     resolution: clamp(resolution, 0.1, 2),
     paused
   };
@@ -462,20 +464,20 @@ const Iridescence = ({
       wake();
     };
 
+    const renderScale = s => (s.dpr || Math.min(window.devicePixelRatio || 1, 2)) * s.resolution;
     const resize = () => {
-      const s = settingsRef.current;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2) * s.resolution;
+      const ratio = renderScale(settingsRef.current);
       state.width = Math.max(1, root.clientWidth);
       state.height = Math.max(1, root.clientHeight);
-      canvas.width = Math.max(1, Math.round(state.width * dpr));
-      canvas.height = Math.max(1, Math.round(state.height * dpr));
+      canvas.width = Math.max(1, Math.round(state.width * ratio));
+      canvas.height = Math.max(1, Math.round(state.height * ratio));
       render();
       wake();
     };
 
     wakeRef.current = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2) * settingsRef.current.resolution;
-      if (canvas.width !== Math.max(1, Math.round(state.width * dpr))) resize();
+      const ratio = renderScale(settingsRef.current);
+      if (canvas.width !== Math.max(1, Math.round(state.width * ratio))) resize();
       else if (!raf) render();
       wake();
     };

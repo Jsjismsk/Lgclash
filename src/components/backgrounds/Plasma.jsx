@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { renderRatio } from './renderRatio';
 
 import './Plasma.css';
 
@@ -398,12 +399,12 @@ export const Plasma = ({
       const s = settingsRef.current;
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const ratio = renderRatio(width, height, s.dpr, 2);
       view.width = width;
       view.height = height;
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
-      let scale = s.quality;
+      let scale = s.quality * (s.dpr === undefined ? 1 : ratio);
       if (width * height * scale * scale > MAX_VOLUME_PIXELS) scale = Math.sqrt(MAX_VOLUME_PIXELS / (width * height));
       view.volumeWidth = Math.max(1, Math.round(width * scale));
       view.volumeHeight = Math.max(1, Math.round(height * scale));

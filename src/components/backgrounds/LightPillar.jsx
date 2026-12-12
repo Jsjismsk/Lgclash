@@ -249,6 +249,7 @@ const LightPillar = ({
   mixBlendMode = 'screen',
   quality = 'high',
   resolution,
+  dpr,
   lightMode = false,
   paused = false,
   className = '',
@@ -277,7 +278,8 @@ const LightPillar = ({
     noiseIntensity: Math.max(0, noiseIntensity),
     fade: clamp(fade, 0, 1),
     intro,
-    scale: clamp(resolution ?? QUALITY[quality] ?? QUALITY.high, MIN_SCALE, 2),
+    dpr,
+    scale: clamp(resolution ?? QUALITY[quality] ?? QUALITY.high, MIN_SCALE, dpr ? 1 : 2) * (dpr || 1),
     lightMode,
     paused
   };
@@ -504,10 +506,11 @@ const LightPillar = ({
       if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
     };
 
+    const renderRatio = () => settingsRef.current.dpr || Math.min(window.devicePixelRatio || 1, 2);
     const resize = () => {
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      const ratio = renderRatio();
       view.width = width;
       view.height = height;
       view.ratio = ratio;
@@ -570,7 +573,8 @@ const LightPillar = ({
     resize();
 
     wakeRef.current = () => {
-      if (!raf) render();
+      if (view.ratio !== renderRatio()) resize();
+      else if (!raf) render();
       wake();
     };
 

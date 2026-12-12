@@ -2,6 +2,7 @@
 
 // Adapted from React Bits DotGrid (JS + CSS), see THIRD_PARTY_NOTICES.txt.
 import { useEffect, useRef, useState } from 'react';
+import { renderRatio } from './backgrounds/renderRatio';
 
 import './DotGrid.css';
 
@@ -259,6 +260,7 @@ const DotGrid = ({
   intro = true,
   mouseInteraction = true,
   clickShock = true,
+  autoPulse = false,
   paused = false,
   dpr,
   className = '',
@@ -312,7 +314,7 @@ const DotGrid = ({
 
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reduced = motionPreference.matches;
-    const view = { width: 0, height: 0, left: 0, top: 0, ratio: 1 };
+    const view = { width: 0, height: 0, ratio: 1 };
     const grid = { count: 0, cols: 1, rows: 1, cell: 1, centerX: 0, centerY: 0, reach: 1 };
     let rest = new Float32Array(0);
     let offset = new Float32Array(0);
@@ -365,14 +367,13 @@ const DotGrid = ({
     };
 
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const ratio = Math.min(settingsRef.current.dpr ?? window.devicePixelRatio ?? 1, 2);
-      const width = Math.max(1, Math.round(rect.width));
-      const height = Math.max(1, Math.round(rect.height));
+      const width = Math.max(1, canvas.clientWidth);
+      const height = Math.max(1, canvas.clientHeight);
+      const ratio = renderRatio(width, height, settingsRef.current.dpr, 2);
       if (view.width === width && view.height === height && ratio === view.ratio) return;
-      Object.assign(view, { width, height, left: rect.left, top: rect.top, ratio });
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
+      Object.assign(view, { width, height, ratio });
+      canvas.width = Math.max(1, Math.round(width * ratio));
+      canvas.height = Math.max(1, Math.round(height * ratio));
       rebuild();
       render(performance.now());
     };
@@ -588,9 +589,10 @@ const DotGrid = ({
 
     const locate = event => {
       const rect = canvas.getBoundingClientRect();
-      view.left = rect.left;
-      view.top = rect.top;
-      return [event.clientX - rect.left, event.clientY - rect.top];
+      return [
+        (event.clientX - rect.left) * view.width / (rect.width || 1),
+        (event.clientY - rect.top) * view.height / (rect.height || 1)
+      ];
     };
 
     const onMove = event => {
@@ -644,8 +646,7 @@ const DotGrid = ({
       let [x, y] = locate(event);
       if (!event.detail && !event.clientX && !event.clientY && event.target instanceof Element) {
         const box = event.target.getBoundingClientRect();
-        x = box.left + box.width / 2 - view.left;
-        y = box.top + box.height / 2 - view.top;
+        [x, y] = locate({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
       }
       if (x < 0 || y < 0 || x > view.width || y > view.height) return;
       shocks.push({ x, y, start: performance.now() });
@@ -697,6 +698,14 @@ const DotGrid = ({
     resize();
     wake();
 
+    // The gallery has no pointer interaction. Demonstrate a local ripple
+    // without dispatching clicks to the wallpaper or the app controls.
+    const pulse = autoPulse && window.setInterval(() => {
+      if (!visible || reduced || document.hidden) return;
+      shocks.push({ x: view.width * 0.55, y: view.height * 0.4, start: performance.now() });
+      wake();
+    }, 1500);
+
     engineRef.current = previous => {
       const current = settingsRef.current;
       if (current.dpr !== previous.dpr) resize();
@@ -707,6 +716,7 @@ const DotGrid = ({
 
     return () => {
       cancelAnimationFrame(raf);
+      if (pulse) clearInterval(pulse);
       resizeObserver.disconnect();
       visibilityObserver.disconnect();
       window.removeEventListener('pointermove', onMove);
@@ -719,7 +729,7 @@ const DotGrid = ({
       renderer.dispose?.();
       engineRef.current = null;
     };
-  }, [fallback]);
+  }, [fallback, autoPulse]);
 
   return (
     <div aria-hidden="true" data-glass-skip="" className={`dot-grid ${className}`.trim()} style={style}>

@@ -412,6 +412,7 @@ export default function CRTWarp({
   style
 }) {
   const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const ink = useMemo(() => parseColor(color, [0.78, 0.33, 0.97]) ?? [0.78, 0.33, 0.97], [color]);
   const paper = useMemo(() => parseColor(backgroundColor, [0.07, 0.06, 0.09]), [backgroundColor]);
 
@@ -454,9 +455,7 @@ export default function CRTWarp({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return undefined;
-    const canvas = document.createElement('canvas');
-    canvas.className = CANVAS;
-    container.appendChild(canvas);
+    const canvas = canvasRef.current;
     const gl = canvas.getContext('webgl2', {
       alpha: true,
       antialias: false,
@@ -466,7 +465,6 @@ export default function CRTWarp({
       powerPreference: 'high-performance'
     });
     if (!gl) {
-      canvas.remove();
       return undefined;
     }
 
@@ -518,7 +516,6 @@ export default function CRTWarp({
       'uPurity'
     ]);
     if (!content || !glowSource || !blur || !display) {
-      canvas.remove();
       return undefined;
     }
 
@@ -823,10 +820,13 @@ export default function CRTWarp({
       [content, glowSource, blur, display].forEach(item => gl.deleteProgram(item.program));
       gl.deleteBuffer(buffer);
       gl.deleteVertexArray(vao);
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      canvas.remove();
+      if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
   }, []);
 
-  return <div ref={containerRef} className={[ROOT, className].filter(Boolean).join(' ')} style={style} />;
+  return (
+    <div ref={containerRef} className={[ROOT, className].filter(Boolean).join(' ')} style={style}>
+      <canvas ref={canvasRef} className={CANVAS} aria-hidden="true" />
+    </div>
+  );
 }

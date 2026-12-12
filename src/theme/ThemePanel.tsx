@@ -1,6 +1,6 @@
 import { t } from "@/locale";
 import { useRef, useState } from "react";
-import { Check, ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
+import { ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
 import { DetailHeader } from "@/Detail";
 import { GlassButton, GlassTabs } from "@/components/liquid-glass";
 import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
@@ -8,8 +8,8 @@ import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { FontEditor } from "./FontEditor";
 import { PaletteEditor } from "./PaletteEditor";
 import { useAppearance } from "./appearance";
-import { preview } from "./Background";
-import { backgroundName, collections, effects, type Background } from "./catalog";
+import { BackgroundGallery } from "./BackgroundGallery";
+import { backgroundName } from "./catalog";
 import "./theme.css";
 
 const modes = [
@@ -17,23 +17,20 @@ const modes = [
   { value: "dark", get label() { return t("深色", "Dark"); }, icon: <Moon aria-hidden /> },
   { value: "system", get label() { return t("跟随系统", "System"); }, icon: <Smartphone aria-hidden /> },
 ] as const;
-const allTiles: Background[] = ["photo", "solid", ...effects];
 
 export function ThemePanel({ back }: { back: () => void }) {
   const { prefs, update, dark, ink, reset, pending, error, photo, setWallpaper, reduceMotion } = useAppearance();
   const [index, select] = useState(0);
   const [editor, setEditor] = useState<"font" | "color" | null>(null);
-  const [category, setCategory] = useState(-1);
   const file = useRef<HTMLInputElement>(null);
   const selected = prefs.background;
   const tone = dark ? "dark" : "light";
-  const tiles: readonly Background[] = collections[category]?.items ?? allTiles;
 
   return (
     <section className="page theme-panel" data-stagger="">
       <DetailHeader title={t("主题", "Theme")} back={editor ? () => setEditor(null) : back}>
         <GlassButton className="ml-auto bg-ice text-accent px-3! text-sm!" material="tinted"
-          icon={<RotateCcw />} iconPosition="start" onClick={() => { select(0); setCategory(-1); reset(); }} disabled={pending}>
+          icon={<RotateCcw />} iconPosition="start" onClick={() => { select(0); reset(); }} disabled={pending}>
           {t("恢复默认", "Reset")}
         </GlassButton>
       </DetailHeader>
@@ -78,29 +75,7 @@ export function ThemePanel({ back }: { back: () => void }) {
               onClick={() => void setWallpaper(null)} />
           </div>
         )}
-        <div className="background-filters" role="group" aria-label={t("背景分类", "Collections")}>
-          {[t("全部", "All"), ...collections.map(group => group.label)].map((label, i) => (
-            <button key={i} type="button" aria-pressed={category === i - 1} onClick={event => {
-              setCategory(i - 1);
-              event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
-            }}>{label}</button>
-          ))}
-        </div>
-        <div className="wallpapers">
-          {tiles.map(name => (
-            <button className="wallpaper" key={name} type="button" data-background={name}
-              aria-pressed={name === selected} disabled={name === "photo" && pending}
-              aria-label={backgroundName(name)} onClick={() => {
-                if (name === "photo" && !photo) file.current?.click();
-                else update({ background: name });
-              }}>
-              {name === "photo" && !photo ? <ImagePlus size={22} aria-hidden /> :
-                name !== "solid" && <img loading="lazy" decoding="async" src={name === "photo" ? photo : preview(name, dark)} alt="" />}
-              <span className="tile-caption">{name === "photo" && pending ? t("读取中…", "Loading…") : backgroundName(name)}</span>
-              {name === selected && <span className="tile-check"><Check size={13} strokeWidth={3} aria-hidden /></span>}
-            </button>
-          ))}
-        </div>
+        <BackgroundGallery onPickPhoto={() => file.current?.click()} />
       </section>
     </section>
   );

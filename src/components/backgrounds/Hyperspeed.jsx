@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { renderRatio } from './renderRatio';
 
 import './Hyperspeed.css';
 
@@ -436,6 +437,7 @@ const lookShapes = (t, curvature) => {
 };
 
 const Hyperspeed = ({
+  dpr,
   curve = 'winding',
   curvature = 1,
   speed = 1,
@@ -472,6 +474,7 @@ const Hyperspeed = ({
   const containerRef = useRef(null);
   const palette = THEMES[theme] ?? THEMES.dark;
   const settings = {
+    dpr,
     light: theme === 'light',
     curve: CURVES.includes(curve) ? curve : 'winding',
     curvature: Math.max(0, curvature),
@@ -515,7 +518,6 @@ const Hyperspeed = ({
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     renderer.autoClear = false;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -848,10 +850,12 @@ const Hyperspeed = ({
     };
 
     let resizePending = false;
+    let sizedDpr;
     const applyResize = () => {
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      renderer.setSize(width, height, false);
+      sizedDpr = settingsRef.current.dpr;
+      renderer.setDrawingBufferSize(width, height, renderRatio(width, height, sizedDpr, 1.25, 2_400_000));
       levels.forEach((target, index) =>
         target.setSize(
           Math.max(1, Math.round(width / 2 ** (index + 1))),
@@ -869,7 +873,7 @@ const Hyperspeed = ({
 
     const frame = now => {
       raf = 0;
-      if (resizePending) {
+      if (resizePending || sizedDpr !== settingsRef.current.dpr) {
         resizePending = false;
         applyResize();
       }

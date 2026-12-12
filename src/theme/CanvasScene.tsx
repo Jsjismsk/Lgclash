@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { renderRatio } from "@/components/backgrounds/renderRatio";
 
 type Context = CanvasRenderingContext2D;
 type Point = { x: number; y: number; time: number };
@@ -62,8 +63,8 @@ function shards(ctx: Context, w: number, h: number, t: number, touch: Point, col
   }
 }
 
-export default function CanvasScene({ name, colors }: {
-  name: "AeroShards" | "ShapeWaves"; colors: string[];
+export default function CanvasScene({ name, colors, dpr }: {
+  name: "AeroShards" | "ShapeWaves"; colors: string[]; dpr?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -74,17 +75,20 @@ export default function CanvasScene({ name, colors }: {
     let width = 0, height = 0, frame = 0;
     const touch = { x: 0, y: 0, time: -2 };
     const press = (e: PointerEvent) => {
-      touch.x = e.clientX;
-      touch.y = e.clientY;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height || e.clientX < rect.left || e.clientX > rect.right ||
+        e.clientY < rect.top || e.clientY > rect.bottom) return;
+      touch.x = (e.clientX - rect.left) * width / rect.width;
+      touch.y = (e.clientY - rect.top) * height / rect.height;
       touch.time = performance.now() / 1000;
     };
     const resize = new ResizeObserver(() => {
-      const scale = Math.min(window.devicePixelRatio, 1.5);
-      width = canvas.clientWidth;
-      height = canvas.clientHeight;
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      width = Math.max(1, canvas.clientWidth);
+      height = Math.max(1, canvas.clientHeight);
+      const scale = renderRatio(width, height, dpr, 1.5);
+      canvas.width = Math.max(1, Math.round(width * scale));
+      canvas.height = Math.max(1, Math.round(height * scale));
+      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     });
     const render = (now: number) => {
       ctx.clearRect(0, 0, width, height);
@@ -99,6 +103,6 @@ export default function CanvasScene({ name, colors }: {
       resize.disconnect();
       window.removeEventListener("pointerdown", press);
     };
-  }, [name, colors]);
+  }, [name, colors, dpr]);
   return <canvas ref={ref} className="size-full" />;
 }

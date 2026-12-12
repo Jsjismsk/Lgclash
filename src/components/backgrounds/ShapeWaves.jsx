@@ -293,6 +293,7 @@ export default function ShapeWaves({
   intro = true,
   introDuration = 1.6,
   introKey = 0,
+  dpr: requestedDpr,
   paused = false,
   onError,
   className = ''
@@ -306,6 +307,7 @@ export default function ShapeWaves({
   const onErrorRef = useRef(onError);
 
   settingsRef.current = {
+    dpr: requestedDpr,
     text: String(text ?? ''),
     fontFamily,
     fontWeight,
@@ -335,6 +337,7 @@ export default function ShapeWaves({
   onErrorRef.current = onError;
 
   const settingsSignature = [
+    requestedDpr,
     shapes,
     cellSize,
     dotSize,
@@ -473,8 +476,9 @@ export default function ShapeWaves({
       onErrorRef.current?.(error instanceof Error ? error : new Error(String(error)));
     };
 
+    const renderRatio = () => settingsRef.current.dpr || Math.min(window.devicePixelRatio || 1, MAX_DPR);
     const measureSurface = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      dpr = renderRatio();
       return [Math.max(1, Math.round(canvas.clientWidth * dpr)), Math.max(1, Math.round(canvas.clientHeight * dpr))];
     };
 
@@ -784,7 +788,7 @@ export default function ShapeWaves({
           applySettings();
         };
 
-        applySettingsRef.current = applySettings;
+        applySettingsRef.current = () => dpr === renderRatio() ? applySettings() : resize();
         applyMaskRef.current = applyMask;
         replayRef.current = () => {
           if (disposed || failed || !settingsRef.current.intro || reduceMotion.matches) return;

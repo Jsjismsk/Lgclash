@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { renderRatio } from './renderRatio';
 import './ColorBends.css';
 
 const MAX_COLORS = 8;
@@ -116,6 +117,7 @@ void main() {
 `;
 
 export default function ColorBends({
+  dpr,
   className = '',
   style,
   rotation = 90,
@@ -144,6 +146,7 @@ export default function ColorBends({
   const pointerCurrentRef = useRef(new THREE.Vector2(0, 0));
   const pointerSmoothRef = useRef(8);
   const settings = {
+    dpr,
     speed,
     scale,
     frequency,
@@ -204,7 +207,6 @@ export default function ColorBends({
     });
     rendererRef.current = renderer;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     renderer.setClearColor(0x000000, initial.transparent ? 0 : 1);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -213,10 +215,12 @@ export default function ColorBends({
 
     const clock = new THREE.Clock();
 
+    let sizedDpr;
     const handleResize = () => {
       const w = container.clientWidth || 1;
       const h = container.clientHeight || 1;
-      renderer.setSize(w, h, false);
+      sizedDpr = settingsRef.current.dpr;
+      renderer.setDrawingBufferSize(w, h, renderRatio(w, h, sizedDpr, 1.25));
       material.uniforms.uCanvas.value.set(w, h);
       renderer.render(scene, camera);
     };
@@ -238,6 +242,7 @@ export default function ColorBends({
     const loop = () => {
       rafRef.current = null;
       if (!visible || document.hidden) return;
+      if (sizedDpr !== settingsRef.current.dpr) handleResize();
       const delta = clock.getDelta();
       const dt = resumed ? 0 : delta;
       resumed = false;
