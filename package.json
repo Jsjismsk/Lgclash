@@ -8,12 +8,16 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "android:core": "./mobile-core/build-android.sh",
+    "android:apk": "pnpm android:core && pnpm tauri android build --debug --apk --target aarch64",
+    "test:core": "./mobile-core/test.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/react": "0.1.0-beta.13",
+    "lucide-react": "^1.90.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
