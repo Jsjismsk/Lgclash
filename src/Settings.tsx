@@ -1,14 +1,12 @@
 import { useState } from "react";
 import {
-  Archive, ArrowUpRight, ArrowUpDown, ChartPie, ChevronRight, ChevronsUpDown, CloudCog,
+  Archive, ArrowUpRight, ArrowUpDown, ChartPie, ChevronRight, CloudCog,
   Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
 import { version } from "../package.json";
 import appIcon from "@/assets/icon.webp";
-import {
-  GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassTabs,
-} from "@/components/liquid-glass";
+import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { DetailHeader } from "@/Detail";
 import { android, intervals, request } from "@/proxy";
@@ -73,30 +71,21 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
     <section className="page settings">
       <PageTitle>设置</PageTitle>
       {sections.map(({ title, items }) => (
-        <div key={title} className="block-section">
-          <h2 className="pl-3 text-muted">{title}</h2>
-          <GlassButtonGroup
-            orientation="vertical" aria-label={title}
-            size="lg" material="tinted" className="w-full bg-white text-ink"
-          >
+        <section key={title} className="settings-section">
+          <h2>{title}</h2>
+          <ul className="settings-list">
             {items.map(({ id, label, Icon }) => (
-              <div key={id} className="settings-row">
-                <GlassButtonGroupItem
-                  className="w-full gap-3! px-3! text-base! font-medium"
-                  aria-label={label}
-                  onClick={() => open(id)}
-                >
-                  <Icon aria-hidden />
+              <li key={id}>
+                <button type="button" className="settings-row" onClick={() => open(id)}>
+                  <Icon aria-hidden size={20} strokeWidth={1.8} />
                   <span className="flex-1 text-left">{label}</span>
                   {id === "language" && <span className="text-sm text-muted">简体中文</span>}
-                  {id === "language"
-                    ? <ChevronsUpDown aria-hidden className="text-muted" />
-                    : <ChevronRight aria-hidden className="text-muted" />}
-                </GlassButtonGroupItem>
-              </div>
+                  <ChevronRight aria-hidden size={17} />
+                </button>
+              </li>
             ))}
-          </GlassButtonGroup>
-        </div>
+          </ul>
+        </section>
       ))}
     </section>
   );

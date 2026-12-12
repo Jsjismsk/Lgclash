@@ -201,8 +201,8 @@ export function Home({
         {status.profile && !active ? (
           <GlassSlideToConfirm
             key={status.profile.id + (status.phase === "error" ? "-failed" : "")}
-            size="xl"
-            className="max-w-[clamp(248px,70vw,272px)] bg-glacier font-semibold! text-ink!"
+            size="lg"
+            className="connection-action bg-glacier font-semibold! text-ink! data-[disabled]:opacity-100!"
             shimmer={false}
             fillClassName="bg-graphite text-white"
             disabled={locked && busy !== "start"}
@@ -220,8 +220,8 @@ export function Home({
           <GlassButton
             size="lg"
             material="tinted"
-            className="min-w-[58%] bg-graphite text-white"
-            icon={locked ? <LoaderCircle className="animate-spin" /> : !active ? <CloudDownload /> : undefined}
+            className="connection-action my-1 bg-graphite text-white disabled:opacity-100! aria-disabled:opacity-100!"
+            icon={busy === "stop" ? <LoaderCircle className="animate-spin" /> : !active ? <CloudDownload /> : undefined}
             iconPosition="start"
             disabled={locked}
             onClick={() => active ? void run({ action: "stop" }) : openProfile()}

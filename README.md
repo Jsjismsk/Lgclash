@@ -61,10 +61,12 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-`@/` 指向 `src/`。应用控件来自 `src/components/liquid-glass/`。切页时先淡出并卸载原页，再挂载并淡入目标页，保留订阅草稿和滚动位置。底栏使用 GlassTabs，策略组用 GlassAccordion 展开，节点列表直接在组内滚动。样式约定位于 [design.md](design.md)。
+`@/` 指向 `src/`。玻璃控件来自 `src/components/liquid-glass/`。底栏使用 GlassTabs，切换时轻微淡入淡出，保留订阅草稿和滚动位置。策略组用 GlassAccordion 展开，节点列表直接在组内滚动。设置页用平面分组列表，打开详情和返回时保持页面亮度。样式约定位于 [design.md](design.md)。
 
 主页面标题使用 React Bits 的 `SplitText-JS-CSS`，组件源码已随项目提交。`components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 
 性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。首页滑块有提示动画，整段测试的总帧数受页面内容和空闲时间影响。
+
+回归点击闪烁时，先轻触滑块停止提示动画，再录屏并逐帧检查。切换代理模式时滑块或断开按钮应保持原亮度，选节点时观察「测试延迟」，同步一份配置时观察其他配置行。点「更多」后当前配置名应始终可见。
 
 [Mihomo 源码与许可证](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) · [Tauri Android 环境配置](https://v2.tauri.app/start/prerequisites/#android)

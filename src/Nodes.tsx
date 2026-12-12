@@ -155,7 +155,7 @@ function Nodes({ group, client, offsets, delay }: GroupProps & { group: ProxyGro
         )}
         <GlassButton
           material="tinted"
-          className="bg-glacier px-3! text-accent"
+          className="bg-glacier px-3! text-accent disabled:opacity-100! aria-disabled:opacity-100!"
           icon={progress?.group === group.name ? <Square /> : <Activity />}
           iconPosition="start"
           disabled={progress ? progress.group !== group.name : locked}

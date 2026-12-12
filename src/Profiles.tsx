@@ -10,8 +10,9 @@ import {
 } from "@/components/liquid-glass";
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import {
-  GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger,
-} from "@/components/liquid-glass/glass-menu";
+  GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator, GlassDropdownMenuTrigger,
+} from "@/components/liquid-glass/glass-dropdown-menu";
 import {
   GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter,
   GlassDialogTitle,
@@ -22,6 +23,16 @@ import { request, type Profile, type ProxyClient } from "@/proxy";
 const stamp = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 });
+
+// Keep the name mounted when only the timestamp changes inside a glass button.
+function ProfileLabel({ item }: { item: Profile }) {
+  return (
+    <span className="grid min-w-0 text-left">
+      <span className="truncate leading-tight">{item.name}</span>
+      <span className="truncate text-xs font-normal text-muted">更新于 {stamp.format(item.updatedAt)}</span>
+    </span>
+  );
+}
 
 export function Profiles({ client, add, view }: {
   client: ProxyClient;
@@ -41,30 +52,31 @@ export function Profiles({ client, add, view }: {
   const updating = busy === "refreshAllProfiles";
 
   return (
-    <section className="page profiles">
+    <section className="page profiles" aria-busy={locked}>
       <header className="flex items-center justify-between">
         <PageTitle>配置</PageTitle>
-        <GlassMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
+        <GlassDropdownMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
           <GlassButtonGroup aria-label="配置管理" material="tinted" size="lg" className="bg-glacier text-accent">
             <GlassButtonGroupItem
               aria-label="更新所有配置"
+              aria-busy={updating}
               className="px-3!"
               disabled={!profiles.length || frozen}
               onClick={() => void run({ action: "refreshAllProfiles" })}
             >
-              <RefreshCw className={updating ? "animate-spin" : ""} />
+              <RefreshCw />
             </GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
-            <GlassMenuTrigger asChild disabled={frozen}>
+            <GlassDropdownMenuTrigger asChild disabled={frozen}>
               <GlassButtonGroupItem aria-label="添加配置" className="px-3!">
                 <Plus />
               </GlassButtonGroupItem>
-            </GlassMenuTrigger>
+            </GlassDropdownMenuTrigger>
           </GlassButtonGroup>
-          <GlassMenuContent align="end">
-            <GlassMenuItem onSelect={add}><Link2 />从链接添加</GlassMenuItem>
-          </GlassMenuContent>
-        </GlassMenu>
+          <GlassDropdownMenuContent align="end">
+            <GlassDropdownMenuItem onSelect={add}><Link2 />从链接添加</GlassDropdownMenuItem>
+          </GlassDropdownMenuContent>
+        </GlassDropdownMenu>
       </header>
       {!profiles.length ? (
         <div className="empty-state my-auto pb-16">
@@ -80,7 +92,7 @@ export function Profiles({ client, add, view }: {
             const selected = status.profile?.id === item.id;
             const syncing = updating || (busy === "refreshProfile" && busyId === item.id);
             return (
-              <GlassMenu
+              <GlassDropdownMenu
                 key={item.id}
                 open={menu === item.id}
                 onOpenChange={(open) => setMenu(open ? item.id : null)}
@@ -101,39 +113,32 @@ export function Profiles({ client, add, view }: {
                     }}
                   >
                     {selected ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}
-                    <span className="grid min-w-0 text-left">
-                      <span className="truncate leading-tight">{item.name}</span>
-                      <span className="truncate text-xs font-normal text-muted">
-                        {syncing ? "同步中…" : `更新于 ${stamp.format(item.updatedAt)}`}
-                      </span>
-                    </span>
+                    <ProfileLabel item={item} />
                   </GlassButtonGroupItem>
                   <GlassButtonGroupItem
                     aria-label={`同步 ${item.name}`}
+                    aria-busy={syncing}
                     className="px-3!"
                     disabled={frozen}
                     onClick={() => void run({ action: "refreshProfile", id: item.id })}
                   >
-                    <RefreshCw className={syncing ? "animate-spin" : ""} />
+                    <RefreshCw />
                   </GlassButtonGroupItem>
                   <GlassButtonGroupSeparator />
-                  <GlassMenuTrigger asChild>
+                  <GlassDropdownMenuTrigger asChild>
                     <GlassButtonGroupItem aria-label={`更多操作 ${item.name}`} className="px-3!">
                       <Ellipsis />
                     </GlassButtonGroupItem>
-                  </GlassMenuTrigger>
+                  </GlassDropdownMenuTrigger>
                 </GlassButtonGroup>
-                <GlassMenuContent align="end">
-                  <GlassMenuGroup>
-                    <GlassMenuLabel><span className="block max-w-44 truncate">{item.name}</span></GlassMenuLabel>
-                    <GlassMenuItem onSelect={() => view(item.id)}><FileCode2 />查看原文</GlassMenuItem>
-                  </GlassMenuGroup>
-                  <GlassMenuSeparator />
-                  <GlassMenuItem destructive disabled={frozen} onSelect={() => setRemoving(item)}>
+                <GlassDropdownMenuContent align="end" aria-label={item.name}>
+                  <GlassDropdownMenuItem onSelect={() => view(item.id)}><FileCode2 />查看原文</GlassDropdownMenuItem>
+                  <GlassDropdownMenuSeparator />
+                  <GlassDropdownMenuItem destructive disabled={frozen} onSelect={() => setRemoving(item)}>
                     <Trash2 />删除配置
-                  </GlassMenuItem>
-                </GlassMenuContent>
-              </GlassMenu>
+                  </GlassDropdownMenuItem>
+                </GlassDropdownMenuContent>
+              </GlassDropdownMenu>
             );
           })}
           {status.phase === "running" && <p className="hint">断开代理后即可切换或修改配置。</p>}

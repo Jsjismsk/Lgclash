@@ -60,7 +60,7 @@ export default function App() {
     if (!exiting) return;
     const timer = window.setTimeout(() => {
       setRoute(({ page }) => ({ page, shown: page }));
-    }, 85);
+    }, 60);
     return () => clearTimeout(timer);
   }, [exiting]);
 
@@ -82,7 +82,12 @@ export default function App() {
   const navigate = useCallback((next: Route) => {
     clearError();
     const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setRoute(({ shown }) => ({ page: next, shown: instant ? next : shown }));
+    // Only transitions between tabs fade. Opening a detail or returning to its
+    // list should never bleach the entire page in response to a button press.
+    setRoute(({ shown }) => ({
+      page: next,
+      shown: instant || tab(shown) === tab(next) ? next : shown,
+    }));
   }, [clearError]);
 
   const openProfile = useCallback(() => navigate("profiles"), [navigate]);
@@ -103,6 +108,7 @@ export default function App() {
         <div
           className="pane"
           inert={exiting}
+          data-leaving={exiting || undefined}
           ref={pane}
           onScroll={(event) => offsets.current.set(shown, event.currentTarget.scrollTop)}
         >
