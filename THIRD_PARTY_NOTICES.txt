@@ -12,10 +12,11 @@ MetaCubeX/mihomo v1.19.35 is distributed under the GNU General Public
 License, version 3. The full license is included below.
 https://github.com/MetaCubeX/mihomo/tree/v1.19.35
 
-Modified on 2026-12-12 for this Android build. The build overlay in
-mobile-core/prepare-overlay.sh avoids writing the logging level a second
-time when it is already set to the requested value. The original module
-version and checksums are recorded in mobile-core/go.mod and go.sum.
+Modified on 2026-12-12 and 2026-12-13 for this Android build. The build
+overlay in mobile-core/prepare-overlay.sh avoids redundant writes to the
+logging level and applies mobile-core/request.patch to report TCP and UDP
+dial outcomes and session completion to the in-memory request log. The
+original module version and checksums are in mobile-core/go.mod and go.sum.
 
 The Android integration, build scripts and changes accompany the matching
 release tag at https://github.com/Jsjismsk/Lscla/releases
