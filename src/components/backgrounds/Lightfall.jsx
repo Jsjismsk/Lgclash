@@ -15,6 +15,7 @@ void main() {
 
 const STREAKS = `#version 300 es
 precision highp float;
+precision highp int;
 uniform vec2 uView;
 uniform float uZoom;
 uniform float uPhase;
@@ -25,6 +26,7 @@ uniform int uColorCount;
 uniform int uStreakCount;
 uniform int uColumns;
 uniform float uWidth;
+uniform float uSpacing;
 uniform float uTail;
 uniform float uTwinkle;
 uniform float uHead;
@@ -37,7 +39,6 @@ out vec4 outColor;
 
 const vec3 CAMERA = vec3(0.0, -0.8888889, -0.2222222);
 const float TAU = 6.28318530718;
-const float SPACING = 0.005;
 const float REACH = 0.32;
 
 uint scramble(uint x) {
@@ -104,7 +105,7 @@ void main() {
   float det = max(abs(gradX.x * gradTheta.y - gradX.y * gradTheta.x), 1e-12);
   float along = scale / det;
   float skew = dot(gradX, gradTheta) / det;
-  float spacing = SPACING / scale;
+  float spacing = uSpacing / scale;
   float detail = smoothstep(1.6, 3.2, spacing);
   if (detail <= 0.0) {
     outColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -127,13 +128,13 @@ void main() {
   vec3 total = vec3(0.0);
   for (int layer = 0; layer < 16; layer++) {
     if (layer >= uStreakCount) break;
-    float x = hit.x + float(layer) * SPACING / 8.0;
-    float nearest = floor(x / SPACING + 0.5);
-    float side = x >= nearest * SPACING ? 1.0 : -1.0;
+    float x = hit.x + float(layer) * uSpacing / 8.0;
+    float nearest = floor(x / uSpacing + 0.5);
+    float side = x >= nearest * uSpacing ? 1.0 : -1.0;
     for (int k = 0; k < 2; k++) {
       if (k >= uColumns) break;
       float column = nearest + side * float(k);
-      float across = (x - column * SPACING) / scale;
+      float across = (x - column * uSpacing) / scale;
       uint seed = scramble(uint(int(column) + 65536) + uint(layer) * 0x9e3779b9u);
       uint next = scramble(seed);
       float hue = unit(seed >> 16);
@@ -310,7 +311,7 @@ const Lightfall = ({
   streakWidth = 0.8,
   streakLength = 1,
   glow = 1,
-  density = 0.6,
+  density = 1,
   twinkle = 0.3,
   zoom = 3,
   backgroundGlow = 0.1,
@@ -510,7 +511,11 @@ const Lightfall = ({
       gl.uniform1i(r.uColorCount, list.length);
       gl.uniform1i(r.uStreakCount, s.streakCount);
       gl.uniform1i(r.uColumns, s.streakWidth > 1 ? 2 : 1);
-      gl.uniform1f(r.uWidth, 5e-4 * s.streakWidth);
+      // Keep distant streaks above the shader's subpixel cutoff on narrow
+      // screens and tiles. CSS width keeps the pattern stable across DPRs.
+      const spacing = Math.max(0.005, 2.85 / cssWidth);
+      gl.uniform1f(r.uSpacing, spacing);
+      gl.uniform1f(r.uWidth, spacing * 0.1 * s.streakWidth);
       gl.uniform1f(r.uTail, 19 / (s.streakLength * stretch));
       gl.uniform1f(r.uTwinkle, s.twinkle);
       gl.uniform1f(r.uHead, s.headGlow);
@@ -629,7 +634,7 @@ const Lightfall = ({
       const s = settingsRef.current;
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
-      const ratio = Math.min(s.dpr || window.devicePixelRatio || 1, 2);
+      const ratio = s.dpr || Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.max(1, Math.round(width * ratio));
       canvas.height = Math.max(1, Math.round(height * ratio));
       render();
