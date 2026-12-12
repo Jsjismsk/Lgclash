@@ -25,6 +25,74 @@ import mobilecore.Mobilecore
 class ProxyPlugin(private val host: Activity) : Plugin(host) {
     private val app = host.applicationContext
 
+    private companion object {
+        val appWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    }
+
+    private fun appQuery(invoke: Invoke, query: () -> JSObject) {
+        appWorker.execute {
+            try { invoke.resolve(query()) }
+            catch (_: Exception) { invoke.reject("无法读取应用信息。") }
+        }
+    }
+
+    @Command
+    fun installedApps(invoke: Invoke) = appQuery(invoke) { AppDirectory.installedApps(app) }
+
+    @Command
+    fun appIcons(invoke: Invoke) = appQuery(invoke) {
+        AppDirectory.appIcons(app, invoke.getArgs().getJSONArray("packages"))
+    }
+
+    @Command
+    fun requestApps(invoke: Invoke) = appQuery(invoke) {
+        AppDirectory.requestApps(app, invoke.getArgs().getJSONArray("uids"))
+    }
+
+    @Command
+    fun networkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(JSObject(NetworkSettings.read(app).toString()))
+    }
+
+    @Command
+    fun setNetworkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val options = invoke.getArgs().getJSONObject("options")
+        editProfile { NetworkSettings.write(app, options) }
+        invoke.resolve(JSObject(NetworkSettings.read(app).toString()))
+    }
+
+    @Command
+    fun usage(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(usage(invoke.getArgs().getBoolean("clear")))
+    }
+
+    @Command
+    fun resources(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(resources())
+    }
+
+    @Command
+    fun updateResource(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val args = invoke.getArgs()
+        updateResource(app, args.getString("kind"), args.getString("name"))
+        invoke.resolve(resources())
+    }
+
+    @Command
+    fun exportBackup(invoke: Invoke) = chooseBackup(invoke, true)
+
+    @Command
+    fun readBackup(invoke: Invoke) = chooseBackup(invoke, false)
+
+    private fun chooseBackup(invoke: Invoke, export: Boolean) =
+        BackupFiles.choose(host, invoke, export) { intent, name -> startActivityForResult(invoke, intent, name) }
+
+    @ActivityCallback
+    private fun onBackupFile(invoke: Invoke, result: ActivityResult) = BackupFiles.picked(app, invoke, result)
+
+    @Command
+    fun finishRestore(invoke: Invoke) = BackupFiles.finish(app, invoke)
+
     private fun command(invoke: Invoke, operation: ProxyRuntime.() -> Unit = {}) {
         ProxyRuntime.execute(app, invoke) {
             operation()
@@ -130,6 +198,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     @Command
     fun startDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
+        Mobilecore.setDelayTimeout(NetworkSettings.read(app).getInt("timeout").toLong())
         val id = beginDelayTest(args.getString("group"), args.getString("name"))
         invoke.resolve(JSObject().put("id", id))
     }

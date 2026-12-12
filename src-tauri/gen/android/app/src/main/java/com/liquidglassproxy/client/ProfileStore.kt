@@ -91,6 +91,74 @@ internal class ProfileStore(context: Context) {
 
     fun list(): JSONArray = JSONArray(entries.map { it.summary() })
 
+    fun resourceHome(): File? = active?.let { File(it, "core") }
+
+    // This private snapshot is passed only to the Android backup writer.
+    // Neither subscription URLs nor YAML are sent back in the restore preview.
+    fun backup(): JSONObject {
+        val items = JSONArray()
+        var bytes = 0L
+        if (entries.size > MAX_BACKUP_PROFILES) throw ProxyError("备份最多支持 64 份配置。")
+        for (item in entries) {
+            val file = File(root, "${item.folder}/config.yaml")
+            bytes += file.length()
+            if (bytes > BackupCodec.MAX_PAYLOAD) throw ProxyError("备份超过 16 MB，请减少配置后重试。")
+            items.put(item.summary().put("source", item.source).put("selections", item.selections)
+                .put("yaml", file.readText()))
+        }
+        return JSONObject().put("profiles", items).put("id", current?.id ?: "").put("mode", mode)
+    }
+
+    // Build every profile in a fresh directory. Imported metadata never supplies
+    // a file path, and the old index remains authoritative until the last write.
+    fun restore(snapshot: JSONObject, transaction: (commit: () -> Unit) -> Unit) {
+        val list = snapshot.getJSONArray("profiles")
+        val selected = snapshot.requiredString("id")
+        val nextMode = snapshot.requiredString("mode")
+        require(nextMode in setOf("rule", "global", "direct"))
+        require(list.length() <= MAX_BACKUP_PROFILES)
+        val staged = mutableListOf<File>()
+        val ids = mutableSetOf<String>()
+        val previous = entries
+        try {
+            val next = List(list.length()) { i ->
+                val record = list.getJSONObject(i)
+                val id = record.requiredString("id")
+                val source = record.requiredString("source")
+                val name = record.requiredString("name")
+                val stamp = record.get("updatedAt")
+                val choices = record.getJSONObject("selections")
+                val yaml = record.requiredString("yaml")
+                require(id.matches(Regex("[A-Za-z0-9_-]{1,128}")) && ids.add(id))
+                require(name.isNotBlank() && name.length <= 512)
+                require((stamp is Long || stamp is Int) && record.getLong("updatedAt") >= 0)
+                if (source.isNotEmpty()) secureUrl(source) // Older local entries may lack a URL.
+                for (group in choices.keys()) require(group.isNotBlank() && choices.requiredString(group).isNotBlank())
+                require(yaml.isNotBlank() && yaml.toByteArray().size <= 4 * 1024 * 1024)
+                val folder = File(root, UUID.randomUUID().toString())
+                check(folder.mkdir())
+                staged += folder
+                saveValidated(folder, yaml)
+                Profile(id, folder.name, name, record.getLong("updatedAt"), source, choices)
+            }
+            require(if (next.isEmpty()) selected.isEmpty() else selected in ids)
+            transaction { persist(next, next.find { it.id == selected }, nextMode) }
+        } catch (e: Exception) {
+            staged.forEach { it.deleteRecursively() }
+            throw e
+        }
+        legacyCache = null
+        // A cleanup failure cannot undo a committed restore. Startup also
+        // removes revisions which are no longer referenced by current.json.
+        previous.forEach { runCatching { File(root, it.folder).deleteRecursively() } }
+    }
+
+    private fun JSONObject.requiredString(key: String) = get(key) as String
+
+    private companion object {
+        const val MAX_BACKUP_PROFILES = 64
+    }
+
     private fun find(id: String): Profile =
         entries.find { it.id == id } ?: throw ProxyError("找不到此配置，请刷新后重试。")
 
@@ -152,17 +220,8 @@ internal class ProfileStore(context: Context) {
             throw ProxyError("下载失败，请检查网络和订阅链接。")
         }
         val candidate = File(root, UUID.randomUUID().toString())
-        val home = File(candidate, "core")
         try {
-            check(home.mkdirs())
-            installGeoData(home)
-            val groups = try {
-                JSONArray(Mobilecore.validate(yaml, home.absolutePath))
-            } catch (_: Exception) {
-                throw ProxyError("配置已下载，但 Mihomo 校验失败。请检查 YAML 格式、节点、规则和外部资源。")
-            }
-            File(candidate, "config.yaml").writeText(yaml)
-            File(candidate, "groups.json").writeText(groups.toString())
+            saveValidated(candidate, yaml)
             val replacement = Profile(
                 previous?.id ?: candidate.name, candidate.name,
                 previous?.name ?: nextName(url.host), System.currentTimeMillis(),
@@ -175,6 +234,19 @@ internal class ProfileStore(context: Context) {
             if (entries.none { it.folder == candidate.name }) candidate.deleteRecursively()
         }
         previous?.let { File(root, it.folder).deleteRecursively() }
+    }
+
+    private fun saveValidated(folder: File, yaml: String) {
+        val home = File(folder, "core")
+        check(home.mkdirs())
+        installGeoData(home)
+        val groups = try {
+            JSONArray(Mobilecore.validate(yaml, home.absolutePath))
+        } catch (_: Exception) {
+            throw ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
+        }
+        File(folder, "config.yaml").writeText(yaml)
+        File(folder, "groups.json").writeText(groups.toString())
     }
 
     fun remove(id: String) {

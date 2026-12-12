@@ -26,6 +26,17 @@ pub enum LogKind {
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum Request {
+    InstalledApps,
+    AppIcons { packages: Vec<String> },
+    RequestApps { uids: Vec<u32> },
+    NetworkSettings,
+    SetNetworkSettings { options: Value },
+    Usage { clear: bool },
+    Resources,
+    UpdateResource { kind: String, name: String },
+    ExportBackup { password: String, settings: String },
+    ReadBackup { password: String },
+    FinishRestore { token: String, confirm: bool },
     Status,
     Stats,
     RequestLog { kind: LogKind, revision: i64 },
@@ -51,6 +62,23 @@ pub enum Request {
 pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<Value, String> {
     use Request::*;
     let (method, payload) = match request {
+        InstalledApps => ("installedApps", json!({})),
+        AppIcons { packages } => ("appIcons", json!({ "packages": packages })),
+        RequestApps { uids } => ("requestApps", json!({ "uids": uids })),
+        NetworkSettings => ("networkSettings", json!({})),
+        SetNetworkSettings { options } => ("setNetworkSettings", json!({ "options": options })),
+        Usage { clear } => ("usage", json!({ "clear": clear })),
+        Resources => ("resources", json!({})),
+        UpdateResource { kind, name } => ("updateResource", json!({ "kind": kind, "name": name })),
+        ExportBackup { password, settings } => (
+            "exportBackup",
+            json!({ "password": password, "settings": settings }),
+        ),
+        ReadBackup { password } => ("readBackup", json!({ "password": password })),
+        FinishRestore { token, confirm } => (
+            "finishRestore",
+            json!({ "token": token, "confirm": confirm }),
+        ),
         Status => ("status", json!({})),
         Stats => ("stats", json!({})),
         RequestLog { kind, revision } => {

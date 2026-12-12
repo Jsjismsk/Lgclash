@@ -63,7 +63,26 @@ type DelayCommand =
 
 export type RequestKind = "normal" | "dns";
 
+export type NetworkSettings = {
+  access: "all" | "only" | "except";
+  packages: string[];
+  mtu: number;
+  concurrent: "profile" | "on" | "off";
+  bypassLan: boolean;
+  dns: string;
+  timeout: number;
+};
+
 type Query =
+  | { action: "installedApps" | "networkSettings" | "resources" }
+  | { action: "appIcons"; packages: string[] }
+  | { action: "requestApps"; uids: number[] }
+  | { action: "usage"; clear: boolean }
+  | { action: "setNetworkSettings"; options: NetworkSettings }
+  | { action: "updateResource"; kind: "Geo" | "DNS" | "Proxy" | "Rule"; name: string }
+  | { action: "exportBackup"; password: string; settings: string }
+  | { action: "readBackup"; password: string }
+  | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
   | { action: "stats" | "status" | "openRepository" }

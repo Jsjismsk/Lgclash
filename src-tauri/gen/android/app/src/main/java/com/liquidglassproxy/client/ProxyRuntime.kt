@@ -9,11 +9,15 @@ import mobilecore.Mobilecore
 import org.json.JSONArray
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 // One queue owns the core, profile files and service state. The Activity may be
 // recreated independently, or be absent while a notification action is handled.
 internal object ProxyRuntime {
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = Executors.newSingleThreadScheduledExecutor()
+    private lateinit var history: TrafficHistory
+    private var sample: ScheduledFuture<*>? = null
     private lateinit var profiles: ProfileStore
     private var pending: String? = null
     private var service: ProxyVpnService? = null
@@ -24,12 +28,37 @@ internal object ProxyRuntime {
         worker.execute {
             try {
                 if (!::profiles.isInitialized) profiles = ProfileStore(context)
+                if (!::history.isInitialized) history = TrafficHistory(context)
                 task()
             } catch (e: ProxyError) {
                 invoke.reject(e.message)
             } catch (_: Exception) {
                 // Messages from the core or HTTP stack may contain credentials.
                 invoke.reject("操作失败，请检查本地存储和代理配置后重试。")
+            }
+        }
+    }
+
+    fun backupProfiles() = profiles.backup()
+
+    fun usage(clear: Boolean): JSObject {
+        if (service != null) history.record(JSObject(Mobilecore.stats()))
+        return JSObject().put("days", history.list(clear))
+    }
+
+    fun resources(): JSObject = JSObject()
+        .put("geo", ResourceFiles.list(profiles.resourceHome()))
+        .put("providers", JSONArray(Mobilecore.resources()))
+
+    fun updateResource(context: Context, kind: String, name: String) {
+        if (kind == "Geo") {
+            editProfile { ResourceFiles.restore(context, resourceHome(), name) }
+        } else {
+            if (service == null) throw ProxyError("请先启动代理。")
+            try {
+                Mobilecore.updateResource(kind, name)
+            } catch (_: Exception) {
+                throw ProxyError("资源更新失败，请检查网络和配置。")
             }
         }
     }
@@ -125,6 +154,10 @@ internal object ProxyRuntime {
             try {
                 vpn.open(profiles)
                 startedAt = System.currentTimeMillis()
+                history.start()
+                sample = worker.scheduleWithFixedDelay({
+                    if (service === vpn) runCatching { history.record(JSObject(Mobilecore.stats())) }
+                }, 15L, 15L, TimeUnit.SECONDS)
             } catch (e: ProxyError) {
                 disconnect(e.message)
             } catch (_: Exception) {
@@ -143,6 +176,10 @@ internal object ProxyRuntime {
         pending = null
         error = reason
         val vpn = service ?: return
+        sample?.cancel(false)
+        sample = null
+        if (startedAt != 0L) runCatching { history.record(JSObject(Mobilecore.stats())) }
+        startedAt = 0L
         service = null
         try {
             Mobilecore.stop()

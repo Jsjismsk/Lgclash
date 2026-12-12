@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import mobilecore.Protector
+import mobilecore.Mobilecore
 
 class ProxyVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
@@ -34,13 +35,16 @@ class ProxyVpnService : VpnService() {
         if (prepare(this) != null) throw ProxyError("VPN 授权已失效，请重新授权。")
         // Leaving IPv6 unconfigured keeps it blocked by Android until the
         // core supports a matching route.
-        val device = Builder().setSession("Liquid Glass Proxy")
-            .setMtu(1500)
+        val network = NetworkSettings.read(this)
+        Mobilecore.configureNetwork(network.toString())
+        AppDirectory.install(this)
+        val builder = Builder().setSession("Liquid Glass Proxy")
+            .setMtu(network.getInt("mtu"))
             .addAddress("172.19.0.1", 30)
             .addDnsServer("172.19.0.2")
             .addRoute("0.0.0.0", 0)
-            .addDisallowedApplication(packageName)
-            .establish() ?: throw ProxyError("无法建立 VPN，请检查是否有其他 VPN 正在运行。")
+        NetworkSettings.applyAccess(this, builder, network)
+        val device = builder.establish() ?: throw ProxyError("无法建立 VPN，请检查是否有其他 VPN 正在运行。")
         tunnel = device
         // Kotlin owns this descriptor. The core duplicates it and owns its copy.
         profiles.start(device.fd, Protector { fd -> protect(fd.toInt()) })
