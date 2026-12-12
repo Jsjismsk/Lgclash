@@ -133,7 +133,7 @@ internal object BackupFiles {
             // its own queue, then switch the index only after all YAML validates.
             editProfile {
                 try {
-                    restore(item.profiles) { commit ->
+                    restore(item.profiles, item.network) { commit ->
                         NetworkSettings.replaceForRestore(context, item.network, commit)
                     }
                 } catch (_: Exception) {

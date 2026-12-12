@@ -22,7 +22,14 @@ export type Stats = {
   upTotal: number;
   downTotal: number;
 };
-export type Profile = { id: string; name: string; updatedAt: number };
+export type Profile = {
+  id: string;
+  name: string;
+  updatedAt: number;
+  overridden?: boolean;
+  overrideRevision?: number;
+};
+export type TunSettings = { ipv6: boolean; dnsEnabled: boolean; dnsIpv6: boolean; mtu: number };
 export type ProxyGroup = {
   name: string;
   selected: string;
@@ -38,12 +45,14 @@ export type Status = Stats & {
   profiles: Profile[];
   mode: Mode;
   groups: ProxyGroup[];
+  network?: TunSettings;
   warning?: string;
 };
 
 type Command =
   | { action: "start" | "stop" | "refreshAllProfiles" }
   | { action: "refreshProfile" | "removeProfile" | "selectProfile"; id: string }
+  | { action: "setProfileOverrides"; id: string; options: ProfileOverrides }
   | { action: "importProfile"; url: string }
   | { action: "selectProxy"; group: string; name: string }
   | { action: "setMode"; mode: Mode };
@@ -64,13 +73,24 @@ type DelayCommand =
 
 export type RequestKind = "normal" | "dns";
 
-export type NetworkSettings = {
+export type OverrideChoice = "profile" | "on" | "off";
+export type NetworkOverrides = {
+  ipv6: OverrideChoice;
+  dnsIpv6: OverrideChoice;
+  dnsEnabled: OverrideChoice;
+  concurrent: OverrideChoice;
+  mtu: number;
+  dns: string;
+};
+export type ProfileOverrides = NetworkOverrides & {
+  sniffer: OverrideChoice;
+  dnsMode: "profile" | "fake-ip" | "redir-host";
+  yaml: string;
+};
+export type NetworkSettings = NetworkOverrides & {
   access: "all" | "only" | "except";
   packages: string[];
-  mtu: number;
-  concurrent: "profile" | "on" | "off";
   bypassLan: boolean;
-  dns: string;
   timeout: number;
 };
 
@@ -88,7 +108,7 @@ type Query =
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
   | { action: "stats" | "status" | "openRepository" }
-  | { action: "profileSource"; id: string }
+  | { action: "profileSource" | "profileOverrides"; id: string }
   | { action: "setAppearance"; mode: "system" | "light" | "dark" };
 
 export function request<T>(request: Command | DelayCommand | Query) {

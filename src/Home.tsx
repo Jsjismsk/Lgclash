@@ -134,11 +134,16 @@ function ConnectionDetails({ status }: { status: Status }) {
       <GlassDialogContent>
         <GlassDialogTitle>{t("连接详情", "Connection details")}</GlassDialogTitle>
         <GlassDialogDescription>{phases[status.phase]}</GlassDialogDescription>
-        <dl className="details">
-          <dt>{t("代理模式", "Proxy mode")}</dt><dd>{mode}</dd>
-          <dt>{t("当前配置", "Current profile")}</dt><dd>{status.profile?.name ?? t("尚未导入", "None")}</dd>
+        <dl className="details min-h-0 overflow-y-auto">
+          <dt>{t("分流策略", "Routing")}</dt><dd>{mode}</dd>
+          <dt>{t("当前配置", "Profile")}</dt><dd>{status.profile?.name ?? t("尚未导入", "None")}</dd>
           <dt>{t("内核", "Core")}</dt><dd>Mihomo</dd>
-          <dt>{t("网络接口", "Interface")}</dt><dd>Android VPN (IPv4)</dd>
+          <dt>{t("网络接口", "Interface")}</dt><dd>TUN</dd>
+          {status.phase === "running" && status.network && <>
+            <dt>{t("流量接管", "Traffic")}</dt><dd>{status.network.ipv6 ? "IPv4 + IPv6" : "IPv4"}</dd>
+            <dt>DNS</dt><dd>{!status.network.dnsEnabled ? t("系统 DNS", "System DNS") : status.network.dnsIpv6 ? "A + AAAA" : "A"}</dd>
+            <dt>MTU</dt><dd>{status.network.mtu}</dd>
+          </>}
         </dl>
         <GlassDialogFooter>
           <GlassDialogClose variant="solid" className="bg-graphite!">{t("关闭", "Close")}</GlassDialogClose>

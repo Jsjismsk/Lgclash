@@ -197,7 +197,7 @@ function Disclaimer() {
     </section>
     <section className="tool-field">
       <h2>{t("流量去向", "Traffic routing")}</h2>
-      <p>{t("VPN 处理受管应用的 IPv4 流量。节点运营方和 DNS 服务商可能看到连接信息，请仅使用可信配置。直连和排除的应用使用原网络。", "The VPN handles IPv4 traffic from included apps. Proxy and DNS operators may see connection metadata. Use trusted profiles. Direct and excluded traffic uses your underlying network.")}</p>
+      <p>{t("受管应用的流量经同一条 TUN 接管。IPv6 和 DNS 设置取决于配置及覆写。节点运营方和 DNS 服务商可能看到连接信息，请仅使用可信配置。直连和排除的应用使用原网络。", "One TUN handles traffic from included apps. The profile and overrides control IPv6 and DNS. Proxy and DNS operators may see connection metadata. Use trusted profiles. Direct and excluded traffic uses your underlying network.")}</p>
     </section>
     <section className="tool-field">
       <h2>{t("本地数据", "Local data")}</h2>

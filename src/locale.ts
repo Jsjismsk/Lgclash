@@ -62,7 +62,15 @@ const errors: Record<string, string> = {
   "节点不可用，请刷新配置。": "Proxy unavailable. Refresh the profile.",
   "所选应用均不可用，请检查访问控制。": "No selected apps are available. Check app access.",
   "请至少选择一个应用。": "Select at least one app.",
-  "请输入有效的 IPv4 DNS 地址。": "Enter a valid IPv4 DNS address.",
+  "请输入有效的 IPv4 或 IPv6 DNS 地址。": "Enter a valid IPv4 or IPv6 DNS address.",
+  "无法读取网络设置，请恢复有效备份。": "Cannot read network settings. Restore a valid backup.",
+  "无法保存网络设置。": "Could not save network settings.",
+  "网络设置无效。": "Invalid network settings.",
+  "覆写内容不能超过 128 KB。": "Override YAML must be at most 128 KB.",
+  "覆写无效，请检查 YAML、规则、DNS 和 MTU。仅支持路由相关配置。": "Invalid overrides. Check YAML, rules, DNS and MTU. Only routing options are supported.",
+  "无法读取网络配置，请检查配置覆写。": "Could not read network settings. Check profile overrides.",
+  "无法保存配置覆写。": "Could not save profile overrides.",
+  "更新后的配置与覆写不兼容，已保留原配置。": "The update conflicts with your overrides. The previous profile was kept.",
   "MTU 需在 1280 到 9000 之间。": "MTU must be between 1280 and 9000.",
 };
 

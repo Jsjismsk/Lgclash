@@ -86,10 +86,13 @@ internal object ProxyRuntime {
     fun status(): JSObject {
         val result = stats().put("mode", profiles.mode).put("profiles", profiles.list())
         profiles.profile?.let { result.put("profile", it) }
+        service?.plan?.let { result.put("network", it) }
         return result.put("groups", groups())
     }
 
     private fun groups() = if (service == null) profiles.groups() else JSONArray(Mobilecore.groups())
+
+    fun profileOverrides(id: String) = profiles.overrides(id)
 
     fun profileSource(id: String): String = profiles.readSource(id)
 

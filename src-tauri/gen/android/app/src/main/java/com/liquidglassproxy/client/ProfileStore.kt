@@ -27,14 +27,20 @@ private data class Profile(
     val name: String,
     val updatedAt: Long,
     val source: String,
-    val selections: JSONObject
+    val selections: JSONObject,
+    val overrides: JSONObject? = null,
+    val overrideRevision: Long = 0
 ) {
     // Keep credentials and private storage paths out of all status responses.
     fun summary(): JSONObject = JSONObject().put("id", id)
         .put("name", name).put("updatedAt", updatedAt)
+        .put("overridden", overrides != null).put("overrideRevision", overrideRevision)
+
+    fun groupsFile(root: File) = AtomicFile(File(File(root, folder),
+        if (overrideRevision == 0L) "groups.json" else "groups-$overrideRevision.json"))
 
     fun record(): JSONObject = summary().put("folder", folder)
-        .put("source", source).put("selections", selections)
+        .put("source", source).put("selections", selections).put("overrides", overrides)
 
     companion object {
         fun read(item: JSONObject): Profile {
@@ -45,7 +51,9 @@ private data class Profile(
             require(folder.matches(Regex("[A-Za-z0-9_-]+")))
             return Profile(
                 id, folder, info.getString("name"), info.getLong("updatedAt"),
-                item.optString("source"), item.optJSONObject("selections") ?: JSONObject()
+                item.optString("source"), item.optJSONObject("selections") ?: JSONObject(),
+                item.optJSONObject("overrides")?.let { NetworkSettings.overrides(it) },
+                item.optLong("overrideRevision", 0L)
             )
         }
     }
@@ -54,6 +62,7 @@ private data class Profile(
 // ProxyRuntime serializes every access. Files are staged before the atomic
 // index commit, so a failed download or validation leaves every entry intact.
 internal class ProfileStore(context: Context) {
+    private val app = context.applicationContext
     private val assets = context.assets
     private val root = File(context.noBackupFilesDir, "profiles").apply { mkdirs() }
     private val pointer = AtomicFile(File(root, "current.json"))
@@ -104,14 +113,14 @@ internal class ProfileStore(context: Context) {
             bytes += file.length()
             if (bytes > BackupCodec.MAX_PAYLOAD) throw ProxyError("备份超过 16 MB，请减少配置后重试。")
             items.put(item.summary().put("source", item.source).put("selections", item.selections)
-                .put("yaml", file.readText()))
+                .put("overrides", item.overrides).put("yaml", file.readText()))
         }
         return JSONObject().put("profiles", items).put("id", current?.id ?: "").put("mode", mode)
     }
 
     // Build every profile in a fresh directory. Imported metadata never supplies
     // a file path, and the old index remains authoritative until the last write.
-    fun restore(snapshot: JSONObject, transaction: (commit: () -> Unit) -> Unit) {
+    fun restore(snapshot: JSONObject, network: JSONObject, transaction: (commit: () -> Unit) -> Unit) {
         val list = snapshot.getJSONArray("profiles")
         val selected = snapshot.requiredString("id")
         val nextMode = snapshot.requiredString("mode")
@@ -138,8 +147,10 @@ internal class ProfileStore(context: Context) {
                 val folder = File(root, UUID.randomUUID().toString())
                 check(folder.mkdir())
                 staged += folder
-                saveValidated(folder, yaml)
-                Profile(id, folder.name, name, record.getLong("updatedAt"), source, choices)
+                val overrides = if (record.has("overrides")) NetworkSettings.overrides(record.getJSONObject("overrides")) else null
+                val item = Profile(id, folder.name, name, record.getLong("updatedAt"), source, choices, overrides)
+                saveValidated(item, yaml, network)
+                item
             }
             require(if (next.isEmpty()) selected.isEmpty() else selected in ids)
             transaction { persist(next, next.find { it.id == selected }, nextMode) }
@@ -165,6 +176,47 @@ internal class ProfileStore(context: Context) {
     fun readSource(id: String): String {
         val folder = File(root, find(id).folder)
         return File(folder, "config.yaml").readText()
+    }
+
+    private fun options(item: Profile, network: JSONObject = NetworkSettings.read(app)) =
+        JSONObject(network.toString()).put("overrides", item.overrides).toString()
+
+    // The editor never receives the merged subscription or its account data.
+    fun overrides(id: String): JSONObject {
+        val item = find(id)
+        val plan = try {
+            JSONObject(Mobilecore.networkPlan(readSource(id), options(item)))
+        } catch (_: Exception) {
+            throw ProxyError("无法读取网络配置，请检查配置覆写。")
+        }
+        return JSONObject().put("options", item.overrides ?: NetworkSettings.overrides()).put("effective", plan)
+    }
+
+    fun setOverrides(id: String, input: JSONObject) {
+        val item = find(id)
+        val fields = NetworkSettings.overrides(input)
+        val defaults = NetworkSettings.overrides()
+        val next = item.copy(
+            overrides = fields.takeUnless { defaults.keys().asSequence().all { key -> fields.get(key) == defaults.get(key) } },
+            overrideRevision = item.overrideRevision + 1
+        )
+        val home = File(root, "${item.folder}/core")
+        installGeoData(home)
+        val groups = try {
+            Mobilecore.validateNetwork(readSource(id), home.absolutePath, options(next))
+        } catch (_: Exception) {
+            throw ProxyError("覆写无效，请检查 YAML、规则、DNS 和 MTU。仅支持路由相关配置。")
+        }
+        // Stage a different cache file before the atomic index commit. A
+        // rejected edit cannot replace a working offline group list.
+        try {
+            next.groupsFile(root).replace(groups)
+            persist(entries.map { if (it.id == id) next else it }, if (current?.id == id) next else current)
+        } catch (_: IOException) {
+            next.groupsFile(root).delete()
+            throw ProxyError("无法保存配置覆写。")
+        }
+        item.groupsFile(root).delete()
     }
 
     fun activate(id: String) = persist(entries, find(id))
@@ -221,12 +273,13 @@ internal class ProfileStore(context: Context) {
         }
         val candidate = File(root, UUID.randomUUID().toString())
         try {
-            saveValidated(candidate, yaml)
             val replacement = Profile(
                 previous?.id ?: candidate.name, candidate.name,
                 previous?.name ?: nextName(url.host), System.currentTimeMillis(),
-                url.toString(), previous?.selections ?: JSONObject()
+                url.toString(), previous?.selections ?: JSONObject(), previous?.overrides,
+                previous?.overrideRevision ?: 0
             )
+            saveValidated(replacement, yaml, NetworkSettings.read(app))
             val next = if (previous == null) entries + replacement
                 else entries.map { if (it.id == previous.id) replacement else it }
             persist(next, if (activate) replacement else current)
@@ -236,7 +289,8 @@ internal class ProfileStore(context: Context) {
         previous?.let { File(root, it.folder).deleteRecursively() }
     }
 
-    private fun saveValidated(folder: File, yaml: String) {
+    private fun saveValidated(item: Profile, yaml: String, network: JSONObject) {
+        val folder = File(root, item.folder)
         val home = File(folder, "core")
         check(home.mkdirs())
         installGeoData(home)
@@ -245,8 +299,13 @@ internal class ProfileStore(context: Context) {
         } catch (_: Exception) {
             throw ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
         }
+        val effective = if (item.overrides == null) groups else try {
+            JSONArray(Mobilecore.validateNetwork(yaml, home.absolutePath, options(item, network)))
+        } catch (_: Exception) {
+            throw ProxyError("更新后的配置与覆写不兼容，已保留原配置。")
+        }
         File(folder, "config.yaml").writeText(yaml)
-        File(folder, "groups.json").writeText(groups.toString())
+        item.groupsFile(root).replace(effective.toString())
     }
 
     fun remove(id: String) {
@@ -266,8 +325,9 @@ internal class ProfileStore(context: Context) {
 
     // Upgrade legacy cached selectors once. Provider-backed options from a
     // previous live session may not yet exist in an offline validation.
-    private fun cachedGroups(folder: File): JSONArray {
-        val cache = AtomicFile(File(folder, "groups.json"))
+    private fun cachedGroups(item: Profile): JSONArray {
+        val folder = File(root, item.folder)
+        val cache = item.groupsFile(root)
         val old = try {
             JSONArray(cache.readFully().toString(Charsets.UTF_8))
         } catch (_: Exception) {
@@ -279,7 +339,7 @@ internal class ProfileStore(context: Context) {
         val groups = try {
             val home = File(folder, "core")
             installGeoData(home)
-            JSONArray(Mobilecore.validate(File(folder, "config.yaml").readText(), home.absolutePath))
+            JSONArray(Mobilecore.validateNetwork(readSource(item.id), home.absolutePath, options(item)))
         } catch (_: Exception) {
             return old ?: throw ProxyError("无法读取策略组，请更新配置。")
         }
@@ -307,8 +367,7 @@ internal class ProfileStore(context: Context) {
     }
 
     fun groups(): JSONArray {
-        val folder = active ?: return JSONArray()
-        val items = cachedGroups(folder)
+        val items = cachedGroups(current ?: return JSONArray())
         for (i in 0 until items.length()) {
             val item = items.getJSONObject(i)
             if (!item.optBoolean("selectable", true)) continue
@@ -322,6 +381,7 @@ internal class ProfileStore(context: Context) {
 
     fun testDelay(group: String, name: String): String {
         val folder = active ?: throw ProxyError("请先导入配置。")
+        Mobilecore.configureNetwork(options(checkNotNull(current)))
         return Mobilecore.startDelayTest(
             File(folder, "config.yaml").readText(),
             File(folder, "core").absolutePath,
@@ -329,19 +389,24 @@ internal class ProfileStore(context: Context) {
         )
     }
 
-    fun start(fd: Int, protector: mobilecore.Protector) {
-        val folder = active ?: throw ProxyError("请先导入配置。")
-        val home = File(folder, "core")
+    fun start(network: JSONObject, protector: mobilecore.Protector, establish: (JSONObject) -> Int) {
+        val item = current ?: throw ProxyError("请先导入配置。")
+        val home = File(root, "${item.folder}/core")
         installGeoData(home)
-        Mobilecore.start(
-            File(folder, "config.yaml").readText(),
-            home.absolutePath,
-            fd.toLong(), protector, mode
-        )
+        val yaml = readSource(item.id)
+        val settings = options(item, network)
+        val plan = try {
+            Mobilecore.configureNetwork(settings)
+            JSONObject(Mobilecore.networkPlan(yaml, settings))
+        } catch (_: Exception) {
+            throw ProxyError("无法读取网络配置，请检查配置覆写。")
+        }
+        val fd = establish(plan)
+        Mobilecore.start(yaml, home.absolutePath, fd.toLong(), protector, mode)
         // Remote providers populate their options only after the core starts.
         // Keep these choices available on the next offline launch.
         val groups = Mobilecore.groups()
-        val cache = AtomicFile(File(folder, "groups.json"))
+        val cache = item.groupsFile(root)
         try {
             if (cache.readFully().toString(Charsets.UTF_8) != groups) cache.replace(groups)
         } catch (_: java.io.IOException) {

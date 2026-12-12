@@ -12,10 +12,12 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.app.NotificationCompat
 import mobilecore.Protector
-import mobilecore.Mobilecore
+import org.json.JSONObject
 
 class ProxyVpnService : VpnService() {
     private var tunnel: ParcelFileDescriptor? = null
+    internal var plan: JSONObject? = null
+        private set
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) {
@@ -35,21 +37,30 @@ class ProxyVpnService : VpnService() {
 
     internal fun open(profiles: ProfileStore) {
         if (prepare(this) != null) throw ProxyError("VPN 授权已失效，请重新授权。")
-        // Leaving IPv6 unconfigured keeps it blocked by Android until the
-        // core supports a matching route.
+        if (tunnel != null) throw ProxyError("代理已启动。")
         val network = NetworkSettings.read(this)
-        Mobilecore.configureNetwork(network.toString())
         AppDirectory.install(this)
-        val builder = Builder().setSession("Liquid Glass Proxy")
-            .setMtu(network.getInt("mtu"))
-            .addAddress("172.19.0.1", 30)
-            .addDnsServer("172.19.0.2")
-            .addRoute("0.0.0.0", 0)
-        NetworkSettings.applyAccess(this, builder, network)
-        val device = builder.establish() ?: throw ProxyError("无法建立 VPN，请检查是否有其他 VPN 正在运行。")
-        tunnel = device
-        // Kotlin owns this descriptor. The core duplicates it and owns its copy.
-        profiles.start(device.fd, Protector { fd -> protect(fd.toInt()) })
+        profiles.start(network, Protector { fd -> protect(fd.toInt()) }) { effective ->
+            // One VpnService interface for both families. Never allowFamily()
+            // for disabled IPv6; Android must not send it outside the VPN.
+            val builder = Builder().setSession("Liquid Glass Proxy")
+                .setMtu(effective.getInt("mtu"))
+                .addAddress(effective.getString("address"), effective.getInt("prefix"))
+                .addRoute("0.0.0.0", 0)
+            if (effective.getBoolean("ipv6")) {
+                builder.addAddress(effective.getString("address6"), effective.getInt("prefix6"))
+                    .addRoute("::", 0)
+            }
+            if (effective.getBoolean("dnsEnabled")) {
+                builder.addDnsServer(effective.getString("dns"))
+                if (effective.getBoolean("dnsIpv6")) builder.addDnsServer(effective.getString("dns6"))
+            }
+            NetworkSettings.applyAccess(this, builder, network)
+            val device = builder.establish() ?: throw ProxyError("无法建立 VPN，请检查是否有其他 VPN 正在运行。")
+            tunnel = device
+            plan = effective
+            device.fd
+        }
         startForeground(NOTIFICATION, notification(connected = true))
     }
 
@@ -80,6 +91,7 @@ class ProxyVpnService : VpnService() {
         } catch (_: java.io.IOException) {
             // Android may have already revoked the underlying interface.
         } finally {
+            plan = null
             tunnel = null
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()

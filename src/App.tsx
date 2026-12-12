@@ -4,6 +4,7 @@ import AnimatedContent from "@/components/AnimatedContent";
 import { GlassCard, GlassTabs, setGlassTempo } from "@/components/liquid-glass";
 import { Home as HomeScreen } from "@/Home";
 import { Profiles, AddProfile, ProfileSource } from "@/Profiles";
+import { ProfileOverridePanel } from "@/ProfileOverridePanel";
 import { Proxies } from "@/Nodes";
 import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
@@ -20,11 +21,11 @@ const pages = () => [
 ] as const;
 type Page = ReturnType<typeof pages>[number]["value"];
 
-type Route = Page | "add" | `source:${string}` | SettingKey;
+type Route = Page | "add" | `source:${string}` | `overrides:${string}` | SettingKey;
 
 function tab(route: Route): Page {
   if (route === "home" || route === "proxy") return route;
-  if (route === "profiles" || route === "add" || route.startsWith("source:")) return "profiles";
+  if (route === "profiles" || route === "add" || route.startsWith("source:") || route.startsWith("overrides:")) return "profiles";
   return "settings";
 }
 
@@ -75,7 +76,7 @@ export default function App() {
     nodeOffsets.current.clear();
     offsets.current.delete("proxy");
     setExpanded([]);
-  }, [profile?.id, profile?.updatedAt]);
+  }, [profile?.id, profile?.updatedAt, profile?.overrideRevision]);
 
   useLayoutEffect(() => {
     if (!profile && page === "proxy") setRoute({ page: "profiles", shown: "profiles" });
@@ -136,13 +137,17 @@ export default function App() {
             />
           )}
           {shown === "profiles" && (
-            <Profiles client={client} add={addProfile} view={(id) => navigate(`source:${id}`)} />
+            <Profiles client={client} add={addProfile} view={(id) => navigate(`source:${id}`)}
+              editOverrides={(id) => navigate(`overrides:${id}`)} />
           )}
           {shown === "add" && (
             <AddProfile client={client} back={openProfile} url={url} setUrl={setUrl} />
           )}
           {shown.startsWith("source:") && (
             <ProfileSource id={shown.slice("source:".length)} back={openProfile} />
+          )}
+          {shown.startsWith("overrides:") && (
+            <ProfileOverridePanel client={client} id={shown.slice("overrides:".length)} back={openProfile} />
           )}
           {currentTab === "settings" && (
             <Settings

@@ -47,9 +47,24 @@
   min-height: 0;
   margin-inline: calc(-1 * var(--gutter));
   padding: 2px var(--gutter) 24px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
   align-content: start;
   grid-auto-rows: max-content;
 }
+
+.override-yaml {
+  border-radius: 18px;
+  background: var(--color-list);
+  padding-inline: 14px;
+}
+.override-yaml summary { min-height: 52px; }
+.override-yaml summary::-webkit-details-marker { display: none; }
+.override-yaml[open] summary svg { transform: rotate(180deg); }
+.override-yaml .tool-field { padding-block: 2px 14px; }
+.override-yaml textarea { tab-size: 2; line-height: 1.5; }
+:lang(en) .network-page header h1 { font-size: min(var(--text-xl), 7vw); }
+.network-page [role="radio"] { font-size: min(var(--text-md), 5vw); }
+:lang(en) .overrides [role="radio"] { font-size: min(var(--text-sm), 3.8vw); }

@@ -34,7 +34,7 @@ export function useDelayTest(status: Status) {
       if (current.current) cancel(current.current);
       current.current = null;
     };
-  }, [status.profile?.id, status.profile?.updatedAt, status.startedAt]);
+  }, [status.profile?.id, status.profile?.updatedAt, status.profile?.overrideRevision, status.startedAt]);
 
   const stop = useCallback(() => {
     if (current.current) cancel(current.current);

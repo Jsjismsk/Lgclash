@@ -3,6 +3,7 @@ package com.liquidglassproxy.client
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.VpnService
+import java.net.InetAddress
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -10,7 +11,7 @@ internal object NetworkSettings {
     private const val KEY = "network"
     private val default = JSONObject()
         .put("access", "all").put("packages", JSONArray())
-        .put("mtu", 1500).put("concurrent", "profile").put("bypassLan", false)
+        .put("mtu", 0).put("concurrent", "profile").put("bypassLan", false)
         .put("dns", "").put("timeout", 5)
 
     private fun prefs(context: Context) = context.getSharedPreferences("vpn", Context.MODE_PRIVATE)
@@ -36,28 +37,56 @@ internal object NetworkSettings {
                 packages.add(pkg)
             }
             if (access == "only" && packages.isEmpty()) throw ProxyError("请至少选择一个应用。")
-            val dns = data.getString("dns").trim()
-            if (dns.isNotEmpty()) {
-                val parts = dns.split('.')
-                if (parts.size != 4 || parts.any { it.toIntOrNull() !in 0..255 || it.toInt().toString() != it }
-                    || parts.first().toInt() !in 1..223 || dns == "172.19.0.2") {
-                    throw ProxyError("请输入有效的 IPv4 DNS 地址。")
-                }
-            }
-            val mtu = data.getInt("mtu")
-            if (mtu !in 1280..9000) throw ProxyError("MTU 需在 1280 到 9000 之间。")
-            val concurrent = data.getString("concurrent")
-            require(concurrent in setOf("on", "off", "profile"))
+            // v0.1.21 persisted a hard-coded 1500 even when editing app access only.
+            val mtu = if (!data.has("ipv6") && data.getInt("mtu") == 1500) 0 else data.getInt("mtu")
             val timeout = data.getInt("timeout")
             require(timeout in setOf(3, 5, 10, 15))
-            return JSONObject().put("access", access).put("packages", JSONArray(packages))
-                .put("mtu", mtu).put("dns", dns).put("timeout", timeout)
-                .put("concurrent", concurrent).put("bypassLan", data.getBoolean("bypassLan"))
+            return fields(data, mtu).put("access", access).put("packages", JSONArray(packages))
+                .put("timeout", timeout).put("bypassLan", data.getBoolean("bypassLan"))
         } catch (e: ProxyError) {
             throw e
         } catch (_: Exception) {
             throw ProxyError("网络设置无效。")
         }
+    }
+
+    private fun choice(data: JSONObject, key: String) =
+        (if (data.has(key)) data.get(key) as String else "profile").also {
+            require(it in setOf("profile", "on", "off"))
+        }
+
+    private fun fields(data: JSONObject, mtu: Int): JSONObject {
+        if (mtu != 0 && mtu !in 1280..9000) throw ProxyError("MTU 需在 1280 到 9000 之间。")
+        val dns = (data.get("dns") as String).trim()
+        if (dns.isNotEmpty()) {
+            // Only numeric literals, never resolve untrusted input as a hostname.
+            val valid = if (':' in dns) {
+                dns.length <= 45 && dns.matches(Regex("[a-fA-F0-9:]+")) && runCatching {
+                    val ip = InetAddress.getByName(dns)
+                    ip.address.size == 16 && !ip.isAnyLocalAddress && !ip.isMulticastAddress &&
+                        ip != InetAddress.getByName("fdfe:dcba:9876::1") && ip != InetAddress.getByName("fdfe:dcba:9876::2")
+                }.getOrDefault(false)
+            } else {
+                val parts = dns.split('.')
+                parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.toInt().toString() == it } &&
+                    parts.first().toInt() in 1..223 && dns != "172.19.0.2" && dns != "172.19.0.1"
+            }
+            if (!valid) throw ProxyError("请输入有效的 IPv4 或 IPv6 DNS 地址。")
+        }
+        return JSONObject().put("mtu", mtu).put("dns", dns)
+            .put("concurrent", choice(data, "concurrent"))
+            .put("ipv6", choice(data, "ipv6")).put("dnsIpv6", choice(data, "dnsIpv6"))
+            .put("dnsEnabled", choice(data, "dnsEnabled"))
+    }
+
+    fun overrides(data: JSONObject? = null): JSONObject {
+        val input = data ?: JSONObject().put("mtu", 0).put("dns", "").put("dnsMode", "profile").put("yaml", "")
+        val mode = input.get("dnsMode") as String
+        require(mode in setOf("profile", "redir-host", "fake-ip"))
+        val yaml = input.get("yaml") as String
+        if (yaml.toByteArray().size > 128 * 1024) throw ProxyError("覆写内容不能超过 128 KB。")
+        return fields(input, input.getInt("mtu")).put("sniffer", choice(input, "sniffer"))
+            .put("dnsMode", mode).put("yaml", yaml.ifBlank { "" })
     }
 
     fun write(context: Context, data: JSONObject) {

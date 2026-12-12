@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AppWindow, Check, Search } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { OverrideFields, networkDefaults } from "@/OverrideFields";
 import { DetailHeader } from "@/Detail";
 import { android, request, type NetworkSettings } from "@/proxy";
 import { Choices, Note, Toggle } from "@/SettingControls";
@@ -106,7 +107,7 @@ function Access({ value, update }: Editor) {
       <Choices<NetworkSettings["access"]> label={t("代理范围", "VPN scope")} value={value.access}
         choices={[["all", t("全部应用", "All")], ["only", t("仅所选", "Selected")], ["except", t("排除所选", "Exclude")]]}
         onChange={access => update({ access })} />
-      <p className="hint">{value.access === "all" ? t("其他应用的 IPv4 流量都通过 VPN。", "Route IPv4 traffic from other apps through the VPN.")
+      <p className="hint">{value.access === "all" ? t("其他应用的流量均由同一条 TUN 接管。", "Route traffic from other apps through one TUN.")
         : value.access === "only" ? t("仅选中的应用通过 VPN，其他应用直接联网。", "Only selected apps use the VPN. Others connect directly.")
         : t("选中的应用直接联网，其余应用通过 VPN。", "Selected apps bypass the VPN. Others use it.")}</p>
     </div>
@@ -143,29 +144,14 @@ function Access({ value, update }: Editor) {
 function Advanced({ value, update }: Editor) {
   return <>
     <div className="tool-field">
-      <h2>{t("TCP 并发连接", "Concurrent TCP dialing")}</h2>
-      <Choices<NetworkSettings["concurrent"]> label={t("TCP 并发连接", "Concurrent TCP dialing")} value={value.concurrent}
-        choices={[["profile", t("跟随配置", "Profile")], ["on", t("开启", "On")], ["off", t("关闭", "Off")]]}
-        onChange={concurrent => update({ concurrent })} />
+      <h2>{t("全局覆写", "Global overrides")}</h2>
+      <p className="hint">{t("安卓通过单个 TUN 接管流量。默认沿用订阅设置，单份配置的覆写优先。",
+        "Android uses a single TUN. Subscription settings apply by default. Profile overrides take priority.")}</p>
     </div>
+    <OverrideFields value={value} update={update} />
     <div className="tool-field">
       <Toggle label={t("局域网直连", "Direct LAN access")} checked={value.bypassLan} set={bypassLan => update({ bypassLan })} />
-      <p className="hint">{t("在规则模式下优先直连私有 IPv4 网段。", "Prioritize private IPv4 ranges in Rule mode.")}</p>
-    </div>
-    <div className="tool-field">
-      <h2>{t("默认 DNS", "Default DNS")}</h2>
-      <GlassInput aria-label={t("默认 DNS", "Default DNS")} material="tinted" className="w-full bg-ice text-ink"
-        autoComplete="off" inputMode="decimal" value={value.dns} maxLength={15} onValueChange={dns => update({ dns })}
-        placeholder={t("跟随配置", "Use profile settings")} />
-      <p className="hint">{t("留空沿用配置。填写 IPv4 地址会使用明文 DNS 并停用备用解析，专用域名策略仍有效。", "Leave empty to use the profile. An IPv4 address selects plain DNS without fallback. Domain-specific policies still apply.")}</p>
-    </div>
-    <div className="tool-field">
-      <h2>VPN MTU</h2>
-      <GlassInput aria-label="VPN MTU" material="tinted" className="w-full bg-ice text-ink"
-        inputMode="numeric" value={String(value.mtu || "")} maxLength={4} onValueChange={text => {
-          if (/^\d*$/.test(text)) update({ mtu: Number(text) });
-        }} />
-      <p className="hint">{t("范围 1280–9000 字节，默认 1500。", "1280–9000 bytes. Default 1500.")}</p>
+      <p className="hint">{t("在规则模式下优先直连 IPv4 和 IPv6 内网地址。", "Prioritize local IPv4 and IPv6 addresses in Rule mode.")}</p>
     </div>
     <div className="tool-field">
       <h2>{t("延迟测试超时", "Latency test timeout")}</h2>
@@ -174,7 +160,7 @@ function Advanced({ value, update }: Editor) {
         onChange={v => update({ timeout: Number(v) })} />
     </div>
     <GlassButton size="lg" material="tinted" className="bg-ice text-accent"
-      onClick={() => update({ mtu: 1500, bypassLan: false, dns: "", timeout: 5, concurrent: "profile" })}>
+      onClick={() => update({ ...networkDefaults, bypassLan: false, timeout: 5 })}>
       {t("恢复默认值", "Restore defaults")}
     </GlassButton>
   </>;

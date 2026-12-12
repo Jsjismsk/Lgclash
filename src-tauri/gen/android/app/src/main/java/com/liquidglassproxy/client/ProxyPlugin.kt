@@ -156,6 +156,17 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun profileOverrides(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(JSObject(profileOverrides(invoke.getArgs().getString("id")).toString()))
+    }
+
+    @Command
+    fun setProfileOverrides(invoke: Invoke) = command(invoke) {
+        val args = invoke.getArgs()
+        editProfile { setOverrides(args.getString("id"), args.getJSONObject("options")) }
+    }
+
+    @Command
     fun profileSource(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val yaml = profileSource(invoke.getArgs().getString("id"))
         invoke.resolve(JSObject().put("yaml", yaml))

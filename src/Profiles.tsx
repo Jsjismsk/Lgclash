@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
   CheckCircle2, Circle, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
-  RefreshCw, Trash2,
+  RefreshCw, SlidersHorizontal, Trash2,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
 import LatticeLoader from "@/components/LatticeLoader";
@@ -31,15 +31,19 @@ function ProfileLabel({ item }: { item: Profile }) {
   return (
     <span className="grid min-w-0 text-left">
       <span className="truncate leading-tight">{item.name}</span>
-      <span className="truncate text-xs font-normal text-muted">{t("更新于", "Updated")} {stamp.format(item.updatedAt)}</span>
+      <span className="truncate text-xs font-normal text-muted">
+        {item.overridden ? <span className="font-semibold text-accent">{t("已覆写", "Overrides")} · </span> : t("更新于 ", "Updated ")}
+        {stamp.format(item.updatedAt)}
+      </span>
     </span>
   );
 }
 
-export function Profiles({ client, add, view }: {
+export function Profiles({ client, add, view, editOverrides }: {
   client: ProxyClient;
   add: () => void;
   view: (id: string) => void;
+  editOverrides: (id: string) => void;
 }) {
   const { status, run, locked, busy, busyId } = client;
   const [removing, setRemoving] = useState<Profile | null>(null);
@@ -106,7 +110,7 @@ export function Profiles({ client, add, view }: {
                   className={selected ? "min-w-0 bg-glacier text-accent" : "min-w-0 bg-ice text-ink"}
                 >
                   <GlassButtonGroupItem
-                    aria-label={`${t("使用", "Use")} ${item.name}`}
+                    aria-label={`${t("使用", "Use")} ${item.name}${item.overridden ? t("，已覆写", ", overrides active") : ""}`}
                     aria-pressed={selected}
                     className="min-w-0! flex-1 justify-start! px-3!"
                     disabled={frozen && !selected}
@@ -134,6 +138,9 @@ export function Profiles({ client, add, view }: {
                   </GlassDropdownMenuTrigger>
                 </GlassButtonGroup>
                 <GlassDropdownMenuContent align="end" aria-label={item.name}>
+                  <GlassDropdownMenuItem disabled={locked} onSelect={() => editOverrides(item.id)}>
+                    <SlidersHorizontal />{t("配置覆写", "Overrides")}
+                  </GlassDropdownMenuItem>
                   <GlassDropdownMenuItem onSelect={() => view(item.id)}><FileCode2 />{t("查看原文", "View source")}</GlassDropdownMenuItem>
                   <GlassDropdownMenuSeparator />
                   <GlassDropdownMenuItem destructive disabled={frozen} onSelect={() => setRemoving(item)}>
@@ -150,8 +157,8 @@ export function Profiles({ client, add, view }: {
         <GlassDialogContent>
           <GlassDialogTitle>{t("删除配置？", "Delete profile?")}</GlassDialogTitle>
           <GlassDialogDescription>
-            {t(`将从本机删除「${removing?.name}」的配置原文、订阅链接和节点选择。`,
-              `This removes the profile, subscription link and proxy selections for “${removing?.name}” from this device.`)}
+            {t(`将从本机删除「${removing?.name}」的配置原文、覆写、订阅链接和节点选择。`,
+              `This removes the profile, overrides, subscription link and proxy selections for “${removing?.name}” from this device.`)}
           </GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>{t("取消", "Cancel")}</GlassDialogClose>
