@@ -181,23 +181,11 @@ export function Home({
         )}
         <ConnectionDetails status={status} />
       </header>
-      {status.profile && (
-        <div className="mode-picker" inert={locked} aria-disabled={locked}>
-          <GlassTabs
-            aria-label="代理模式"
-            size="lg"
-            options={modes}
-            value={client.pendingMode ?? status.mode}
-            className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
-            highlightClassName="bg-white shadow-sm"
-            onValueChange={(mode) => {
-              if (!locked && mode !== status.mode) void run({ action: "setMode", mode });
-            }}
-          />
-        </div>
-      )}
       <div className="connection">
         <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />
+        {traffic && (
+          <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />
+        )}
         {status.profile && !active ? (
           <GlassSlideToConfirm
             key={status.profile.id + (status.phase === "error" ? "-failed" : "")}
@@ -230,8 +218,20 @@ export function Home({
           </GlassButton>
         )}
       </div>
-      {traffic && (
-        <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />
+      {status.profile && (
+        <div className="mode-picker" inert={locked} aria-disabled={locked}>
+          <GlassTabs
+            aria-label="代理模式"
+            size="lg"
+            options={modes}
+            value={client.pendingMode ?? status.mode}
+            className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
+            highlightClassName="bg-white shadow-sm"
+            onValueChange={(mode) => {
+              if (!locked && mode !== status.mode) void run({ action: "setMode", mode });
+            }}
+          />
+        </div>
       )}
     </section>
   );

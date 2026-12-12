@@ -50,14 +50,15 @@
   flex-direction: column;
   padding-inline: var(--gutter);
 }
-.home { overflow-x: clip; }
+/* Glass canvases extend beyond the last control. Only content should size the scroll area. */
+.home { overflow: clip; }
 .topbar, .direction, .node-heading {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .topbar { justify-content: space-between; }
-.mode-picker { margin-top: 16px; }
+.mode-picker { margin-bottom: 24px; }
 .topbar h1 { flex: none; font-size: var(--text-xl); font-weight: 700; letter-spacing: -.035em; }
 .connection, .instrument, .phase, .transfer, .empty-state {
   display: flex;
@@ -65,10 +66,13 @@
   align-items: center;
   justify-content: center;
 }
-.connection { flex: 1; padding-block: clamp(16px, 3dvh, 40px); gap: 16px; }
+.connection {
+  flex: 1;
+  justify-content: space-evenly;
+  padding-block: 16px;
+  gap: 16px;
+}
 .connection-action { width: min(100%, clamp(216px, 60vw, 240px)); }
-.home:has(.mode-picker) .connection { padding-block: 12px; }
-.home:has(.mode-picker) .traffic { margin-bottom: 20px; }
 .home:has(.mode-picker):has(.traffic) .relay {
   width: clamp(128px, min(68vw, 33dvh, 100dvh - 508px), 310px);
 }
@@ -114,10 +118,10 @@
 }
 
 .traffic {
+  align-self: stretch;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   padding-block: clamp(12px, 2dvh, 20px);
-  margin-bottom: 32px;
 }
 .transfer { gap: 4px; }
 .transfer + .transfer { border-left: 1px solid var(--color-rule); }
@@ -247,21 +251,18 @@
   .phase { font-size: var(--text-sm); gap: 0; }
   .phase svg { width: 18px; }
   .instrument { gap: 8px; }
-  .traffic { padding-block: 12px; margin-bottom: 24px; }
+  .traffic { padding-block: 12px; }
   .transfer { gap: 0; }
   .page { gap: 20px; }
-  .mode-picker { margin-top: 10px; }
+  .mode-picker { margin-bottom: 16px; }
   .home:has(.mode-picker):has(.traffic) .relay {
     width: clamp(112px, min(31dvh, 100dvh - 438px), 214px);
   }
-  .home:has(.mode-picker) .connection { gap: 8px; }
-  .home:has(.mode-picker) .traffic { margin-bottom: 16px; }
 }
 @media (max-width: 350px) {
   .topbar h1 { font-size: var(--text-lg); }
 }
 @media (max-height: 575px) {
-  .connection, .home:has(.mode-picker) .connection { padding-block: 8px; gap: 8px; }
   .relay { width: 136px; }
   .speed strong { font-size: var(--text-lg); }
 }
