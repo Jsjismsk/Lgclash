@@ -90,7 +90,7 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
       {sections.map(({ title, items }) => (
         <section key={title} className="settings-section">
           <h2>{title}</h2>
-          <ul className="settings-list">
+          <ul className="settings-list settings-menu">
             {items.map(({ id, label, Icon }) => (
               <li key={id}>
                 <button type="button" className="settings-row" onClick={() => open(id)}>
@@ -161,7 +161,7 @@ function languageNames(): Record<Language, string> {
 
 function LanguagePanel() {
   const names = languageNames();
-  return <ul className="settings-list">
+  return <ul className="settings-list settings-menu">
     {(Object.keys(names) as Language[]).map(id =>
       <li key={id}>
         <button type="button" className="settings-row" aria-pressed={language() === id} onClick={() => chooseLanguage(id)}>

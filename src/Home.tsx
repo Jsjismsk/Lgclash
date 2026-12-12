@@ -114,10 +114,15 @@ function TrafficCard({
 }) {
   const sample = useTraffic(status, interval, reload);
   return (
-    <GlassCard material="tinted" className="traffic bg-ice">
+    <div className="traffic">
+      <GlassCard
+        aria-hidden
+        material="tinted"
+        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-ice opacity-25"
+      />
       <Transfer rate={sample.down} total={sample.downTotal} />
       <Transfer up rate={sample.up} total={sample.upTotal} />
-    </GlassCard>
+    </div>
   );
 }
 

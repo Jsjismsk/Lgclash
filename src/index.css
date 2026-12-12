@@ -25,7 +25,7 @@
 }
 .effect-scene, .app-background > img { width: 100%; height: 100%; object-fit: cover; }
 /* Keep exposed text legible as a wave passes behind it. */
-.shell :is(h1, h2, .hint, .timer, .phase, .theme-heading > span) {
+.shell :is(h1, h2, .hint, .timer, .phase, .traffic, .settings-menu, .theme-heading > span) {
   text-shadow: 0 0 3px var(--color-paper), 0 0 6px var(--color-paper);
 }
 
@@ -152,7 +152,15 @@
   line-height: 1.18;
 }
 
+.traffic, .settings-menu {
+  --color-rule: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  outline: 1px solid var(--color-rule);
+  outline-offset: -1px;
+}
 .traffic {
+  position: relative;
+  isolation: isolate;
+  border-radius: 28px;
   align-self: stretch;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -221,6 +229,9 @@
   border-radius: 18px;
   overflow: clip;
 }
+.settings-menu {
+  background: color-mix(in srgb, var(--color-list) 25%, transparent);
+}
 .settings-row {
   position: relative;
   display: flex;
@@ -247,8 +258,10 @@
 .settings-row svg:last-child { color: var(--color-chevron); }
 .settings-row:focus-visible { outline-offset: -3px; }
 .settings-row:active { background: var(--color-glacier); }
+.settings-menu .settings-row:active { background: color-mix(in srgb, var(--color-download) 12%, transparent); }
 @media (hover: hover) {
   .settings-row:hover:not(:active) { background: var(--color-ice); }
+  .settings-menu .settings-row:hover:not(:active) { background: color-mix(in srgb, var(--color-download) 6%, transparent); }
 }
 .settings-list li + li .settings-row::before {
   content: "";
