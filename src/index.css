@@ -2,40 +2,23 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-accent: #185ccc;
+  --color-mist: #f1f5fa;
+  --color-muted: #54657d;
+}
+
 :root {
-  color-scheme: dark;
+  color-scheme: light;
   font-family: -apple-system, BlinkMacSystemFont, Roboto, "PingFang SC", "Noto Sans SC", sans-serif;
-  background: #102844;
-  color: white;
+  background: #fff;
+  color: #13233c;
   -webkit-tap-highlight-color: transparent;
 }
 
-.scene {
-  position: relative;
+.shell {
   height: 100dvh;
   overflow: hidden;
-}
-
-.scene > img {
-  transform: translateZ(0);
-}
-
-.shade {
-  background: linear-gradient(
-    180deg,
-    #081e3d24,
-    #0a234c33 36%,
-    transparent 52%,
-    #03172f4d 78%,
-    #0411268a
-  );
-}
-
-.scene:not([data-page="home"]) .shade {
-  background: linear-gradient(180deg, #0a244649, #081b38a3 47%, #04132a80);
-}
-
-.shell {
   padding-block: calc(env(safe-area-inset-top, 0px) + 16px)
     calc(env(safe-area-inset-bottom, 0px) + 16px);
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
@@ -44,6 +27,7 @@
 .pane {
   position: absolute;
   inset: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
   overscroll-behavior: contain;
@@ -63,16 +47,11 @@
   min-height: min-content;
 }
 
-.hero {
-  padding-block: clamp(18px, 6.5dvh, 94px) 28px;
-  text-shadow: 0 2px 14px #0d30502b;
-}
-
 .timer {
   font-size: clamp(46px, min(16.2vw, 8.3dvh), 78px);
   line-height: 1.24;
   letter-spacing: -0.04em;
-  margin: 5px 0 20px;
+  margin: 8px 0 24px;
 }
 
 .page {
@@ -90,7 +69,7 @@
 }
 
 .hint {
-  color: rgb(255 255 255 / 82%);
+  color: var(--color-muted);
   font-size: 13px;
   line-height: 1.65;
 }
@@ -108,17 +87,5 @@
   }
   .page h1 {
     font-size: 23px;
-  }
-}
-
-@media (min-aspect-ratio: 3/4) {
-  .scene > img {
-    object-position: 50% 52%;
-  }
-  .scene[data-page="home"] .shade {
-    background: linear-gradient(#061c3966, #061c3933 70%, #061c3999);
-  }
-  .hero {
-    padding-block: 4dvh 20px;
   }
 }

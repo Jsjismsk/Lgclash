@@ -60,17 +60,17 @@ function Transfer({ up = false, rate, total }: { up?: boolean; rate: number; tot
     <div className="flex flex-col items-center gap-1 tabular-nums">
       <div className="flex items-center gap-1.5 text-sm font-medium">
         {up ? (
-          <ArrowUp size={17} className="text-orange-200" />
+          <ArrowUp size={17} className="text-orange-600" />
         ) : (
-          <ArrowDown size={17} className="text-cyan-200" />
+          <ArrowDown size={17} className="text-accent" />
         )}
         {up ? "上传" : "下载"}
       </div>
       <div className="flex items-baseline gap-1.5">
         <span className="text-[1.75rem] leading-10 font-medium tracking-tight">{value}</span>
-        <span className="text-xs text-white/85">{unit}/s</span>
+        <span className="text-xs text-muted">{unit}/s</span>
       </div>
-      <span className="text-xs text-white/70">累计 {quantity(total).join(" ")}</span>
+      <span className="text-xs text-muted">累计 {quantity(total).join(" ")}</span>
     </div>
   );
 }
@@ -87,12 +87,11 @@ function TrafficCard({
   const sample = useTraffic(status, interval, reload);
   return (
     <GlassCard
-      tint={0.4}
-      blur={6}
-      className="grid w-full grid-cols-[1fr_auto_1fr] items-center py-5 text-white!"
+      material="tinted"
+      className="grid w-full grid-cols-[1fr_auto_1fr] items-center overflow-hidden bg-mist py-5"
     >
       <Transfer rate={sample.down} total={sample.downTotal} />
-      <span aria-hidden className="h-13 w-px bg-white/20" />
+      <span aria-hidden className="h-13 w-px bg-slate-300" />
       <Transfer up rate={sample.up} total={sample.upTotal} />
     </GlassCard>
   );
@@ -104,8 +103,8 @@ function ConnectionDetails({ status }: { status: Status }) {
     <GlassDialog>
       <GlassDialogTrigger
         aria-label="连接详情"
-        className="w-10 px-0!"
-        tint={0.25}
+        material="tinted"
+        className="w-10 bg-mist px-0! text-accent"
         icon={<ChartNoAxesCombined />}
       />
       <GlassDialogContent>
@@ -149,7 +148,14 @@ export function Home({
     <section className="home flex h-full flex-col">
       <header className="flex items-center justify-between">
         <h1 className="flex items-center gap-2.5 text-[21px] font-semibold tracking-tight">
-          <svg width="32" height="32" viewBox="0 0 36 36" fill="currentColor" aria-hidden>
+          <svg
+            width="32"
+            height="32"
+            viewBox="0 0 36 36"
+            fill="currentColor"
+            className="text-accent"
+            aria-hidden
+          >
             <path d="M17 2C14 7 4 17 4 23a14 14 0 0 0 1 5L20 8l-3-6Z" />
             <path
               d="M22 10 7 30c3 3 6 4 11 4C31 34 36 22 22 10Zm-1 10c4 5 3 10-6 9l6-9Z"
@@ -160,19 +166,19 @@ export function Home({
         </h1>
         <ConnectionDetails status={status} />
       </header>
-      <div className="hero flex flex-col items-center">
+      <div className="flex flex-1 flex-col items-center justify-center py-7">
         <div
-          className="flex items-center gap-2 text-[15px] font-medium tracking-widest"
+          className="flex items-center gap-2 text-[15px] font-medium tracking-widest text-muted"
           role="status"
         >
-          <span className={`size-2 rounded-full ${active ? "bg-emerald-300" : "bg-white/75"}`} />
+          <span className={`size-2 rounded-full ${active ? "bg-emerald-500" : "bg-slate-400"}`} />
           {label}
         </div>
         <Elapsed start={active && visible ? status.startedAt : undefined} />
         <GlassButton
           material="tinted"
           size="lg"
-          className="min-w-40 bg-white/90 text-[#193a60]"
+          className="min-w-40 bg-accent text-white"
           disabled={locked}
           iconPosition="start"
           icon={status.profile ? <Power /> : <FilePlus2 />}
@@ -183,7 +189,7 @@ export function Home({
           {!status.profile ? "导入配置" : active ? "断开代理" : "启动代理"}
         </GlassButton>
         {status.profile && (
-          <p className="mt-4 max-w-full truncate text-sm font-medium">
+          <p className="mt-4 max-w-full truncate text-sm font-medium text-muted">
             {status.profile.name} · {modes.find((m) => m.value === status.mode)?.label}模式
           </p>
         )}

@@ -3,7 +3,6 @@ import { FileText, House, Settings2, Waypoints } from "lucide-react";
 import { GlassCard, GlassTabs, setGlassTempo } from "@/components/liquid-glass";
 import { Home } from "@/Home";
 import { intervals, useProxy } from "@/proxy";
-import landscape from "@/alpine.webp";
 
 setGlassTempo("quick");
 
@@ -49,73 +48,68 @@ export default function App() {
 
   const openProfile = () => navigate("profiles");
   return (
-    <div className="scene" data-page={page}>
-      <img
-        className="absolute inset-0 size-full object-cover"
-        alt=""
-        src={landscape}
-        fetchPriority="high"
-      />
-      <div aria-hidden className="shade absolute inset-0" />
-      <div className="shell relative mx-auto flex h-full max-w-[480px] flex-col">
-        <main className="relative min-h-0 flex-1 overflow-clip">
-          {/* Reuse the mounted glass surfaces. Offscreen panes are inert and
+    <div className="scene shell mx-auto flex max-w-[480px] flex-col" data-page={page}>
+      <main className="relative min-h-0 flex-1 overflow-clip">
+        {/* Reuse the mounted glass surfaces. Offscreen panes are inert and
               outside the engine's IntersectionObserver viewport. */}
-          <div className="pane" inert={page !== "home"}>
-            <Home
-              client={client}
-              visible={page === "home"}
-              openProfile={openProfile}
-              traffic={traffic}
-              interval={Number(interval)}
-            />
-          </div>
-          <Suspense>
-            {visited.includes("proxy") && (
-              <div className="pane" inert={page !== "proxy"}>
-                <Proxies client={client} openProfile={openProfile} />
-              </div>
-            )}
-            {visited.includes("profiles") && (
-              <div className="pane" inert={page !== "profiles"}>
-                <Profiles client={client} goHome={() => navigate("home")} />
-              </div>
-            )}
-            {visited.includes("settings") && (
-              <div className="pane" inert={page !== "settings"}>
-                <Settings
-                  traffic={traffic}
-                  interval={interval}
-                  setTraffic={(next) => {
-                    setTraffic(next);
-                    localStorage.setItem("traffic", next ? "on" : "off");
-                  }}
-                  setInterval={(next) => {
-                    setInterval(next);
-                    localStorage.setItem("interval", next);
-                  }}
-                />
-              </div>
-            )}
-          </Suspense>
-        </main>
-        {client.error && (
-          <GlassCard role="alert" className="mx-5 mt-3 px-5 py-3 text-sm text-white!" tint={0.75}>
-            {client.error}
-          </GlassCard>
-        )}
-        <nav className="mx-5 mt-5 flex" aria-label="页面导航">
-          <GlassTabs
-            aria-label="页面"
-            options={navigation}
-            size="lg"
-            value={page}
-            onValueChange={navigate}
-            className="w-full border border-white/25 bg-slate-950/40! p-2! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[role=radio]]:text-white/80! [&_[aria-checked=true]]:text-white! [&_svg]:size-5!"
-            highlightClassName="bg-[#4c6384]"
+        <div className="pane" inert={page !== "home"}>
+          <Home
+            client={client}
+            visible={page === "home"}
+            openProfile={openProfile}
+            traffic={traffic}
+            interval={Number(interval)}
           />
-        </nav>
-      </div>
+        </div>
+        <Suspense>
+          {visited.includes("proxy") && (
+            <div className="pane" inert={page !== "proxy"}>
+              <Proxies client={client} openProfile={openProfile} />
+            </div>
+          )}
+          {visited.includes("profiles") && (
+            <div className="pane" inert={page !== "profiles"}>
+              <Profiles client={client} goHome={() => navigate("home")} />
+            </div>
+          )}
+          {visited.includes("settings") && (
+            <div className="pane" inert={page !== "settings"}>
+              <Settings
+                traffic={traffic}
+                interval={interval}
+                setTraffic={(next) => {
+                  setTraffic(next);
+                  localStorage.setItem("traffic", next ? "on" : "off");
+                }}
+                setInterval={(next) => {
+                  setInterval(next);
+                  localStorage.setItem("interval", next);
+                }}
+              />
+            </div>
+          )}
+        </Suspense>
+      </main>
+      {client.error && (
+        <GlassCard
+          role="alert"
+          className="mx-5 mt-3 bg-rose-50 px-5 py-3 text-sm text-rose-800"
+          material="tinted"
+        >
+          {client.error}
+        </GlassCard>
+      )}
+      <nav className="mx-5 mt-5 flex" aria-label="页面导航">
+        <GlassTabs
+          aria-label="页面"
+          options={navigation}
+          size="lg"
+          value={page}
+          onValueChange={navigate}
+          className="w-full bg-mist! p-2! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[aria-checked=false]]:text-muted! [&_[aria-checked=true]]:text-accent! [&_svg]:size-5!"
+          highlightClassName="bg-white shadow-sm"
+        />
+      </nav>
     </div>
   );
 }

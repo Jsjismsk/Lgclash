@@ -45,11 +45,11 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
       <h1>配置</h1>
       {profile && (
         <div className="grid gap-3">
-          <GlassCard tint={0.45} className="flex items-center gap-4 p-5 text-white!">
-            <FileCheck2 className="shrink-0" />
+          <GlassCard material="tinted" className="flex items-center gap-4 bg-mist p-5">
+            <FileCheck2 className="shrink-0 text-accent" />
             <div className="min-w-0">
               <div className="truncate font-semibold">{profile.name}</div>
-              <p className="mt-1 text-xs text-white/80">
+              <p className="mt-1 text-xs text-muted">
                 更新于 {new Date(profile.updatedAt).toLocaleString("zh-CN", { hour12: false })}
               </p>
             </div>
@@ -57,14 +57,20 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
           {connected ? (
             <>
               <p className="hint">断开代理后才能更改配置。</p>
-              <GlassButton size="lg" onClick={goHome}>
+              <GlassButton
+                size="lg"
+                material="tinted"
+                className="bg-accent text-white"
+                onClick={goHome}
+              >
                 返回主页
               </GlassButton>
             </>
           ) : (
             <div className="flex gap-3">
               <GlassButton
-                className="flex-1"
+                material="tinted"
+                className="flex-1 bg-mist text-accent"
                 icon={<RefreshCw />}
                 iconPosition="start"
                 disabled={locked}
@@ -75,7 +81,8 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
               <GlassDialog alert>
                 <GlassDialogTrigger
                   aria-label="删除配置"
-                  className="w-10 px-0!"
+                  material="tinted"
+                  className="w-10 bg-rose-50 px-0! text-rose-700"
                   disabled={locked}
                   icon={<Trash2 />}
                 />
@@ -115,7 +122,8 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
           <Field name="subscription" className="grid gap-2.5" invalid={invalid}>
             <FieldLabel className="text-sm font-medium">远程配置链接</FieldLabel>
             <GlassInput
-              className="w-full"
+              material="tinted"
+              className="w-full bg-mist"
               size="lg"
               type="url"
               autoComplete="off"
@@ -133,7 +141,7 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
               }}
             />
             {invalid ? (
-              <p role="alert" className="text-sm font-medium">
+              <p role="alert" className="text-sm font-medium text-rose-700">
                 请输入有效的 HTTPS 链接。
               </p>
             ) : (
@@ -145,7 +153,7 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
           <GlassButton
             type="submit"
             size="lg"
-            className="bg-white/90 text-[#193a60]"
+            className="bg-accent text-white"
             material="tinted"
             icon={<Download />}
             iconPosition="start"
@@ -193,21 +201,28 @@ export function Proxies({ client, openProfile }: { client: ProxyClient; openProf
           onValueChange={(value) => {
             if (!locked) void run({ action: "setMode", mode: value });
           }}
-          className="w-full bg-white/15! [&_[role=radio]]:flex-1 [&_[role=radio]]:text-white!"
-          highlightClassName="bg-[#59759a]"
+          className="w-full bg-mist! [&_[role=radio]]:flex-1 [&_[aria-checked=false]]:text-muted! [&_[aria-checked=true]]:text-accent!"
+          highlightClassName="bg-white shadow-sm"
         />
         <p className="hint">{descriptions[mode]}</p>
       </div>
       {!status.profile ? (
         <div className="grid gap-4">
-          <GlassCard className="flex items-center gap-4 p-5 text-white!" tint={0.5}>
-            <Waypoints className="shrink-0" />
+          <GlassCard className="flex items-center gap-4 bg-mist p-5" material="tinted">
+            <Waypoints className="shrink-0 text-accent" />
             <div>
               <h2 className="font-semibold">暂无节点</h2>
               <p className="hint mt-1">导入远程配置后即可选择代理节点。</p>
             </div>
           </GlassCard>
-          <GlassButton size="lg" onClick={openProfile} icon={<Download />} iconPosition="start">
+          <GlassButton
+            size="lg"
+            material="tinted"
+            className="bg-accent text-white"
+            onClick={openProfile}
+            icon={<Download />}
+            iconPosition="start"
+          >
             导入配置
           </GlassButton>
         </div>
@@ -265,7 +280,7 @@ export function Settings({
       <div className="grid gap-5 [&_[data-theme]]:justify-between">
         <Switch
           size="lg"
-          theme="dark"
+          theme="light"
           labelSide="left"
           label="主页显示实时流量"
           checked={traffic}
@@ -283,7 +298,7 @@ export function Settings({
         />
         <p className="hint">离开主页后暂停流量刷新，不影响 VPN 连接。</p>
       </div>
-      <GlassCard className="grid gap-2 p-5 text-white!" tint={0.5}>
+      <GlassCard className="grid gap-2 bg-mist p-5" material="tinted">
         <h2 className="font-semibold">Liquid Glass Proxy</h2>
         <p className="text-sm">Android · Mihomo 1.19.35</p>
         <p className="hint">
