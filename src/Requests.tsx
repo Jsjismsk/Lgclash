@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
+import { Activity, AppWindow, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
 import { DetailHeader } from "@/Detail";
 import { android, type RequestKind } from "@/proxy";
 import { useRequestLog, type RequestEntry } from "@/requestLog";
@@ -34,9 +34,21 @@ function bytes(value: number) {
 }
 
 function matches(row: RequestEntry, text: string) {
-  return [row.host, row.network, row.source, row.destination, row.rule, row.status, states[state(row)],
+  return [row.app?.name, row.app?.packageName, row.host, row.network, row.source, row.destination, row.rule, row.status, states[state(row)],
     row.queryType, ...(row.chains ?? []), ...(row.answers ?? [])]
     .some(value => value?.toLowerCase().includes(text));
+}
+
+function AppIcon({ item }: { item: RequestEntry }) {
+  const icon = item.app?.icon;
+  const Fallback = item.queryType ? Globe2 : AppWindow;
+  return (
+    <span className="request-icon" aria-hidden data-glass-skip="">
+      {icon?.startsWith("data:image/png;base64,")
+        ? <img src={icon} alt="" decoding="async" width={34} height={34} />
+        : <Fallback size={20} strokeWidth={1.7} />}
+    </span>
+  );
 }
 
 function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
@@ -46,6 +58,13 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
       <GlassDialogTitle>{dns ? "DNS 详情" : "请求详情"}</GlassDialogTitle>
       <div className="request-details">
         <GlassDialogDescription className="mt-0!">{item.host || item.destination}</GlassDialogDescription>
+        <div className="request-app">
+          <AppIcon item={item} />
+          <div>
+            <strong>{item.app?.name ?? "未识别来源"}</strong>
+            {item.app && <div className="text-xs text-muted">{item.app.packageName}</div>}
+          </div>
+        </div>
         <dl>
           <dt>时间</dt><dd>{time}</dd>
           {dns ? (
@@ -91,22 +110,24 @@ function Row({ item, dns, open }: { item: RequestEntry; dns: boolean; open: (ite
     : states[result] ?? result;
   return (
     <button type="button" className="request-row" onClick={() => open(item)}
-      data-state={failed ? "failed" : item.status}>
+      style={{ height: rowHeight }} data-state={failed ? "failed" : item.status}>
+      <AppIcon item={item} />
       <span className="request-host truncate">{item.host || item.destination}
         {port && <span className="text-muted font-normal">{port}</span>}
       </span>
       <time>{clock.format(item.time)}</time>
-      <span className="request-info">
+      <span className="request-origin">
+        <span className="truncate">{item.app?.name ?? "未识别来源"}</span>
         <span className="request-protocol">{dns ? item.queryType : item.network}</span>
-        <span className="truncate">{info}</span>
       </span>
       <span className="request-state">{status}</span>
+      <span className="request-info truncate">{info}</span>
     </button>
   );
 }
 
 // Keep the toolbar still and limit updates to one viewport plus a few rows.
-const rowHeight = 72;
+const rowHeight = 80;
 function LogList({ rows, dns, open, hold }: {
   rows: RequestEntry[];
   dns: boolean;
@@ -224,7 +245,7 @@ export function Requests({ back }: { back: () => void }) {
       <GlassInput aria-label="搜索请求" material="tinted" className="w-full bg-ice text-ink"
         autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
         start={<Search />} clearLabel="清空搜索" value={query}
-        placeholder={dns ? "搜索域名、IP 或查询类型" : "搜索域名、IP、规则或节点"}
+        placeholder={dns ? "搜索应用、域名、IP 或查询类型" : "搜索应用、域名、IP、规则或节点"}
         onValueChange={text => { setQuery(text); top(); }}
         onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <div className="request-feed">

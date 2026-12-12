@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { android, request, type RequestKind } from "@/proxy";
 
 export type RequestEntry = {
@@ -6,6 +6,8 @@ export type RequestEntry = {
   time: number;
   host: string;
   status: string;
+  uid?: number;
+  app?: RequestApp;
   network?: string;
   source?: string;
   destination?: string;
@@ -18,6 +20,8 @@ export type RequestEntry = {
   answers?: string[];
 };
 
+type RequestApp = { name: string; packageName: string; icon?: string };
+
 type Update = {
   running: boolean;
   revision: number;
@@ -27,6 +31,52 @@ type Update = {
 };
 
 type Snapshot = Update & { kind: RequestKind; items: RequestEntry[] };
+
+// Keep icons out of the 650 ms polling response. Resolve each distinct UID
+// once per view, including negative lookups for shared or invisible packages.
+function useRequestApps(snapshot?: Snapshot) {
+  const [cache, setCache] = useState(() => new Map<number, RequestApp | null>());
+  const running = !!snapshot?.running;
+  const batch = useMemo(() => {
+    const missing = new Set<number>();
+    for (const { uid } of snapshot?.items ?? []) {
+      if (uid && !cache.has(uid)) missing.add(uid);
+      if (missing.size === 32) break;
+    }
+    return [...missing].sort((a, b) => a - b).join(",");
+  }, [snapshot?.items, cache]);
+
+  useEffect(() => {
+    if (!running) {
+      setCache(old => old.size ? new Map() : old);
+      return;
+    }
+    if (!batch || !android) return;
+    let stale = false;
+    const uids = batch.split(",").map(Number);
+    void request<{ apps: Record<number, RequestApp> }>({ action: "requestApps", uids })
+      .catch(() => null)
+      .then(result => {
+        if (stale) return;
+        setCache(old => {
+          const next = new Map(old);
+          for (const uid of uids) next.set(uid, result?.apps?.[uid] ?? null);
+          // The two in-memory lists contain at most 600 distinct owners.
+          while (next.size > 600) next.delete(next.keys().next().value!);
+          return next;
+        });
+      });
+    return () => { stale = true; };
+  }, [running, batch]);
+
+  return useMemo(() => snapshot && ({
+    ...snapshot,
+    items: snapshot.items.map(item => {
+      const app = item.uid && cache.get(item.uid);
+      return app ? { ...item, app } : item;
+    }),
+  }), [snapshot, cache]);
+}
 
 // Each read loop starts with a full snapshot. Subsequent replies can contain
 // just the counts and revision, without crossing JNI with the same rows again.
@@ -96,8 +146,9 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
     }
   }
 
+  const attributed = useRequestApps(snapshot);
   return {
-    snapshot, problem, clear, clearing,
+    snapshot: attributed, problem, clear, clearing,
     reload: () => setRetry(n => n + 1),
   };
 }
