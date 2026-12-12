@@ -1,3 +1,4 @@
+import { t } from "@/locale";
 import {
   ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined,
   CloudDownload, LoaderCircle, Shield, ShieldCheck, Waypoints,
@@ -18,11 +19,11 @@ import {
 import { modes, useTraffic, type ProxyClient, type Status } from "@/proxy";
 
 const phases = {
-  stopped: "未连接",
-  starting: "连接中",
-  running: "已连接",
-  stopping: "断开中",
-  error: "连接失败",
+  get stopped() { return t("未连接", "Disconnected"); },
+  get starting() { return t("连接中", "Connecting"); },
+  get running() { return t("已连接", "Connected"); },
+  get stopping() { return t("断开中", "Disconnecting"); },
+  get error() { return t("连接失败", "Connection failed"); },
 };
 
 const clockFormat = { minimumIntegerDigits: 2, useGrouping: false } as const;
@@ -69,7 +70,7 @@ function Elapsed({ start, phase, live }: { start?: number; phase: string; live: 
         <Icon size={17} strokeWidth={1.9} aria-hidden />
         {phase}
       </div>
-      <div className="timer" role="timer" aria-label="连接时长">
+      <div className="timer" role="timer" aria-label={t("连接时长", "Connection duration")}>
         <GlassCounter value={Math.floor(seconds / 3600)} format={clockFormat} />
         <span>:</span>
         <GlassCounter value={Math.floor(seconds / 60) % 60} format={clockFormat} />
@@ -94,10 +95,10 @@ function Transfer({ up = false, rate, total }: { up?: boolean; rate: number; tot
     <div className="transfer">
       <div className="direction">
         <Icon size={18} aria-hidden />
-        {up ? "上传" : "下载"}
+        {up ? t("上传", "Upload") : t("下载", "Download")}
       </div>
       <div className="speed"><strong>{value}</strong> {unit}/s</div>
-      <span className="total">累计 {quantity(total).join(" ")}</span>
+      <span className="total">{t("累计", "Total")} {quantity(total).join(" ")}</span>
     </div>
   );
 }
@@ -125,22 +126,22 @@ function ConnectionDetails({ status }: { status: Status }) {
   return (
     <GlassDialog>
       <GlassDialogTrigger
-        aria-label="连接详情"
+        aria-label={t("连接详情", "Connection details")}
         icon={<ChartNoAxesCombined />}
         material="tinted"
         className="w-10 px-0! bg-glacier text-accent"
       />
       <GlassDialogContent>
-        <GlassDialogTitle>连接详情</GlassDialogTitle>
+        <GlassDialogTitle>{t("连接详情", "Connection details")}</GlassDialogTitle>
         <GlassDialogDescription>{phases[status.phase]}</GlassDialogDescription>
         <dl className="details">
-          <dt>代理模式</dt><dd>{mode}</dd>
-          <dt>当前配置</dt><dd>{status.profile?.name ?? "尚未导入"}</dd>
-          <dt>内核</dt><dd>Mihomo</dd>
-          <dt>网络接口</dt><dd>Android VPN (IPv4)</dd>
+          <dt>{t("代理模式", "Proxy mode")}</dt><dd>{mode}</dd>
+          <dt>{t("当前配置", "Current profile")}</dt><dd>{status.profile?.name ?? t("尚未导入", "None")}</dd>
+          <dt>{t("内核", "Core")}</dt><dd>Mihomo</dd>
+          <dt>{t("网络接口", "Interface")}</dt><dd>Android VPN (IPv4)</dd>
         </dl>
         <GlassDialogFooter>
-          <GlassDialogClose variant="solid" className="bg-graphite!">关闭</GlassDialogClose>
+          <GlassDialogClose variant="solid" className="bg-graphite!">{t("关闭", "Close")}</GlassDialogClose>
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
@@ -162,7 +163,7 @@ export function Home({
 }) {
   const { status, busy, locked, run, reload } = client;
   const active = status.phase === "running";
-  const label = busy === "start" ? "等待授权" : busy === "stop" ? "断开中" : phases[status.phase];
+  const label = busy === "start" ? t("等待授权", "Awaiting permission") : busy === "stop" ? phases.stopping : phases[status.phase];
   return (
     <section className="home" data-active={active} data-stagger="">
       <header className="topbar">
@@ -170,7 +171,7 @@ export function Home({
         {status.profile && (
           <GlassButton
             material="tinted"
-            aria-label={`当前配置 ${status.profile.name}`}
+            aria-label={`${t("当前配置", "Current profile")} ${status.profile.name}`}
             className="ml-auto min-w-0! shrink! bg-ice px-3! text-ink"
             icon={<Waypoints />}
             iconPosition="start"
@@ -195,14 +196,14 @@ export function Home({
             fillClassName="bg-graphite text-white"
             disabled={locked && busy !== "start"}
             resetAfter={1500}
-            pendingLabel="等待授权"
-            successLabel="正在连接"
-            errorLabel="滑动重试"
+            pendingLabel={t("等待授权", "Awaiting approval")}
+            successLabel={t("正在连接", "Connecting")}
+            errorLabel={t("滑动重试", "Slide to retry")}
             onConfirm={async () => {
-              if (!(await run({ action: "start" }))) throw new Error("无法启动代理");
+              if (!(await run({ action: "start" }))) throw new Error(t("无法启动代理", "Could not start the proxy"));
             }}
           >
-            滑动启动代理
+            {t("滑动启动代理", "Slide to connect")}
           </GlassSlideToConfirm>
         ) : (
           <GlassButton
@@ -214,14 +215,14 @@ export function Home({
             disabled={locked}
             onClick={() => active ? void run({ action: "stop" }) : openProfile()}
           >
-            {active ? "断开代理" : "添加配置"}
+            {active ? t("断开代理", "Disconnect") : t("添加配置", "Add profile")}
           </GlassButton>
         )}
       </div>
       {status.profile && (
         <div className="mode-picker" inert={locked} aria-disabled={locked}>
           <GlassTabs
-            aria-label="代理模式"
+            aria-label={t("代理模式", "Proxy mode")}
             size="lg"
             options={modes}
             value={client.pendingMode ?? status.mode}

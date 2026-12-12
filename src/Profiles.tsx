@@ -1,3 +1,4 @@
+import { t } from "@/locale";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
@@ -30,7 +31,7 @@ function ProfileLabel({ item }: { item: Profile }) {
   return (
     <span className="grid min-w-0 text-left">
       <span className="truncate leading-tight">{item.name}</span>
-      <span className="truncate text-xs font-normal text-muted">更新于 {stamp.format(item.updatedAt)}</span>
+      <span className="truncate text-xs font-normal text-muted">{t("更新于", "Updated")} {stamp.format(item.updatedAt)}</span>
     </span>
   );
 }
@@ -55,11 +56,11 @@ export function Profiles({ client, add, view }: {
   return (
     <section className="page profiles" aria-busy={locked} data-stagger="">
       <header className="flex items-center justify-between">
-        <PageTitle>配置</PageTitle>
+        <PageTitle>{t("配置", "Profiles")}</PageTitle>
         <GlassDropdownMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
-          <GlassButtonGroup aria-label="配置管理" material="tinted" size="lg" className="bg-glacier text-accent">
+          <GlassButtonGroup aria-label={t("配置管理", "Manage profiles")} material="tinted" size="lg" className="bg-glacier text-accent">
             <GlassButtonGroupItem
-              aria-label="更新所有配置"
+              aria-label={t("更新所有配置", "Update all profiles")}
               aria-busy={updating}
               className="px-3! text-download"
               disabled={!profiles.length || frozen}
@@ -69,13 +70,13 @@ export function Profiles({ client, add, view }: {
             </GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
             <GlassDropdownMenuTrigger asChild disabled={frozen}>
-              <GlassButtonGroupItem aria-label="添加配置" className="px-3!">
+              <GlassButtonGroupItem aria-label={t("添加配置", "Add profile")} className="px-3!">
                 <Plus />
               </GlassButtonGroupItem>
             </GlassDropdownMenuTrigger>
           </GlassButtonGroup>
           <GlassDropdownMenuContent align="end">
-            <GlassDropdownMenuItem onSelect={add}><Link2 />从链接添加</GlassDropdownMenuItem>
+            <GlassDropdownMenuItem onSelect={add}><Link2 />{t("从链接添加", "Add from URL")}</GlassDropdownMenuItem>
           </GlassDropdownMenuContent>
         </GlassDropdownMenu>
       </header>
@@ -83,8 +84,8 @@ export function Profiles({ client, add, view }: {
         <div className="empty-state my-auto pb-16">
           <Files size={44} strokeWidth={1.45} className="text-deep" aria-hidden />
           <div className="grid gap-2">
-            <h2>暂无配置</h2>
-            <p className="hint">点右上角的加号，添加订阅链接。</p>
+            <h2>{t("暂无配置", "No profiles")}</h2>
+            <p className="hint">{t("点右上角的加号，添加订阅链接。", "Tap + at the top right to add a subscription URL.")}</p>
           </div>
         </div>
       ) : (
@@ -105,7 +106,7 @@ export function Profiles({ client, add, view }: {
                   className={selected ? "min-w-0 bg-glacier text-accent" : "min-w-0 bg-ice text-ink"}
                 >
                   <GlassButtonGroupItem
-                    aria-label={`使用 ${item.name}`}
+                    aria-label={`${t("使用", "Use")} ${item.name}`}
                     aria-pressed={selected}
                     className="min-w-0! flex-1 justify-start! px-3!"
                     disabled={frozen && !selected}
@@ -117,7 +118,7 @@ export function Profiles({ client, add, view }: {
                     <ProfileLabel item={item} />
                   </GlassButtonGroupItem>
                   <GlassButtonGroupItem
-                    aria-label={`同步 ${item.name}`}
+                    aria-label={`${t("同步", "Sync")} ${item.name}`}
                     aria-busy={syncing}
                     className="px-3! text-download"
                     disabled={frozen}
@@ -127,39 +128,40 @@ export function Profiles({ client, add, view }: {
                   </GlassButtonGroupItem>
                   <GlassButtonGroupSeparator />
                   <GlassDropdownMenuTrigger asChild>
-                    <GlassButtonGroupItem aria-label={`更多操作 ${item.name}`} className="px-3!">
+                    <GlassButtonGroupItem aria-label={`${t("更多操作", "More actions for")} ${item.name}`} className="px-3!">
                       <Ellipsis />
                     </GlassButtonGroupItem>
                   </GlassDropdownMenuTrigger>
                 </GlassButtonGroup>
                 <GlassDropdownMenuContent align="end" aria-label={item.name}>
-                  <GlassDropdownMenuItem onSelect={() => view(item.id)}><FileCode2 />查看原文</GlassDropdownMenuItem>
+                  <GlassDropdownMenuItem onSelect={() => view(item.id)}><FileCode2 />{t("查看原文", "View source")}</GlassDropdownMenuItem>
                   <GlassDropdownMenuSeparator />
                   <GlassDropdownMenuItem destructive disabled={frozen} onSelect={() => setRemoving(item)}>
-                    <Trash2 />删除配置
+                    <Trash2 />{t("删除配置", "Delete profile")}
                   </GlassDropdownMenuItem>
                 </GlassDropdownMenuContent>
               </GlassDropdownMenu>
             );
           })}
-          {status.phase === "running" && <p className="hint">断开代理后即可切换或修改配置。</p>}
+          {status.phase === "running" && <p className="hint">{t("断开代理后即可切换或修改配置。", "Disconnect to switch or edit profiles.")}</p>}
         </div>
       )}
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
         <GlassDialogContent>
-          <GlassDialogTitle>删除配置？</GlassDialogTitle>
+          <GlassDialogTitle>{t("删除配置？", "Delete profile?")}</GlassDialogTitle>
           <GlassDialogDescription>
-            将从本机删除「{removing?.name}」的配置原文、订阅链接和节点选择。
+            {t(`将从本机删除「${removing?.name}」的配置原文、订阅链接和节点选择。`,
+              `This removes the profile, subscription link and proxy selections for “${removing?.name}” from this device.`)}
           </GlassDialogDescription>
           <GlassDialogFooter>
-            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose>{t("取消", "Cancel")}</GlassDialogClose>
             <GlassDialogClose
               variant="destructive"
               onClick={() => {
                 if (removing) void run({ action: "removeProfile", id: removing.id });
               }}
             >
-              删除配置
+              {t("删除配置", "Delete profile")}
             </GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
@@ -196,13 +198,13 @@ export function AddProfile({ client, back, url, setUrl }: {
 
   return (
     <section className="page" data-stagger="">
-      <DetailHeader title="添加配置" back={back} />
+      <DetailHeader title={t("添加配置", "Add profile")} back={back} />
       <form ref={form} className="block-section" data-stagger="" noValidate onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}>
         <Field name="subscription" invalid={invalid} className="grid min-w-0 gap-3">
-          <FieldLabel className="font-semibold">订阅链接</FieldLabel>
+          <FieldLabel className="font-semibold">{t("订阅链接", "Subscription URL")}</FieldLabel>
           <GlassInput
             material="tinted"
             className="w-full bg-glacier text-ink"
@@ -213,7 +215,7 @@ export function AddProfile({ client, back, url, setUrl }: {
             autoCapitalize="none"
             spellCheck={false}
             placeholder="https://"
-            clearLabel="清空链接"
+            clearLabel={t("清空链接", "Clear link")}
             value={url}
             disabled={locked}
             onValueChange={(next) => {
@@ -223,8 +225,8 @@ export function AddProfile({ client, back, url, setUrl }: {
             }}
           />
           <div className="min-h-10">
-            <GlassInputError match={invalid} hideAfter={0}>请输入有效的 HTTPS 链接。</GlassInputError>
-            <p className={invalid ? "hint invisible" : "hint"}>请使用可信来源的 Mihomo YAML 订阅链接。</p>
+            <GlassInputError match={invalid} hideAfter={0}>{t("请输入有效的 HTTPS 链接。", "Enter a valid HTTPS URL.")}</GlassInputError>
+            <p className={invalid ? "hint invisible" : "hint"}>{t("请使用可信来源的 Mihomo YAML 订阅链接。", "Use a trusted Mihomo YAML subscription URL.")}</p>
           </div>
         </Field>
         <GlassButton
@@ -236,7 +238,7 @@ export function AddProfile({ client, back, url, setUrl }: {
           iconPosition="start"
           disabled={locked}
         >
-          {busy === "importProfile" ? "正在下载并校验…" : "添加配置"}
+          {busy === "importProfile" ? t("正在下载并校验…", "Downloading and checking…") : t("添加配置", "Add profile")}
         </GlassButton>
       </form>
     </section>
@@ -256,12 +258,12 @@ export function ProfileSource({ id, back }: { id: string; back: () => void }) {
 
   return (
     <section className="page source" data-stagger="">
-      <DetailHeader title="配置原文" back={back} />
-      <p className="hint">原文可能含有密钥，请勿分享或截屏。</p>
+      <DetailHeader title={t("配置原文", "Profile source")} back={back} />
+      <p className="hint">{t("原文可能含有密钥，请勿分享或截屏。", "This profile may contain secrets. Do not share it or take screenshots.")}</p>
       <div className="flex min-h-0 flex-1 flex-col">
         {yaml === undefined ? (
           <GlassCard material="tinted" className="bg-ice p-4" role="status">
-            {failed ? "无法读取配置原文。" : "正在读取…"}
+            {failed ? t("无法读取配置原文。", "Could not read the profile source.") : t("正在读取…", "Loading…")}
           </GlassCard>
         ) : <pre className="source-code" tabIndex={0}>{yaml}</pre>}
       </div>

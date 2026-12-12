@@ -1,3 +1,4 @@
+import { t } from "@/locale";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, AppWindow, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
 import { DetailHeader } from "@/Detail";
@@ -10,8 +11,15 @@ import {
 } from "@/components/liquid-glass/glass-dialog";
 import "./requests.css";
 
-const labels = { normal: "普通请求", dns: "DNS 请求" };
-const states: Record<string, string> = { active: "已连接", closed: "已结束", failed: "连接失败", rejected: "已拒绝" };
+function statusText(status: string) {
+  switch (status) {
+    case "active": return t("已连接", "Active");
+    case "closed": return t("已结束", "Closed");
+    case "failed": return t("连接失败", "Failed");
+    case "rejected": return t("已拒绝", "Rejected");
+    default: return status;
+  }
+}
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 const date = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" });
 const noRows: RequestEntry[] = [];
@@ -34,7 +42,7 @@ function bytes(value: number) {
 }
 
 function matches(row: RequestEntry, text: string) {
-  return [row.app?.name, row.app?.packageName, row.host, row.network, row.source, row.destination, row.rule, row.status, states[state(row)],
+  return [row.app?.name, row.app?.packageName, row.host, row.network, row.source, row.destination, row.rule, row.status, statusText(state(row)),
     row.queryType, ...(row.chains ?? []), ...(row.answers ?? [])]
     .some(value => value?.toLowerCase().includes(text));
 }
@@ -55,44 +63,44 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
   const time = date.format(item.time) + " " + clock.format(item.time) + "." + String(item.time % 1000).padStart(3, "0");
   return (
     <>
-      <GlassDialogTitle>{dns ? "DNS 详情" : "请求详情"}</GlassDialogTitle>
+      <GlassDialogTitle>{dns ? t("DNS 详情", "DNS details") : t("请求详情", "Request details")}</GlassDialogTitle>
       <div className="request-details">
         <GlassDialogDescription className="mt-0!">{item.host || item.destination}</GlassDialogDescription>
         <div className="request-app">
           <AppIcon item={item} />
           <div>
-            <strong>{item.app?.name ?? "未识别来源"}</strong>
+            <strong>{item.app?.name ?? t("未识别来源", "Unknown source")}</strong>
             {item.app && <div className="text-xs text-muted">{item.app.packageName}</div>}
           </div>
         </div>
         <dl>
-          <dt>时间</dt><dd>{time}</dd>
+          <dt>{t("时间", "Time")}</dt><dd>{time}</dd>
           {dns ? (
             <>
-              <dt>查询类型</dt><dd>{item.queryType}</dd>
-              <dt>返回码</dt><dd>{item.status}</dd>
-              <dt>解析结果</dt><dd>{item.answers?.join("\n") || "无记录"}</dd>
+              <dt>{t("查询类型", "Query type")}</dt><dd>{item.queryType}</dd>
+              <dt>{t("返回码", "Response")}</dt><dd>{item.status}</dd>
+              <dt>{t("解析结果", "Answers")}</dt><dd>{item.answers?.join("\n") || t("无记录", "No records")}</dd>
             </>
           ) : (
             <>
-              <dt>状态</dt><dd>{states[state(item)] ?? item.status}</dd>
-              <dt>协议</dt><dd>{item.network}</dd>
-              {item.source && <><dt>来源</dt><dd>{item.source}</dd></>}
-              {item.destination && <><dt>目标</dt><dd>{item.destination}</dd></>}
-              {item.rule && <><dt>匹配规则</dt><dd>{item.rule}</dd></>}
-              {item.chains?.length ? <><dt>代理链</dt><dd>{item.chains.join(" → ")}</dd></> : null}
+              <dt>{t("状态", "Status")}</dt><dd>{statusText(state(item))}</dd>
+              <dt>{t("协议", "Protocol")}</dt><dd>{item.network}</dd>
+              {item.source && <><dt>{t("来源", "Source")}</dt><dd>{item.source}</dd></>}
+              {item.destination && <><dt>{t("目标", "Destination")}</dt><dd>{item.destination}</dd></>}
+              {item.rule && <><dt>{t("匹配规则", "Matched rule")}</dt><dd>{item.rule}</dd></>}
+              {item.chains?.length ? <><dt>{t("代理链", "Proxy chain")}</dt><dd>{item.chains.join(" → ")}</dd></> : null}
               {item.status !== "failed" && <>
-                <dt>上传</dt><dd>{bytes(item.upload ?? 0)}</dd>
-                <dt>下载</dt><dd>{bytes(item.download ?? 0)}</dd>
+                <dt>{t("上传", "Upload")}</dt><dd>{bytes(item.upload ?? 0)}</dd>
+                <dt>{t("下载", "Download")}</dt><dd>{bytes(item.download ?? 0)}</dd>
               </>}
             </>
           )}
           {item.duration != null && (item.status !== "active" || item.duration > 0) &&
-            <><dt>{dns ? "解析耗时" : "持续时间"}</dt><dd>{duration(item.duration)}</dd></>}
+            <><dt>{dns ? t("解析耗时", "Lookup time") : t("持续时间", "Duration")}</dt><dd>{duration(item.duration)}</dd></>}
         </dl>
       </div>
       <GlassDialogFooter>
-        <GlassDialogClose variant="solid" className="bg-graphite!">关闭</GlassDialogClose>
+        <GlassDialogClose variant="solid" className="bg-graphite!">{t("关闭", "Close")}</GlassDialogClose>
       </GlassDialogFooter>
     </>
   );
@@ -103,11 +111,11 @@ function Row({ item, dns, open }: { item: RequestEntry; dns: boolean; open: (ite
   const failed = dns ? result !== "NOERROR" : result === "failed" || result === "rejected";
   const port = !dns && item.host && item.destination?.match(/:\d+$/)?.[0];
   const info = dns
-    ? failed ? item.status : item.answers?.join(", ") || "无记录"
+    ? failed ? item.status : item.answers?.join(", ") || t("无记录", "No records")
     : item.chains?.join(" → ") || item.rule || item.destination;
   const status = dns
     ? item.duration == null ? item.status : duration(item.duration)
-    : states[result] ?? result;
+    : statusText(result);
   return (
     <button type="button" className="request-row" onClick={() => open(item)}
       style={{ height: rowHeight }} data-state={failed ? "failed" : item.status}>
@@ -117,7 +125,7 @@ function Row({ item, dns, open }: { item: RequestEntry; dns: boolean; open: (ite
       </span>
       <time>{clock.format(item.time)}</time>
       <span className="request-origin">
-        <span className="truncate">{item.app?.name ?? "未识别来源"}</span>
+        <span className="truncate">{item.app?.name ?? t("未识别来源", "Unknown source")}</span>
         <span className="request-protocol">{dns ? item.queryType : item.network}</span>
       </span>
       <span className="request-state">{status}</span>
@@ -145,7 +153,7 @@ function LogList({ rows, dns, open, hold }: {
   }, []);
   const end = Math.min(rows.length, start + size);
   return (
-    <div ref={ref} className="request-list" aria-label="请求记录" role="region"
+    <div ref={ref} className="request-list" aria-label={t("请求记录", "Request log")} role="region"
       onScroll={event => {
         const top = event.currentTarget.scrollTop;
         hold(top > 1);
@@ -169,6 +177,7 @@ export function Requests({ back }: { back: () => void }) {
   const [clearFailed, setClearFailed] = useState(false);
   const { snapshot, problem, clearing, clear, reload } = useRequestLog(kind, paused || browsing || confirm);
   const dns = kind === "dns";
+  const labels = { normal: t("普通请求", "Connections"), dns: t("DNS 请求", "DNS queries") };
   const ready = snapshot?.kind === kind;
   const items = ready ? snapshot.items : noRows;
   // Pin the last observed counters if the open row rolls out of the bounded log.
@@ -206,29 +215,29 @@ export function Requests({ back }: { back: () => void }) {
     }
   }
 
-  const message = !android ? "请在安卓应用中查看请求"
-    : !ready ? problem ? "暂时无法读取请求" : "正在读取请求…"
-    : !snapshot.running ? "代理未启动"
-    : search ? "没有匹配的请求"
-    : paused ? "刷新已暂停" : dns ? "等待 DNS 查询" : "等待新连接";
+  const message = !android ? t("请在安卓应用中查看请求", "Open the Android app to view requests")
+    : !ready ? problem ? t("暂时无法读取请求", "Requests unavailable") : t("正在读取请求…", "Loading requests…")
+    : !snapshot.running ? t("代理未启动", "Proxy is off")
+    : search ? t("没有匹配的请求", "No matching requests")
+    : paused ? t("刷新已暂停", "Updates paused") : dns ? t("等待 DNS 查询", "Waiting for DNS queries") : t("等待新连接", "Waiting for connections");
   const EmptyIcon = search ? Search : !snapshot?.running ? Unplug : dns ? Globe2 : Activity;
-  const action = paused ? "继续刷新" : "暂停刷新";
+  const action = paused ? t("继续刷新", "Resume updates") : t("暂停刷新", "Pause updates");
 
   return (
     <section className="page requests" data-stagger="">
-      <DetailHeader title="请求" back={detail || confirm ? dismiss : back}>
-        <GlassButtonGroup aria-label="记录操作" material="tinted" className="ml-auto bg-ice text-accent">
+      <DetailHeader title={t("请求", "Requests")} back={detail || confirm ? dismiss : back}>
+        <GlassButtonGroup aria-label={t("记录操作", "Log actions")} material="tinted" className="ml-auto bg-ice text-accent">
           <GlassButtonGroupItem aria-label={action} disabled={!snapshot?.running || clearing}
             onClick={() => paused ? follow() : setPaused(true)}>
             {paused ? <Play /> : <Pause />}
           </GlassButtonGroupItem>
           <GlassButtonGroupSeparator />
-          <GlassButtonGroupItem aria-label="清空记录" disabled={!items.length || clearing} onClick={() => setConfirm(true)}>
+          <GlassButtonGroupItem aria-label={t("清空记录", "Clear log")} disabled={!items.length || clearing} onClick={() => setConfirm(true)}>
             <Trash2 />
           </GlassButtonGroupItem>
         </GlassButtonGroup>
       </DetailHeader>
-      <GlassTabs<RequestKind> aria-label="请求类型" size="lg" value={kind}
+      <GlassTabs<RequestKind> aria-label={t("请求类型", "Request type")} size="lg" value={kind}
         options={[
           { value: "normal", label: labels.normal, icon: <Activity aria-hidden /> },
           { value: "dns", label: labels.dns, icon: <Globe2 aria-hidden /> },
@@ -242,19 +251,19 @@ export function Requests({ back }: { back: () => void }) {
         }}
         highlightClassName="bg-paper shadow-sm"
         className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!" />
-      <GlassInput aria-label="搜索请求" material="tinted" className="w-full bg-ice text-ink"
+      <GlassInput aria-label={t("搜索请求", "Search requests")} material="tinted" className="w-full bg-ice text-ink"
         autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
-        start={<Search />} clearLabel="清空搜索" value={query}
-        placeholder={dns ? "搜索应用、域名、IP 或查询类型" : "搜索应用、域名、IP、规则或节点"}
+        start={<Search />} clearLabel={t("清空搜索", "Clear search")} value={query}
+        placeholder={dns ? t("搜索应用、域名或查询类型", "Search apps or DNS") : t("搜索应用、域名或节点", "Search apps or hosts")}
         onValueChange={text => { setQuery(text); top(); }}
         onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
       <div className="request-feed">
         <div className="request-summary">
-          {clearFailed ? <span role="alert">清空失败，请重试</span>
-            : problem ? <button onClick={() => { follow(); reload(); }}>{problem}，重试</button>
-            : <span>{!ready && android ? "正在读取" : !snapshot?.running ? "未连接" : paused ? "已暂停刷新" : browsing ? "查看历史" : "实时更新"}</span>}
-          {browsing ? <button type="button" onClick={follow}><ArrowUpToLine size={15} />回到最新</button>
-            : <span>{search ? rows.length + " / " : ""}{items.length} 条</span>}
+          {clearFailed ? <span role="alert">{t("清空失败，请重试", "Could not clear the log. Try again.")}</span>
+            : problem ? <button onClick={() => { follow(); reload(); }}>{problem}{t("，重试", ". Retry")}</button>
+            : <span>{!ready && android ? t("正在读取", "Loading") : !snapshot?.running ? t("未连接", "Disconnected") : paused ? t("已暂停刷新", "Paused") : browsing ? t("查看历史", "Browsing history") : t("实时更新", "Live")}</span>}
+          {browsing ? <button type="button" onClick={follow}><ArrowUpToLine size={15} />{t("回到最新", "Latest")}</button>
+            : <span>{search ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
         </div>
         {rows.length ? (
           <LogList key={position} rows={rows} dns={dns} open={setDetail} hold={setBrowsing} />
@@ -263,7 +272,7 @@ export function Requests({ back }: { back: () => void }) {
             <EmptyIcon aria-hidden size={40} strokeWidth={1.4} />
             <div className="grid gap-1">
               <h2>{message}</h2>
-              {ready && !snapshot.running && <p className="hint">在主页启动代理后，经过内核的请求会显示在这里。</p>}
+              {ready && !snapshot.running && <p className="hint">{t("在主页启动代理后，经过内核的请求会显示在这里。", "Start the proxy on Home to see requests handled by the core.")}</p>}
             </div>
           </div>
         )}
@@ -273,11 +282,11 @@ export function Requests({ back }: { back: () => void }) {
       </GlassDialog>
       <GlassDialog alert open={confirm} onOpenChange={setConfirm}>
         <GlassDialogContent>
-          <GlassDialogTitle>清空{labels[kind]}记录？</GlassDialogTitle>
-          <GlassDialogDescription>将删除这一类的全部记录，现有连接不受影响。</GlassDialogDescription>
+          <GlassDialogTitle>{t(`清空${labels[kind]}记录？`, dns ? "Clear DNS history?" : "Clear connection history?")}</GlassDialogTitle>
+          <GlassDialogDescription>{t("将删除这一类的全部记录，现有连接不受影响。", "This clears the selected log. Active connections will stay open.")}</GlassDialogDescription>
           <GlassDialogFooter>
-            <GlassDialogClose>取消</GlassDialogClose>
-            <GlassDialogClose variant="solid" className="bg-graphite!" onClick={() => void clearSelected()}>清空</GlassDialogClose>
+            <GlassDialogClose>{t("取消", "Cancel")}</GlassDialogClose>
+            <GlassDialogClose variant="solid" className="bg-graphite!" onClick={() => void clearSelected()}>{t("清空", "Clear")}</GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>

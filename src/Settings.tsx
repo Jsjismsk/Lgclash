@@ -1,49 +1,55 @@
 import { useState } from "react";
 import {
   Archive, ArrowUpRight, ArrowUpDown, ChartPie, ChevronRight, CloudCog,
-  Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
+  Check, Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
 import { version } from "../package.json";
 import appIcon from "@/assets/icon.webp";
-import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
-import { Switch } from "@/components/liquid-glass/controls/Switch";
+import { GlassButton, GlassCard } from "@/components/liquid-glass";
+
 import { DetailHeader } from "@/Detail";
 import { android, intervals, request } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
 import { ThemePanel } from "@/theme/ThemePanel";
 import { Requests } from "@/Requests";
+import { Backup } from "@/Backup";
+import { NetworkPanel } from "@/NetworkPanel";
+import { Resources, Usage } from "@/Tools";
+import { Choices, Toggle } from "@/SettingControls";
+import { chooseLanguage, language, t, type Language } from "@/locale";
+import type { ProxyClient } from "@/proxy";
+import "./settings.css";
 
-const sections = [
+const menu = () => [
   {
-    title: "工具",
+    title: t("工具", "Tools"),
     items: [
-      { id: "requests", label: "请求", Icon: ArrowUpDown },
-      { id: "resources", label: "资源", Icon: Archive },
-      { id: "usage", label: "流量使用情况", Icon: ChartPie },
+      { id: "requests", label: t("请求", "Requests"), Icon: ArrowUpDown },
+      { id: "resources", label: t("资源", "Resources"), Icon: Archive },
+      { id: "usage", label: t("流量使用情况", "Data usage"), Icon: ChartPie },
     ],
   },
   {
-    title: "偏好设置",
+    title: t("偏好设置", "Preferences"),
     items: [
-      { id: "language", label: "语言", Icon: Languages },
-      { id: "theme", label: "主题", Icon: Paintbrush },
-      { id: "access", label: "访问控制", Icon: ListChecks },
-      { id: "backup", label: "备份与恢复", Icon: CloudCog },
-      { id: "advanced", label: "高级配置", Icon: Wrench },
-      { id: "general", label: "常规", Icon: Settings2 },
+      { id: "language", label: t("语言", "Language"), Icon: Languages },
+      { id: "theme", label: t("主题", "Theme"), Icon: Paintbrush },
+      { id: "access", label: t("访问控制", "App access"), Icon: ListChecks },
+      { id: "backup", label: t("备份与恢复", "Backup & restore"), Icon: CloudCog },
+      { id: "advanced", label: t("高级配置", "Advanced"), Icon: Wrench },
+      { id: "general", label: t("常规", "General"), Icon: Settings2 },
     ],
   },
   {
-    title: "其他",
+    title: t("其他", "Other"),
     items: [
-      { id: "disclaimer", label: "免责声明", Icon: Gavel },
-      { id: "about", label: "关于", Icon: Info },
+      { id: "disclaimer", label: t("免责声明", "Disclaimer"), Icon: Gavel },
+      { id: "about", label: t("关于", "About"), Icon: Info },
     ],
   },
 ] as const;
-const entries = sections.flatMap((section) => [...section.items]);
-export type SettingKey = (typeof entries)[number]["id"];
+export type SettingKey = ReturnType<typeof menu>[number]["items"][number]["id"];
 
 type Preferences = {
   traffic: boolean;
@@ -52,30 +58,37 @@ type Preferences = {
   setInterval: (value: string) => void;
 };
 
-export function Settings({ detail, open, back, ...preferences }: Preferences & {
+export function Settings({ detail, client, open, back, ...preferences }: Preferences & {
   detail?: SettingKey;
+  client: ProxyClient;
   open: (item: SettingKey) => void;
   back: () => void;
 }) {
-  const entry = entries.find((item) => item.id === detail);
+  const sections = menu();
+  const entry = sections.flatMap(section => [...section.items]).find(item => item.id === detail);
   const { prefs } = useAppearance();
+  const running = client.status.phase === "running";
   if (detail === "requests") return <Requests back={back} />;
   if (detail === "theme") return <ThemePanel back={back} />;
+  if (detail === "backup") return <Backup back={back} />;
+  if (detail === "access" || detail === "advanced") {
+    return <NetworkPanel access={detail === "access"} back={back} running={running || client.locked} />;
+  }
   if (entry) return (
-    <section className="page" data-stagger="">
+    <section className="page tools-page" data-stagger="">
       <DetailHeader title={entry.label} back={back} />
-      {detail === "about" ? <About /> : detail === "general" ? <General {...preferences} /> : (
-        <div className="empty-state my-auto pb-16">
-          <entry.Icon aria-hidden size={44} strokeWidth={1.4} className="text-muted" />
-          <p className="hint">此页面暂未开放</p>
-        </div>
-      )}
+      {detail === "resources" && <Resources client={client} />}
+      {detail === "usage" && <Usage running={running} />}
+      {detail === "language" && <LanguagePanel />}
+      {detail === "general" && <General {...preferences} />}
+      {detail === "disclaimer" && <Disclaimer />}
+      {detail === "about" && <About />}
     </section>
   );
 
   return (
     <section className="page settings" data-stagger="">
-      <PageTitle>设置</PageTitle>
+      <PageTitle>{t("设置", "Settings")}</PageTitle>
       {sections.map(({ title, items }) => (
         <section key={title} className="settings-section">
           <h2>{title}</h2>
@@ -85,13 +98,13 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
                 <button type="button" className="settings-row" onClick={() => open(id)}>
                   <Icon aria-hidden size={20} strokeWidth={1.8} />
                   <span className="flex-1 text-left">{label}</span>
-                  {id === "language" && <span className="text-sm text-muted">简体中文</span>}
+                  {id === "language" && <span className="text-sm text-muted">{languageNames()[language()]}</span>}
                   {id === "theme" && (
                     <span className="flex items-center gap-2 text-sm text-muted">
                       <span className="palette-sample" aria-hidden>
                         {prefs.colors.map((color, i) => <span key={i} style={{ background: color }} />)}
                       </span>
-                      {{ light: "浅色", dark: "深色", system: "跟随系统" }[prefs.mode]}
+                      {{ light: t("浅色", "Light"), dark: t("深色", "Dark"), system: t("跟随系统", "System") }[prefs.mode]}
                     </span>
                   )}
                   <ChevronRight aria-hidden size={17} />
@@ -129,55 +142,68 @@ function About() {
         <p className="hint">Android {version} · Mihomo 1.19.35</p>
       </div>
       <GlassCard material="tinted" className="bg-ice p-5 text-sm leading-relaxed">
-        VPN 在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。
+        {t("VPN 在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。", "The VPN runs on this device. Removing a profile also deletes its link and configuration from app storage.")}
       </GlassCard>
       <GlassButton
         size="lg" material="tinted" className="w-full bg-glacier text-accent"
-        icon={<ArrowUpRight />} aria-label="在 GitHub 上查看项目" onClick={() => void openRepository()}
+        icon={<ArrowUpRight />} aria-label={t("在 GitHub 上查看项目", "Open project on GitHub")} onClick={() => void openRepository()}
       >
         GitHub
       </GlassButton>
       <p className="select-text text-center text-sm text-muted">{repository}</p>
-      {failed && <p className="hint" role="alert">无法打开浏览器，请复制上方地址。</p>}
+      {failed && <p className="hint" role="alert">{t("无法打开浏览器，请复制上方地址。", "Copy the link above to your browser.")}</p>}
     </div>
   );
 }
 
-const tabs = "w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!";
 
-function General({
-  traffic,
-  setTraffic,
-  interval,
-  setInterval,
-}: Preferences) {
-  const { dark, ink } = useAppearance();
-  return (
-    <div className="block-section" data-stagger="">
-      <div className="grid pb-3 [&_[data-theme]]:justify-between">
-        <Switch
-          theme={dark ? "dark" : "light"}
-          color={ink}
-          label="主页显示实时流量"
-          labelSide="left"
-          size="lg"
-          checked={traffic}
-          onChange={setTraffic}
-        />
-      </div>
-      <h2>流量刷新频率</h2>
-      <div inert={!traffic} aria-disabled={!traffic}>
-        <GlassTabs
-          aria-label="流量刷新频率"
-          size="lg"
-          options={intervals}
-          value={interval}
-          className={tabs}
-          highlightClassName="bg-paper shadow-sm"
-          onValueChange={setInterval}
-        />
-      </div>
-      <p className="hint">离开主页后暂停流量刷新，不影响 VPN 连接。</p>
+function languageNames(): Record<Language, string> {
+  return { system: t("跟随系统", "System"), zh: "简体中文", en: "English" };
+}
+
+function LanguagePanel() {
+  const names = languageNames();
+  return <ul className="settings-list">
+    {(Object.keys(names) as Language[]).map(id =>
+      <li key={id}>
+        <button type="button" className="settings-row" aria-pressed={language() === id} onClick={() => chooseLanguage(id)}>
+          <span className="flex-1 text-left">{names[id]}</span>
+          {language() === id && <Check size={19} className="text-accent!" />}
+        </button>
+      </li>)}
+  </ul>;
+}
+
+function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
+  const [motion, setMotion] = useState(() => localStorage.getItem("motion") !== "off");
+  return <div className="tool-fields" data-stagger="">
+    <Toggle label={t("主页显示实时流量", "Show live traffic")} checked={traffic} set={setTraffic} />
+    <div className="tool-field" inert={!traffic} aria-disabled={!traffic}>
+      <h2>{t("流量刷新频率", "Traffic refresh rate")}</h2>
+      <Choices label={t("流量刷新频率", "Traffic refresh rate")} value={interval} onChange={setInterval}
+        choices={intervals.map(item => [item.value, item.label] as const)} />
+      <p className="hint">{t("离开主页后暂停实时速率刷新，流量统计继续累计。", "Live speed updates pause away from Home. Usage totals keep counting.")}</p>
     </div>
-  );
+    <Toggle label={t("页面切换动画", "Page transitions")} checked={motion} set={enabled => {
+      localStorage.setItem("motion", enabled ? "on" : "off");
+      setMotion(enabled);
+    }} />
+  </div>;
+}
+
+function Disclaimer() {
+  return <div className="tool-fields" data-stagger="">
+    <section className="tool-field">
+      <h2>{t("使用范围", "Intended use")}</h2>
+      <p>{t("本应用是本地代理客户端，不提供订阅或节点。请仅在获准使用的网络中连接，并遵守当地法律及网络管理要求。", "This client does not supply subscriptions or servers. Use it on authorized networks and follow applicable rules.")}</p>
+    </section>
+    <section className="tool-field">
+      <h2>{t("流量去向", "Traffic routing")}</h2>
+      <p>{t("VPN 处理受管应用的 IPv4 流量。节点运营方和 DNS 服务商可能看到连接信息，请仅使用可信配置。直连和排除的应用使用原网络。", "The VPN handles IPv4 traffic from included apps. Proxy and DNS operators may see connection metadata. Use trusted profiles. Direct and excluded traffic uses your underlying network.")}</p>
+    </section>
+    <section className="tool-field">
+      <h2>{t("本地数据", "Local data")}</h2>
+      <p>{t("配置原文可能包含密钥，请勿公开。请求记录和应用图标仅用于本机展示，断开后清除请求记录。每日流量统计可在设置中清空。", "Keep profile contents private. Requests and app icons are displayed locally. Requests are cleared on disconnect. You can clear daily usage in Settings.")}</p>
+    </section>
+  </div>;
 }

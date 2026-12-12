@@ -7,17 +7,18 @@ import { Profiles, AddProfile, ProfileSource } from "@/Profiles";
 import { Proxies } from "@/Nodes";
 import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
+import { t, useLocale } from "@/locale";
 import { intervals, useProxy } from "@/proxy";
 
 setGlassTempo("quick");
 
-const pages = [
-  { value: "home", title: "主页", Icon: House },
-  { value: "proxy", title: "代理", Icon: Waypoints },
-  { value: "profiles", title: "配置", Icon: FileSliders },
-  { value: "settings", title: "设置", Icon: Settings2 },
+const pages = () => [
+  { value: "home", title: t("主页", "Home"), Icon: House },
+  { value: "proxy", title: t("代理", "Proxies"), Icon: Waypoints },
+  { value: "profiles", title: t("配置", "Profiles"), Icon: FileSliders },
+  { value: "settings", title: t("设置", "Settings"), Icon: Settings2 },
 ] as const;
-type Page = (typeof pages)[number]["value"];
+type Page = ReturnType<typeof pages>[number]["value"];
 
 type Route = Page | "add" | `source:${string}` | SettingKey;
 
@@ -27,16 +28,18 @@ function tab(route: Route): Page {
   return "settings";
 }
 
-const navigation = pages.map(({ value, title, Icon }) => ({
+const navigation = () => pages().map(({ value, title, Icon }) => ({
   value,
   label: title,
   icon: <Icon aria-hidden />,
 }));
 
 const Home = memo(HomeScreen);
-const withoutProxy = navigation.filter((item) => item.value !== "proxy");
+
 
 export default function App() {
+  const locale = useLocale();
+  useLayoutEffect(() => { document.documentElement.lang = t("zh-CN", "en"); }, [locale]);
   const [{ page, shown }, setRoute] = useState<{ page: Route; shown: Route }>({
     page: "home", shown: "home",
   });
@@ -77,7 +80,7 @@ export default function App() {
   const { clearError } = client;
   const navigate = useCallback((next: Route) => {
     clearError();
-    const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const instant = localStorage.getItem("motion") === "off" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     // Detail navigation skips the outgoing fade. Every new route plays its own entrance.
     setRoute(({ shown }) => ({
       page: next,
@@ -103,7 +106,7 @@ export default function App() {
     <div className="scene shell" data-page={currentTab} data-route={shown}>
       <main>
         <AnimatedContent
-          key={shown}
+          key={locale + shown}
           className="pane"
           initialScrollTop={offsets.current.get(shown)}
           inert={exiting}
@@ -139,6 +142,7 @@ export default function App() {
           )}
           {currentTab === "settings" && (
             <Settings
+              client={client}
               key={shown === "requests" ? client.status.startedAt ?? 0 : undefined}
               detail={shown === "settings" ? undefined : shown as SettingKey}
               open={navigate}
@@ -158,11 +162,11 @@ export default function App() {
       )}
       {/* An expanded group can cross the tab bar while sliding into view.
           Keep the bar out of the glass tile's cached backdrop. */}
-      <nav aria-label="页面导航" data-glass-skip={shown === "proxy" ? "" : undefined}>
+      <nav aria-label={t("页面导航", "Navigation")} data-glass-skip={shown === "proxy" ? "" : undefined}>
         <GlassTabs
-          aria-label="页面"
+          aria-label={t("页面", "Pages")}
           size="lg"
-          options={profile ? navigation : withoutProxy}
+          options={navigation().filter(item => profile || item.value !== "proxy")}
           value={tab(page)}
           onValueChange={navigate}
           className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:flex-col [&_[role=radio]]:min-h-12 [&_[role=radio]]:gap-0.5! [&_[role=radio]]:px-1! [&_[role=radio]]:text-xs! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"

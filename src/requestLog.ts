@@ -1,3 +1,4 @@
+import { t } from "@/locale";
 import { useEffect, useMemo, useState } from "react";
 import { android, request, type RequestKind } from "@/proxy";
 
@@ -110,7 +111,7 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
         setProblem("");
         if (next.running) delay = 650;
       } catch {
-        if (!disposed) setProblem("读取请求失败");
+        if (!disposed) setProblem(t("读取请求失败", "Could not load requests"));
       } finally {
         pending = false;
         if (!disposed && !document.hidden) timer = window.setTimeout(poll, delay);

@@ -1,16 +1,17 @@
+import { t } from "@/locale";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export const intervals = [
-  { value: "1000", label: "每秒" },
-  { value: "2000", label: "每 2 秒" },
-  { value: "5000", label: "每 5 秒" },
+  { value: "1000", get label() { return t("每秒", "1 s"); } },
+  { value: "2000", get label() { return t("每 2 秒", "2 s"); } },
+  { value: "5000", get label() { return t("每 5 秒", "5 s"); } },
 ];
 
 export const modes = [
-  { value: "rule", label: "规则" },
-  { value: "global", label: "全局" },
-  { value: "direct", label: "直连" },
+  { value: "rule", get label() { return t("规则", "Rule"); } },
+  { value: "global", get label() { return t("全局", "Global"); } },
+  { value: "direct", get label() { return t("直连", "Direct"); } },
 ] as const;
 
 type Mode = (typeof modes)[number]["value"];
@@ -110,7 +111,7 @@ export function useProxy(trafficVisible: boolean) {
     } catch {
       if (version === revision.current) {
         setStatus(current => current ?? initial);
-        setError("无法读取代理状态，请重新打开应用。");
+        setError(t("无法读取代理状态，请重新打开应用。", "Cannot read VPN status. Reopen the app."));
       }
     }
   }, []);
@@ -118,7 +119,7 @@ export function useProxy(trafficVisible: boolean) {
   const run = useCallback(async (command: Command) => {
     if (pending.current) return false;
     if (!android) {
-      setError("请在 Android 应用中使用代理功能。");
+      setError(t("请在 Android 应用中使用代理功能。", "Use the Android app to connect."));
       return false;
     }
     ++revision.current;

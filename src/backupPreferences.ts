@@ -1,0 +1,54 @@
+import { intervals } from "@/proxy";
+import { language } from "@/locale";
+import { effects } from "@/theme/effects";
+import { isHex } from "@/theme/palette";
+
+// Only these preferences cross the backup boundary. No arbitrary storage
+// keys, photo blobs, activity records or transient WebView state.
+export function collectPreferences(appearance: object) {
+  return JSON.stringify({
+    appearance,
+    traffic: localStorage.getItem("traffic") ?? "on",
+    interval: localStorage.getItem("interval") ?? "1000",
+    language: language(),
+    motion: localStorage.getItem("motion") ?? "on",
+  });
+}
+
+export function parsePreferences(json: string) {
+  const prefs = JSON.parse(json);
+  const { appearance, traffic, interval, language, motion } = prefs;
+  const { mode, colors, background, intensity } = appearance;
+  const toggle = (value: unknown) => value === "on" || value === "off";
+  if (!toggle(traffic) || !toggle(motion) || !intervals.some(item => item.value === interval)
+    || !["system", "zh", "en"].includes(language) || !["system", "light", "dark"].includes(mode)
+    || ![...effects, "solid", "photo"].includes(background) || !Array.isArray(colors)
+    || colors.length < 1 || colors.length > 7 || !colors.every(isHex)
+    || !Number.isFinite(intensity) || intensity < 10 || intensity > 100
+    || typeof appearance.motion !== "boolean") throw new Error("invalid backup settings");
+  return {
+    appearance: JSON.stringify({ mode, colors, background, intensity, motion: appearance.motion }),
+    traffic, interval, language, motion,
+  } satisfies Record<string, string>;
+}
+
+// Commit the native index last. Roll back the original raw values (including
+// missing keys) if storage, validation or the final native write fails.
+export async function applyPreferences(values: ReturnType<typeof parsePreferences>, commit: () => Promise<unknown>) {
+  const before = new Map<string, string | null>();
+  try {
+    for (const [key, value] of Object.entries(values)) {
+      const old = localStorage.getItem(key);
+      if (old === value) continue;
+      localStorage.setItem(key, value);
+      before.set(key, old);
+    }
+    await commit();
+  } catch (error) {
+    for (const [key, old] of Array.from(before).reverse()) {
+      if (old === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, old);
+    }
+    throw error;
+  }
+}

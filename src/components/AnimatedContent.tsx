@@ -29,7 +29,7 @@ export default function AnimatedContent({
     const el = ref.current!;
     el.scrollTop = restored.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-    if (reduced.matches || document.hidden) return;
+    if (localStorage.getItem("motion") === "off" || reduced.matches || document.hidden) return;
 
     // Measure once after restoring the page. Large subscriptions should cost
     // only one tween per visible group, even when returning far down a list.

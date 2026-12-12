@@ -1,3 +1,4 @@
+import { t } from "@/locale";
 import { useEffect, type ReactNode } from "react";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { ChevronLeft } from "lucide-react";
@@ -26,7 +27,7 @@ export function DetailHeader({ title, back, children }: { title: string; back: (
   return (
     <header className="flex items-center gap-3">
       <GlassButton
-        aria-label="返回"
+        aria-label={t("返回", "Back")}
         icon={<ChevronLeft />}
         className="w-10 bg-ice px-0! text-ink"
         material="tinted"

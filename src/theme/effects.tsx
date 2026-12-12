@@ -1,17 +1,18 @@
+import { t } from "@/locale";
 import { lazy, type ComponentType } from "react";
 import DotGrid from "@/components/DotGrid";
 
 export const backgrounds = {
-  DotGrid: "点阵",
-  Aurora: "极光",
-  Silk: "丝绸",
-  Galaxy: "星河",
-  GradientBlinds: "光栅",
-  LineWaves: "流弦",
-  Iridescence: "虹彩",
-  LightRays: "晨光",
-  Waves: "波纹",
-  ShapeGrid: "蜂巢",
+  get DotGrid() { return t("点阵", "Dot grid"); },
+  get Aurora() { return t("极光", "Aurora"); },
+  get Silk() { return t("丝绸", "Silk"); },
+  get Galaxy() { return t("星河", "Galaxy"); },
+  get GradientBlinds() { return t("光栅", "Blinds"); },
+  get LineWaves() { return t("流弦", "Stripes"); },
+  get Iridescence() { return t("虹彩", "Prism"); },
+  get LightRays() { return t("晨光", "Rays"); },
+  get Waves() { return t("波纹", "Waves"); },
+  get ShapeGrid() { return t("蜂巢", "Hex grid"); },
 } as const;
 export type Effect = keyof typeof backgrounds;
 export type Background = Effect | "solid" | "photo";

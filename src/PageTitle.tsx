@@ -5,7 +5,7 @@ import WarpText from "@/components/WarpText";
 export const PageTitle = memo(function PageTitle({ children }: { children: string }) {
   return (
     <h1>
-      <WarpText text={children} />
+      {localStorage.getItem("motion") === "off" ? children : <WarpText text={children} />}
     </h1>
   );
 });

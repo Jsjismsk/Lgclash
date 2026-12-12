@@ -1,3 +1,4 @@
+import { t } from "@/locale";
 import {
   createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode,
 } from "react";
@@ -65,7 +66,7 @@ function useSettings() {
 
   useEffect(() => {
     try { localStorage.setItem("appearance", JSON.stringify(prefs)); }
-    catch { setError("本机存储不可用，主题仅在本次打开时生效。"); }
+    catch { setError(t("本机存储不可用，主题仅在本次打开时生效。", "Storage is unavailable. Changes will last until you close the app.")); }
   }, [prefs]);
 
   useEffect(() => {
@@ -105,7 +106,7 @@ function useSettings() {
       if (blob) setPhoto(URL.createObjectURL(blob));
       else setPrefs(prev => prev.background === "photo" ? { ...prev, background: defaults.background } : prev);
     }).catch(() => {
-      if (active) setError("无法读取本地背景图片。");
+      if (active) setError(t("无法读取本地背景图片。", "Could not load the background image."));
     }).finally(() => { if (active) setPending(false); });
     return () => { active = false; };
   }, []);
@@ -123,7 +124,7 @@ function useSettings() {
       }));
     } catch (cause) {
       setError(cause instanceof Error && !(cause instanceof DOMException)
-        ? cause.message : "无法保存背景，请检查可用空间后重试。");
+        ? cause.message : t("无法保存背景，请检查可用空间后重试。", "Could not save the background. Check available storage and try again."));
     } finally {
       setPending(false);
     }
