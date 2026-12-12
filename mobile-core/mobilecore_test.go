@@ -36,6 +36,27 @@ func TestValidate(t *testing.T) {
 	}
 }
 
+func TestLocalAddressRules(t *testing.T) {
+	rules := []string{
+		"GEOIP,private,DIRECT,no-resolve",
+		"SRC-GEOIP, PRIVATE ,Local",
+		"GEOIP,CN,Local",
+		"DOMAIN,private,DIRECT",
+	}
+	useLocalAddressRules(rules)
+	want := []string{
+		"GEOIP,LAN,DIRECT,no-resolve",
+		"SRC-GEOIP,LAN,Local",
+		"GEOIP,CN,Local",
+		"DOMAIN,private,DIRECT",
+	}
+	for i := range want {
+		if rules[i] != want[i] {
+			t.Errorf("got %q, want %q", rules[i], want[i])
+		}
+	}
+}
+
 func TestDefaultGlobalSelection(t *testing.T) {
 	for name, profile := range map[string]string{
 		"Main": strings.Replace(sample, "proxy-groups:\n", "proxy-groups:\n  - {name: Main, type: select, proxies: [自动选择]}\n", 1),

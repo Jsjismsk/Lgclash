@@ -8,15 +8,22 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import java.util.UUID
+import java.util.zip.GZIPInputStream
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
 
 internal class ProxyError(message: String) : Exception(message)
 
 // Each import is staged separately. Only the small, atomically written pointer selects
 // a profile, so a failed download or validation never overwrites the active profile.
 internal class ProfileStore(context: Context) {
+    private val assets = context.assets
     private val root = File(context.noBackupFilesDir, "profiles").apply { mkdirs() }
     private val pointer = AtomicFile(File(root, "current.json"))
     private var settings = try {
@@ -51,6 +58,14 @@ internal class ProfileStore(context: Context) {
             fetchYaml(url)
         } catch (error: ProxyError) {
             throw error
+        } catch (_: UnknownHostException) {
+            throw ProxyError("无法解析订阅域名，请检查网络和 DNS 设置。")
+        } catch (_: SocketTimeoutException) {
+            throw ProxyError("连接订阅服务器超时，请稍后重试或切换网络。")
+        } catch (_: SSLException) {
+            throw ProxyError("订阅服务器的 HTTPS 安全连接失败，请检查证书和设备时间。")
+        } catch (_: ConnectException) {
+            throw ProxyError("无法连接订阅服务器，请检查端口和网络。")
         } catch (_: Exception) {
             throw ProxyError("下载失败，请检查网络和订阅链接。")
         }
@@ -59,10 +74,11 @@ internal class ProfileStore(context: Context) {
         val previous = active
         try {
             check(home.mkdirs())
+            installGeoData(home)
             val groups = try {
                 JSONArray(Mobilecore.validate(yaml, home.absolutePath))
             } catch (_: Exception) {
-                throw ProxyError("配置校验失败，请使用完整的 Mihomo YAML 配置并检查规则和节点。")
+                throw ProxyError("配置已下载，但 Mihomo 校验失败。请检查 YAML 格式、节点、规则和外部资源。")
             }
             File(candidate, "config.yaml").writeText(yaml)
             File(candidate, "groups.json").writeText(groups.toString())
@@ -106,9 +122,11 @@ internal class ProfileStore(context: Context) {
 
     fun start(fd: Int, protector: mobilecore.Protector) {
         val folder = active ?: throw ProxyError("请先导入配置。")
+        val home = File(folder, "core")
+        installGeoData(home)
         Mobilecore.start(
             File(folder, "config.yaml").readText(),
-            File(folder, "core").absolutePath,
+            home.absolutePath,
             fd.toLong(), protector, mode
         )
         // Remote providers populate their options only after the core starts.
@@ -133,6 +151,33 @@ internal class ProfileStore(context: Context) {
         }
     }
 
+    // ParseRawConfig eagerly fetches missing databases, before the VPN can
+    // connect. Seed each staged profile before validation and support upgrades.
+    private fun installGeoData(home: File) {
+        for (name in listOf("GeoSite.dat", "Country.mmdb")) {
+            val file = File(home, name)
+            if (file.isFile) continue
+            if (name == "Country.mmdb" && File(home, "geoip.metadb").isFile) continue
+            val target = AtomicFile(file)
+            try {
+                val out = target.startWrite()
+                try {
+                    // Android's resource merger strips the .gz suffix and
+                    // inflates the data. The .gzip assets stay byte-for-byte intact.
+                    assets.open("geo/$name.gzip").use { source ->
+                        GZIPInputStream(source).use { it.copyTo(out) }
+                    }
+                    target.finishWrite(out)
+                } catch (error: Exception) {
+                    target.failWrite(out)
+                    throw error
+                }
+            } catch (_: IOException) {
+                throw ProxyError("无法写入内置分流数据库，请检查可用存储空间。")
+            }
+        }
+    }
+
     private fun persist(replacement: JSONObject) {
         pointer.replace(replacement.toString())
         settings = replacement
@@ -150,7 +195,9 @@ internal class ProfileStore(context: Context) {
     }
 
     private fun secureUrl(value: String): URL {
-        val url = try { URL(value.trim()) } catch (_: Exception) { null }
+        // The WebView normalizes the first URL. Refreshes from older app
+        // versions and redirect targets may still contain Unicode paths.
+        val url = try { URL(URL(value.trim()).toURI().toASCIIString()) } catch (_: Exception) { null }
         if (url == null || url.protocol != "https" || url.host.isBlank() || url.userInfo != null) {
             throw ProxyError("请输入有效的 HTTPS 订阅链接。")
         }
@@ -165,11 +212,11 @@ internal class ProfileStore(context: Context) {
             if (SystemClock.elapsedRealtime() >= deadline) throw ProxyError("下载配置超时。")
             val connection = url.openConnection() as HttpsURLConnection
             try {
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 10_000
+                connection.connectTimeout = 15_000
+                connection.readTimeout = 15_000
                 connection.instanceFollowRedirects = false
                 connection.useCaches = false
-                connection.setRequestProperty("User-Agent", "mihomo/LiquidGlassProxy")
+                connection.setRequestProperty("User-Agent", "mihomo/1.19.35")
                 val status = connection.responseCode
                 if (status in setOf(301, 302, 303, 307, 308)) {
                     val location = connection.getHeaderField("Location") ?: throw ProxyError("重定向地址无效。")
@@ -191,6 +238,9 @@ internal class ProfileStore(context: Context) {
                 }
                 val yaml = data.toString("UTF-8").removePrefix("\uFEFF")
                 if (yaml.isBlank()) throw ProxyError("服务器返回的配置为空。")
+                if (yaml.trimStart().startsWith("<")) {
+                    throw ProxyError("服务器返回了网页，请检查订阅链接是否有效。")
+                }
                 return yaml
             } finally {
                 connection.disconnect()

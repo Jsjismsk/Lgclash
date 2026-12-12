@@ -13,10 +13,19 @@ mise exec -- ./build-android.sh
 
 ## 运行约定
 
-- 一个进程只运行一个 Mihomo 实例。先停止代理再校验新配置。校验可能需要下载 Mihomo 的 GeoIP 或 GeoSite 数据。
+- 一个进程只运行一个 Mihomo 实例。先停止代理再校验新配置。
 - 接受含节点或提供器的 Mihomo YAML。提供器支持内联数据或 HTTPS，单次下载限制为 16 MiB。应用接管监听端口、控制器、证书信任、TUN 和运行模式。没有规则时使用 `MATCH,GLOBAL`。
 - Android 负责建立 IPv4 VPN，地址为 `172.19.0.1/30`，DNS 为 `172.19.0.2`，MTU 为 1500。Go 使用复制的文件描述符，停止后由 Kotlin 关闭原描述符。应用通过 `VpnService.protect` 保护外连套接字。
 - 代理组接口只返回可手动选择的可见组。远程提供器的节点在启动时加载。流量统计以本次连接累计的字节数为准。
+
+## 内置分流数据
+
+Android 在校验新配置前，将 `app/src/main/assets/geo/` 下的数据库解压到候选配置的私有目录。旧配置启动时只补齐缺失的文件。为了保留 gzip 文件原名，Android 资源使用 `.gzip` 扩展名。
+
+- [GeoSite.dat](https://github.com/MetaCubeX/meta-rules-dat/tree/7861fb5f47989d7d3b438d78cd139c5e28fd3a7b) 提供域名分类。
+- [IP Geolocation by DB-IP](https://db-ip.com/) 提供 2026 年 12 月版 [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite)，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。国家库不含特殊分组，使用该库时顶层和子规则中的 `GEOIP,private`、`SRC-GEOIP,private` 交由 Mihomo 的 LAN 匹配器处理。其他非国家标签需要对应的专用数据。
+
+数据库随版本更新。更新文件时同步核对 `geodata_test.go` 中的原始文件 SHA-256、来源和许可说明。显式设置 `geodata-mode: true` 的配置仍使用 Mihomo 的 GeoIP.dat 机制。
 
 ## 验证范围
 

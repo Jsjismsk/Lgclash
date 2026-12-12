@@ -34,7 +34,7 @@ export function Profiles({ client, goHome }: { client: ProxyClient; goHome: () =
       setInvalid(true);
       return;
     }
-    if (await run({ action: "importProfile", url: source })) {
+    if (await run({ action: "importProfile", url: parsed.href })) {
       setUrl("");
       goHome();
     }

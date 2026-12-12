@@ -29,6 +29,12 @@ func parseProfile(text, home string) (cfg *config.Config, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, err := os.Stat(filepath.Join(home, "Country.mmdb")); err == nil && !raw.GeodataMode {
+		useLocalAddressRules(raw.Rule)
+		for _, rules := range raw.SubRules {
+			useLocalAddressRules(rules)
+		}
+	}
 	// ParseRawConfig topologically sorts groups in place. Preserve the user's
 	// first policy group before that sort.
 	var preferred string
@@ -52,6 +58,21 @@ func parseProfile(text, home string) (cfg *config.Config, err error) {
 		_ = sel.Set(preferred)
 	}
 	return cfg, nil
+}
+
+// Country-only MMDBs have no "private" pseudo-country. Delegate those
+// matches to Mihomo's built-in LAN check instead of looking up a country.
+func useLocalAddressRules(rules []string) {
+	for i, rule := range rules {
+		parts := strings.SplitN(rule, ",", 3)
+		if len(parts) != 3 || !strings.EqualFold(strings.TrimSpace(parts[1]), "private") {
+			continue
+		}
+		switch strings.ToUpper(strings.TrimSpace(parts[0])) {
+		case "GEOIP", "SRC-GEOIP":
+			rules[i] = parts[0] + ",LAN," + parts[2]
+		}
+	}
 }
 
 func sanitized(text string) (*config.RawConfig, error) {
