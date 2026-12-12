@@ -148,6 +148,8 @@ export function useProxy(trafficVisible: boolean) {
     reload,
     busy: busy?.action,
     busyId: busy && "id" in busy ? busy.id : undefined,
+    // The tab follows the tap immediately. Only a native reply commits the mode.
+    pendingMode: busy?.action === "setMode" ? busy.mode : undefined,
     locked: !!busy || transitioning,
     error: error || status.error,
     clearError,

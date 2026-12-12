@@ -187,7 +187,7 @@ export function Home({
             aria-label="代理模式"
             size="lg"
             options={modes}
-            value={status.mode}
+            value={client.pendingMode ?? status.mode}
             className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-2! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
             highlightClassName="bg-white shadow-sm"
             onValueChange={(mode) => {
