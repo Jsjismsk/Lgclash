@@ -1,72 +1,128 @@
-import { t } from "@/locale";
-import { lazy, type ComponentType } from "react";
+import { lazy, useMemo, type ComponentType } from "react";
 import DotGrid from "@/components/DotGrid";
+import { effects, type Effect } from "./catalog";
 
-export const backgrounds = {
-  get DotGrid() { return t("点阵", "Dot grid"); },
-  get Aurora() { return t("极光", "Aurora"); },
-  get Silk() { return t("丝绸", "Silk"); },
-  get Galaxy() { return t("星河", "Galaxy"); },
-  get GradientBlinds() { return t("光栅", "Blinds"); },
-  get LineWaves() { return t("流弦", "Stripes"); },
-  get Iridescence() { return t("虹彩", "Prism"); },
-  get LightRays() { return t("晨光", "Rays"); },
-  get Waves() { return t("波纹", "Waves"); },
-  get ShapeGrid() { return t("蜂巢", "Hex grid"); },
-} as const;
-export type Effect = keyof typeof backgrounds;
-export type Background = Effect | "solid" | "photo";
-export const effects = Object.keys(backgrounds) as Effect[];
+// Every registry component (and its CSS) is a separate, local Vite chunk.
+type Props = Record<string, unknown>;
+const files = import.meta.glob<{ default: ComponentType<Props> }>("../components/backgrounds/*.jsx");
+const scenes = Object.fromEntries(effects.map(name => [
+  name, name === "DotGrid" ? DotGrid : lazy(files[`../components/backgrounds/${name}.jsx`]),
+]));
 
-// Each official registry component and its CSS are a separate, local Vite chunk.
-const files = import.meta.glob<{ default: ComponentType<Record<string, unknown>> }>(
-  "../components/backgrounds/*.jsx",
-);
-const load = (name: Exclude<Effect, "DotGrid">) => lazy(files[`../components/backgrounds/${name}.jsx`]);
-const Aurora = load("Aurora");
-const Silk = load("Silk");
-const Galaxy = load("Galaxy");
-const GradientBlinds = load("GradientBlinds");
-const LineWaves = load("LineWaves");
-const Iridescence = load("Iridescence");
-const LightRays = load("LightRays");
-const Waves = load("Waves");
-const ShapeGrid = load("ShapeGrid");
+function mix(a: string, b: string, amount: number) {
+  return "#" + [1, 3, 5].map(i => {
+    const from = parseInt(a.slice(i, i + 2), 16);
+    const to = parseInt(b.slice(i, i + 2), 16);
+    return Math.round(from + (to - from) * amount).toString(16).padStart(2, "0");
+  }).join("");
+}
 
-export function EffectScene({ name, dark, accent }: { name: Effect; dark: boolean; accent: string }) {
-  // Cap fragment work on high-density phones. Line art gets the finer raster.
+// Take the first swatch as the focal color. Fixed-size gradients sample the
+// ordered ramp from end to end, including when there is only one swatch.
+function sceneProps(name: Effect, dark: boolean, palette: string[]): Props {
+  const color = palette[0];
+  const paper = dark ? "#10141c" : "#ffffff";
+  const light = mix(color, "#ffffff", 0.64);
+  const shade = mix(color, "#061027", 0.56);
+  const colors = palette.length > 1 ? palette : [color, light, shade];
+  // Some shaders truncate their color array. Sample first so the far end
+  // of the palette is still represented at each shader's native limit.
+  const stops = (limit: number) => colors.length <= limit ? colors :
+    Array.from({ length: limit }, (_, i) => colors[Math.round(i * (colors.length - 1) / (limit - 1))]);
+  const last = colors[colors.length - 1];
+  const mid = colors.length === 2 ? mix(color, last, 0.5) : colors[Math.floor(colors.length / 2)];
+  const highlight = mix(mid, "#ffffff", 0.55);
+  const theme = dark ? "dark" : "light";
   const shared = { intro: false, lightMode: !dark };
+  const gl = { ...shared, dpr: 1 };
+  const capped = { ...shared, maxDevicePixelRatio: 1 };
   switch (name) {
-    case "DotGrid":
-      return <DotGrid dotSize={3} gap={19} shockRadius={340} clickShock
-        baseColor={dark ? "#354256" : "#cdd7e6"}
-        activeColor={accent} />;
-    case "Aurora":
-      return <Aurora {...shared} dpr={1} speed={0.62} height={0.67} layers={2}
-        colorStops={["#7043ff", "#26dbcf", "#4571fa", "#ed77da"]} />;
-    case "Silk":
-      return <Silk {...shared} dpr={1} color="#8470ef" sheenColor="#efb5fa"
-        scale={1.38} rotation={0.36} speed={2.8} sheen={0.82} />;
-    case "Galaxy":
-      return <Galaxy {...shared} dpr={1} starColors={["#739eff", "#ecbaff", "#66e8ef"]}
-        starSize={1.55} layers={3} speed={0.46} rotationSpeed={0.035} />;
-    case "GradientBlinds":
-      return <GradientBlinds {...shared} dpr={1} angle={24} noise={0.08} speed={0.56}
-        blindCount={13} blindMinWidth={16} gradientColors={["#1276bc", "#47bcda", "#ec9897", "#ffc775"]} />;
-    case "LineWaves":
-      return <LineWaves {...shared} maxDevicePixelRatio={1.5} lineCount={38}
-        lineWidth={1.7} color1="#36cfb9" color2="#7f82fc" color3="#72c8ec" />;
-    case "Iridescence":
-      return <Iridescence speed={0.46} resolution={0.55} detail={6}
-        saturation={dark ? 1.65 : 0.8} brightness={dark ? 0.68 : 1.25} />;
-    case "LightRays":
-      return <LightRays {...shared} maxDevicePixelRatio={1} raysOrigin="top-left"
-        raysColor="#ffb062" rayLength={2.5} raysSpeed={0.62} lightSpread={0.9} />;
-    case "Waves":
-      return <Waves {...shared} dpr={1.5} lineColor={dark ? "#4fd9d2" : "#078878"}
-        accentColor={accent} rotation={-0.5} spacing={17} lineWidth={1.4} speed={0.56} />;
-    case "ShapeGrid":
-      return <ShapeGrid shape="hexagon" cellSize={34} dpr={1.5} lineWidth={1.2}
-        lineColor={dark ? "#899fea" : "#576fca"} hoverColor={accent} speed={0.2} fade={0} intro={false} />;
+    case "DotGrid": return { dotSize: 3, gap: 19, shockRadius: 340, clickShock: true,
+      baseColor: mix(paper, last, dark ? 0.46 : 0.22), activeColor: color };
+    case "Aurora": return { ...gl, speed: 0.62, height: 0.67, layers: 2, colorStops: stops(5) };
+    case "Silk": return { ...gl, scale: 1.38, rotation: 0.36, speed: 2.8, sheen: 0.82, color, sheenColor: last };
+    case "Galaxy": return { ...gl, starColors: stops(4), starSize: 1.55, layers: 3, speed: 0.46, rotationSpeed: 0.035 };
+    case "GradientBlinds": return { ...gl, angle: 24, noise: 0.08, speed: 0.56, blindCount: 13, blindMinWidth: 16,
+      gradientColors: colors, lightColor: highlight };
+    case "LineWaves": return { ...shared, maxDevicePixelRatio: 1.5, lineCount: 38, lineWidth: 1.7,
+      color1: color, color2: mid, color3: last };
+    case "Iridescence": return { color: light, speed: 0.46, resolution: 0.55, detail: 6,
+      saturation: dark ? 1.65 : 0.8, brightness: dark ? 0.68 : 1.25 };
+    case "LightRays": return { ...capped, raysOrigin: "top-left", raysColor: color, rayLength: 2.5,
+      raysSpeed: 0.62, lightSpread: 0.9 };
+    case "Waves": return { ...shared, dpr: 1.5, lineColor: color, accentColor: last,
+      rotation: -0.5, spacing: 17, lineWidth: 1.4, speed: 0.56 };
+    case "ShapeGrid": return { shape: "hexagon", cellSize: 34, dpr: 1.5, lineWidth: 1.2,
+      lineColor: color, hoverColor: last, hoverFillColor: mid, speed: 0.2, fade: 0, intro: false };
+    case "Beams":
+    case "DarkVeil":
+    case "Lightning":
+    case "PixelSnow":
+    case "Plasma":
+    case "Radar":
+    case "RippleGrid":
+    case "Topography": return { ...gl, color };
+    case "LiquidChrome": return { ...capped, color };
+    case "GradientWaves": return { ...gl, horizonColor: color, waveColor: last, crestColor: highlight };
+    case "Heatwave": return { intro: false, dpr: 1, colors, fill: dark ? 0.5 : 0.16 };
+    case "LightPillar": return { ...shared, topColor: color, bottomColor: last, resolution: 0.6, mixBlendMode: "normal" };
+    case "LightTunnel": return { ...gl, cableColor: color, pulseColor: mid, tunnelColor: last, cableCount: 36 };
+    case "Lightfall": return { ...gl, colors, backgroundColor: mix(paper, last, 0.15) };
+    case "MagicRings": return { theme, color, colorTwo: last, intro: false, maxDevicePixelRatio: 1 };
+    case "Orb": return { intro: false, dpr: 1, colors: [color, mid, last], backgroundColor: paper };
+    case "Prism": return { ...gl, colors };
+    case "PrismaticBurst": return { ...gl, colors, resolution: 0.65 };
+    case "SideRays": return { ...capped, rayColor1: color, rayColor2: last };
+    case "SoftAurora": return { ...shared, color1: color, color2: last };
+    case "Balatro": return { ...capped, color1: color, color2: last, color3: mix(paper, mid, 0.35) };
+    case "ColorBends": return { colors, noise: 0.08 };
+    case "Ferrofluid": return { ...gl, colors: [color, mid, last] };
+    case "Grainient":
+    case "FluxLines":
+    case "LineSpiral":
+    case "GradientASCII":
+    case "NeonGlyphs": return { ...gl, colors };
+    case "LiquidEther": return { ...capped, colors, resolution: 0.42 };
+    case "MoltenMetal": return { ...gl, colors: stops(5), coreColor: highlight };
+    case "WebThreads": return { ...gl, colors: stops(6), coreColor: highlight };
+    case "PlasmaWave": return { ...gl, colors: [color, last], quality: 0.65 };
+    case "SlicedWaves":
+    case "Scanner": return { ...gl, color1: color, color2: mid, color3: last };
+    case "AeroShards": return { ...gl, shardColor: color, accentColor: last, count: 640 };
+    case "Antigravity": return { ...capped, colors, count: 750 };
+    case "Ballpit": return { intro: false, dpr: 1, colors, lightColor: highlight, count: 90 };
+    case "DotField": return { ...capped, gradientFrom: color, gradientTo: last, glowColor: highlight };
+    case "GhostFibers": return { ...gl, glowColor: color, lineColor: mid, secondaryColor: last };
+    case "Hyperspeed": return { theme, tailColors: colors, headColors: [...colors].reverse(), poleColors: [mid, color],
+      roadColor: mix(paper, last, 0.12), lineColor: mid };
+    case "Particles": return { ...shared, particleColors: colors, pixelRatio: 1, particleCount: 700, particleBaseSize: 170 };
+    case "PixelBlast": return { ...gl, color, accentColor: last, autoRipple: 0.3 };
+    case "FloatingLines": return { ...gl, linesGradient: colors, lineCount: 6 };
+    case "MagnetLines": return { intro: false, maxDevicePixelRatio: 1.5, lineColor: color, accentColor: last, idle: true };
+    case "MicroSlats": return { intro: false, color, glintColor: highlight, backgroundColor: paper };
+    case "PatternWaves": return { intro: false, color, backgroundColor: paper };
+    case "ShapeWaves": return { intro: false, color, hoverColor: last, backgroundColor: paper, brightness: 0.75 };
+    case "Threads": return { color, accentColor: last, lineCount: 56 };
+    case "AcidSquares": return { ...gl, color: mix(paper, mid, 0.1), accentColor: color, secondaryColor: last };
+    case "CRTWarp": return { ...gl, color, backgroundColor: mix(paper, last, 0.1) };
+    case "Dither": return { intro: false, dpr: 1, waveColor: color, backgroundColor: paper, palette: [paper, ...colors] };
+    case "EvilEye": return { lightMode: !dark, eyeColor: color, backgroundColor: paper };
+    case "FaultyTerminal": return { dpr: 1, lightMode: !dark, tint: color, pageLoadAnimation: false, flickerAmount: 0 };
+    case "GridMotion": return { theme, rows: 6, gap: 8, dim: 0.1, tileColor: paper, textColor: color,
+      items: colors.map((swatch, i) => <span key={i} style={{ width: "100%", height: "100%",
+        background: `linear-gradient(${i * 45}deg, ${swatch}, ${colors[(i + 1) % colors.length]})` }} />) };
+    case "GridScan": return { ...gl, linesColor: mix(paper, last, 0.55), scanColor: color };
+    case "HoloMosaic": return { ...gl, color: mix(paper, last, 0.1), metalColor: color };
+    case "LetterGlitch": return { ...gl, glitchColors: colors, baseColor: color, baseOpacity: 0.36, backgroundColor: paper };
   }
+}
+
+export function EffectScene({ name, dark, colors, onError }: {
+  name: Effect; dark: boolean; colors: string[]; onError?: () => void;
+}) {
+  const Scene = scenes[name];
+  const props = useMemo(() => sceneProps(name, dark, colors), [name, dark, colors]);
+  return name === "AeroShards" || name === "ShapeWaves" || name === "LiquidEther"
+    ? <Scene {...props} onError={onError} />
+    : <Scene {...props} />;
 }

@@ -1,6 +1,6 @@
 import { intervals } from "@/proxy";
 import { language } from "@/locale";
-import { effects } from "@/theme/effects";
+import { effects } from "@/theme/catalog";
 import { isHex } from "@/theme/palette";
 
 // Only these preferences cross the backup boundary. No arbitrary storage

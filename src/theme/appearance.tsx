@@ -4,7 +4,7 @@ import {
 } from "react";
 import { android, request } from "@/proxy";
 import { defaultColors, paletteRoles, readColors, readableColor } from "./palette";
-import { effects, type Background } from "./effects";
+import { effects, type Background } from "./catalog";
 import { loadWallpaper, removeWallpaper, saveWallpaper } from "./wallpaper";
 
 export type Mode = "system" | "light" | "dark";
