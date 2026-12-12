@@ -122,6 +122,10 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 		}
 	}
 	statistic.DefaultManager.ResetStatistic()
+	resetHistory(true)
+	if resolver.DefaultService != nil {
+		resolver.DefaultService = requestDNS{resolver.DefaultService}
+	}
 	device, err = openDevice(int(fd))
 	if err != nil {
 		return errors.New("无法启动 VPN 网络接口")
@@ -137,6 +141,7 @@ func Stop() {
 }
 
 func stopLocked() {
+	resetHistory(false)
 	cancelDelayLocked()
 	defer guard.Store(nil)
 	if active == nil {

@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -95,6 +96,19 @@ func TestVpnDNS(t *testing.T) {
 	if answer.Id != query.Id || len(answer.Answer) != 1 || !answer.Answer[0].(*dns.A).A.Equal(net.IPv4(192, 0, 2, 5)) {
 		t.Fatalf("unexpected DNS response: %v", answer)
 	}
+	log := readRequests(t, "dns", 0)
+	if log.NormalCount != 0 || log.DNSCount != 1 || len(*log.Items) != 1 {
+		t.Fatalf("unexpected TUN DNS snapshot: %+v", log)
+	}
+	e := (*log.Items)[0]
+	if e.Host != "test.invalid" || e.QueryType != "A" || e.Status != "NOERROR" || len(e.Answers) != 1 || e.Answers[0] != "192.0.2.5" {
+		t.Fatalf("unexpected DNS record: %+v", e)
+	}
+	Stop()
+	stopped := readRequests(t, "dns", log.Revision)
+	if stopped.Running || stopped.DNSCount != 0 || len(*stopped.Items) != 0 {
+		t.Fatal("DNS history survived stop")
+	}
 }
 
 func TestVpnLifecycle(t *testing.T) {
@@ -128,7 +142,13 @@ func TestVpnLifecycle(t *testing.T) {
 }
 
 func TestMihomoConnect(t *testing.T) {
+	localConnect(t, nil)
+}
+
+func localConnect(t *testing.T, checkActive func()) {
 	// Terminate CONNECT locally. No traffic leaves the test machine.
+	ready := make(chan struct{})
+	releaseServer := sync.OnceFunc(func() { close(ready) })
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "CONNECT" || r.Host != "test.invalid:443" {
 			t.Errorf("unexpected request %s %s", r.Method, r.Host)
@@ -148,8 +168,10 @@ func TestMihomoConnect(t *testing.T) {
 			return
 		}
 		io.WriteString(c, "pong")
+		<-ready
 	}))
 	defer proxy.Close()
+	defer releaseServer()
 
 	_, port, _ := net.SplitHostPort(proxy.Listener.Addr().String())
 	profile := fmt.Sprintf("proxies: [{name: Local, type: http, server: 127.0.0.1, port: %s}]", port)
@@ -177,6 +199,10 @@ func TestMihomoConnect(t *testing.T) {
 	if _, err := io.ReadFull(client, reply); err != nil || string(reply) != "pong" {
 		t.Fatalf("bad proxy response: %q %v", reply, err)
 	}
+	if checkActive != nil {
+		checkActive()
+	}
+	releaseServer()
 	client.Close()
 	select {
 	case <-done:

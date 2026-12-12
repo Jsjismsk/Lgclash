@@ -61,7 +61,11 @@ type DelayCommand =
   | { action: "startDelayTest"; group: string; name: string }
   | { action: "delayResults" | "cancelDelayTest"; id: string };
 
+export type RequestKind = "normal" | "dns";
+
 type Query =
+  | { action: "requestLog"; kind: RequestKind; revision: number }
+  | { action: "clearRequestLog"; kind: RequestKind }
   | { action: "stats" | "status" | "openRepository" }
   | { action: "profileSource"; id: string }
   | { action: "setAppearance"; mode: "system" | "light" | "dark" };

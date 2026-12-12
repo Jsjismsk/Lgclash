@@ -12,6 +12,7 @@ import { DetailHeader } from "@/Detail";
 import { android, intervals, request } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
 import { ThemePanel } from "@/theme/ThemePanel";
+import { Requests } from "@/Requests";
 
 const sections = [
   {
@@ -58,6 +59,7 @@ export function Settings({ detail, open, back, ...preferences }: Preferences & {
 }) {
   const entry = entries.find((item) => item.id === detail);
   const { prefs } = useAppearance();
+  if (detail === "requests") return <Requests back={back} />;
   if (detail === "theme") return <ThemePanel back={back} />;
   if (entry) return (
     <section className="page" data-stagger="">

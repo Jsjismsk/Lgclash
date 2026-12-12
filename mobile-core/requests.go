@@ -1,0 +1,268 @@
+package mobilecore
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/metacubex/mihomo/component/resolver"
+	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/tunnel/statistic"
+	"github.com/miekg/dns"
+)
+
+const requestLimit = 300
+
+// Keep only presentation fields. Never retain a tracker, metadata, raw DNS
+// packet, DNS text record, URL, or the underlying dial/resolver error.
+type requestEntry struct {
+	ID          string   `json:"id"`
+	Time        int64    `json:"time"`
+	Host        string   `json:"host"`
+	Status      string   `json:"status"`
+	Network     string   `json:"network,omitempty"`
+	Source      string   `json:"source,omitempty"`
+	Destination string   `json:"destination,omitempty"`
+	Rule        string   `json:"rule,omitempty"`
+	Chains      []string `json:"chains,omitempty"`
+	Upload      int64    `json:"upload,omitempty"`
+	Download    int64    `json:"download,omitempty"`
+	Duration    int64    `json:"duration"`
+	QueryType   string   `json:"queryType,omitempty"`
+	Answers     []string `json:"answers,omitempty"`
+}
+
+type requestSnapshot struct {
+	Running     bool             `json:"running"`
+	Revision    int64            `json:"revision"`
+	NormalCount int              `json:"normalCount"`
+	DNSCount    int              `json:"dnsCount"`
+	Items       *[]*requestEntry `json:"items,omitempty"`
+}
+
+// Slots are immutable once published. Encoding a snapshot doesn't block the
+// VPN, even if a connection closes while the JSON encoder is reading it.
+type requestRing struct {
+	slots    [requestLimit]*requestEntry
+	next     int
+	size     int
+	revision int64
+	since    time.Time
+}
+
+var history struct {
+	sync.Mutex
+	running bool
+	normal  requestRing
+	dns     requestRing
+}
+
+func (r *requestRing) clear() {
+	*r = requestRing{revision: r.revision + 1, since: time.Now()}
+}
+
+func resetHistory(running bool) {
+	history.Lock()
+	defer history.Unlock()
+	history.running = running
+	history.normal.clear()
+	history.dns.clear()
+}
+
+// The cutoff also covers in-flight DNS lookups and dials that started before
+// the user cleared a list or disconnected.
+func (r *requestRing) add(start time.Time, entry *requestEntry) int {
+	history.Lock()
+	defer history.Unlock()
+	if !history.running || start.Before(r.since) {
+		return -1
+	}
+	r.revision++
+	if entry.ID == "" {
+		entry.ID = strconv.FormatInt(r.revision, 10)
+	}
+	slot := r.next
+	r.slots[slot] = entry
+	r.next = (slot + 1) % requestLimit
+	r.size = min(r.size+1, requestLimit)
+	return slot
+}
+
+// Read atomic byte totals only when the normal list is actually requested.
+// The relay completion hook supplies final totals after tracker removal.
+func (r *requestRing) refreshTotals() {
+	for i, e := range r.slots[:r.size] {
+		if e.Status != "active" {
+			continue
+		}
+		t := statistic.DefaultManager.Get(e.ID)
+		if t == nil {
+			continue
+		}
+		info := t.Info()
+		up, down := info.UploadTotal.Load(), info.DownloadTotal.Load()
+		if up != e.Upload || down != e.Download {
+			updated := *e
+			updated.Upload, updated.Download = up, down
+			r.slots[i] = &updated
+			r.revision++
+		}
+	}
+}
+
+// RequestLog reads one newest-first list. A matching nonzero revision elides
+// the array while counts for both tabs and the current session remain available.
+func RequestLog(kind string, revision int64) string {
+	history.Lock()
+	r := &history.normal
+	if kind == "dns" {
+		r = &history.dns
+	} else if kind == "normal" {
+		r.refreshTotals()
+	} else {
+		history.Unlock()
+		return `{"running":false,"revision":0,"normalCount":0,"dnsCount":0,"items":[]}`
+	}
+	snapshot := requestSnapshot{Running: history.running, Revision: r.revision,
+		NormalCount: history.normal.size, DNSCount: history.dns.size}
+	if revision == 0 || revision != r.revision {
+		items := make([]*requestEntry, r.size)
+		for i := range items {
+			items[i] = r.slots[(r.next-1-i+requestLimit)%requestLimit]
+		}
+		snapshot.Items = &items
+	}
+	history.Unlock()
+	data, _ := json.Marshal(snapshot)
+	return string(data)
+}
+
+// ClearRequestLog forgets one kind of request without touching the network.
+func ClearRequestLog(kind string) {
+	history.Lock()
+	defer history.Unlock()
+	switch kind {
+	case "normal":
+		history.normal.clear()
+	case "dns":
+		history.dns.clear()
+	}
+}
+
+// Bound user-controlled profile labels, rule payloads and DNS names. Avoid
+// retaining a backing string containing a whole config or a subscription URL.
+func logLabel(s string) string {
+	if len(s) > 255 {
+		s = s[:255]
+		for !utf8.ValidString(s) && len(s) > 0 {
+			s = s[:len(s)-1]
+		}
+	}
+	if strings.Contains(s, "://") {
+		return "…"
+	}
+	return strings.Clone(s)
+}
+
+func observeRequest(start time.Time, m *C.Metadata, rule C.Rule, proxy C.Proxy, tracker statistic.Tracker) func() {
+	if m.Type != C.TUN {
+		return func() {}
+	}
+	host := strings.TrimSuffix(m.RuleHost(), ".")
+	if host == "" && m.DstIP.IsValid() {
+		host = m.DstIP.String()
+	}
+	e := &requestEntry{Time: start.UnixMilli(), Host: logLabel(host), Network: strings.ToUpper(m.NetWork.String())}
+	if m.SourceValid() {
+		e.Source = m.SourceAddress()
+	}
+	if m.Resolved() {
+		e.Destination = m.AddrPort().String()
+	} else if e.Host != "" {
+		e.Destination = net.JoinHostPort(e.Host, strconv.Itoa(int(m.DstPort)))
+	}
+	if rule != nil {
+		e.Rule = rule.RuleType().String()
+		if payload := rule.Payload(); payload != "" {
+			e.Rule += " (" + logLabel(payload) + ")"
+		}
+	}
+	if tracker == nil {
+		e.Status, e.Duration = "failed", time.Since(start).Milliseconds()
+		if proxy != nil {
+			e.Chains = []string{logLabel(proxy.Name())}
+		}
+		history.normal.add(start, e)
+		return nil
+	}
+
+	id := tracker.ID()
+	info := tracker.Info()
+	e.ID, e.Status = id, "active"
+	// Mihomo appends each wrapping group after the outbound node.
+	for i := len(info.Chain) - 1; i >= 0 && len(e.Chains) < 16; i-- {
+		e.Chains = append(e.Chains, logLabel(info.Chain[i]))
+	}
+	slot := history.normal.add(start, e)
+	return func() {
+		if slot < 0 {
+			return
+		}
+		history.Lock()
+		defer history.Unlock()
+		r := &history.normal
+		current := r.slots[slot]
+		if current == nil || current.ID != id {
+			return // cleared, replaced or evicted
+		}
+		closed := *current
+		closed.Status, closed.Duration = "closed", time.Since(start).Milliseconds()
+		closed.Upload, closed.Download = info.UploadTotal.Load(), info.DownloadTotal.Load()
+		r.slots[slot] = &closed
+		r.revision++
+	}
+}
+
+// Both TCP and UDP TUN DNS relays pass through this service, including
+// cached and hosts answers. Internal bootstrap/health-check DNS does not.
+type requestDNS struct{ resolver.Service }
+
+func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error) {
+	if len(msg.Question) == 0 {
+		return s.Service.ServeMsg(ctx, msg)
+	}
+	q := msg.Question[0]
+	start := time.Now()
+	reply, err := s.Service.ServeMsg(ctx, msg)
+	entry := &requestEntry{
+		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")),
+		QueryType: dns.Type(q.Qtype).String(), Duration: time.Since(start).Milliseconds(),
+		Status: "SERVFAIL",
+	}
+	if err == nil && reply != nil {
+		entry.Status = dns.RcodeToString[reply.Rcode]
+		if entry.Status == "" {
+			entry.Status = "RCODE" + strconv.Itoa(reply.Rcode)
+		}
+		for _, rr := range reply.Answer {
+			switch v := rr.(type) {
+			case *dns.A:
+				entry.Answers = append(entry.Answers, v.A.String())
+			case *dns.AAAA:
+				entry.Answers = append(entry.Answers, v.AAAA.String())
+			case *dns.CNAME:
+				entry.Answers = append(entry.Answers, logLabel(strings.TrimSuffix(v.Target, ".")))
+			}
+			if len(entry.Answers) >= 16 {
+				break
+			}
+		}
+	}
+	history.dns.add(start, entry)
+	return reply, err
+}

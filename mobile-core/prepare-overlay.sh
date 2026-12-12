@@ -10,7 +10,7 @@ tools="$(cd "$tools" && pwd -P)"
 module=github.com/metacubex/mihomo
 go mod download "$module"
 if [[ "$(go list -m -f '{{.Version}} {{.Sum}}' "$module")" != 'v1.19.35 h1:rXnZaSUqbnq4DJ30zrYkatcN+y25HvyuRJJHy/OJKU0=' ]]; then
-  echo "Unexpected Mihomo version or checksum. Review the logging overlay before upgrading." >&2
+  echo "Unexpected Mihomo version or checksum. Review the overlays before upgrading." >&2
   exit 1
 fi
 
@@ -27,7 +27,21 @@ fi
 sed 's/log\.SetLevel(cfg\.General\.LogLevel)/if log.Level() != cfg.General.LogLevel { log.SetLevel(cfg.General.LogLevel) }/' \
   "$executor" > "$tools/executor.go"
 grep -qF 'if log.Level() != cfg.General.LogLevel' "$tools/executor.go"
-printf '{"Replace":{"%s":"%s"}}\n' "$executor" "$tools/executor.go" > "$tools/overlay.json"
+
+# Observe dial outcomes and relay completion, including connections too short
+# for polling. The callback is installed only in this staged build.
+tunnel="$tools/mihomo/tunnel/tunnel.go"
+if [[ "$(shasum -a 256 < "$tunnel" | cut -d' ' -f1)" != 9248f1e12b2db0abd17babcaf82a0b8333d76f44021ecabc62a41bd3c0b87771 ]]; then
+  echo "Unexpected tunnel.go. Review the request observer before upgrading." >&2
+  exit 1
+fi
+patch -s -o "$tools/tunnel.go" "$tunnel" < request.patch
+if [[ "$(shasum -a 256 < "$tools/tunnel.go" | cut -d' ' -f1)" != 8a03b98df1349c28b8c9006cd2f5d4565352077c587a305d2d9a2a23ce0ebdab ]]; then
+  echo "Unexpected request observer output." >&2
+  exit 1
+fi
+printf '{"Replace":{"%s":"%s","%s":"%s"}}\n' "$executor" "$tools/executor.go" "$tunnel" "$tools/tunnel.go" > "$tools/overlay.json"
+tags=with_gvisor,mihomo_overlay
 
 mkdir "$tools/core"
 cp go.mod go.sum ./*.go "$tools/core/"

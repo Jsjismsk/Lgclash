@@ -11,7 +11,7 @@ source ./prepare-overlay.sh
 GOBIN="$tools" go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind
 export PATH="$tools:$PATH"
 gomobile bind -target="${MOBILE_TARGET:-android/arm64}" -androidapi 24 \
-  -tags=with_gvisor -overlay="$tools/overlay.json" -trimpath -ldflags="-s -w" -o "$tools/mobilecore.aar" .
+  -tags="$tags" -overlay="$tools/overlay.json" -trimpath -ldflags="-s -w" -o "$tools/mobilecore.aar" .
 out="$core/../src-tauri/gen/android/app/libs"
 mkdir -p "$out"
 mv "$tools/mobilecore.aar" "$out/mobilecore.aar"

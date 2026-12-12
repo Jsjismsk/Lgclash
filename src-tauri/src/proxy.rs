@@ -1,4 +1,4 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
 use tauri::{Manager, State, Wry};
@@ -16,11 +16,20 @@ pub fn init() -> TauriPlugin<Wry> {
         .build()
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LogKind {
+    Normal,
+    Dns,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
 pub enum Request {
     Status,
     Stats,
+    RequestLog { kind: LogKind, revision: i64 },
+    ClearRequestLog { kind: LogKind },
     ImportProfile { url: String },
     SelectProfile { id: String },
     RefreshProfile { id: String },
@@ -44,6 +53,10 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
     let (method, payload) = match request {
         Status => ("status", json!({})),
         Stats => ("stats", json!({})),
+        RequestLog { kind, revision } => {
+            ("requestLog", json!({ "kind": kind, "revision": revision }))
+        }
+        ClearRequestLog { kind } => ("clearRequestLog", json!({ "kind": kind })),
         ImportProfile { url } => ("importProfile", json!({ "url": url })),
         SelectProfile { id } => ("selectProfile", json!({ "id": id })),
         RefreshProfile { id } => ("refreshProfile", json!({ "id": id })),

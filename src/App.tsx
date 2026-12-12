@@ -139,6 +139,7 @@ export default function App() {
           )}
           {currentTab === "settings" && (
             <Settings
+              key={shown === "requests" ? client.status.startedAt ?? 0 : undefined}
               detail={shown === "settings" ? undefined : shown as SettingKey}
               open={navigate}
               back={openSettings}

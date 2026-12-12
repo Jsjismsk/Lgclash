@@ -17,6 +17,8 @@ mise exec -- ./build-android.sh
 - 接受含节点或提供器的 Mihomo YAML。提供器支持内联数据或 HTTPS，单次下载限制为 16 MiB。应用接管监听端口、控制器、证书信任、TUN 和运行模式。没有规则时使用 `MATCH,GLOBAL`。
 - Android 负责建立 IPv4 VPN，地址为 `172.19.0.1/30`，DNS 为 `172.19.0.2`，MTU 为 1500。Go 使用复制的文件描述符，停止后由 Kotlin 关闭原描述符。应用通过 `VpnService.protect` 保护外连套接字。
 - 代理组接口依照配置顺序返回可见的手动选择、自动选择、故障转移和负载均衡组，以及各组的图标、节点类型和当前选择。仅手动组支持选中节点。远程提供器的节点在启动时加载。流量统计以本次连接累计的字节数为准。
+- 请求记录限当前 VPN 会话。普通与 DNS 两类各保留最近 300 条，停机时清空，仅保存在内存。普通记录按 TCP 连接或 UDP 会话计数，包含最终拨号失败，无法分辨同一连接内的多个 HTTP 请求。DNS 记录来自 TUN 转交内核的查询，回答仅展示 IP 和 CNAME。应用自行加密的 DNS 查询只能看到外层连接。
+- `RequestLog(kind, revision)` 的分类为 `normal` 和 `dns`。首次传 0，之后使用该分类返回的版本号。未变化时仅返回状态、数量和版本号。读取普通记录时刷新活动连接的字节数。`ClearRequestLog(kind)` 仅清空指定分类，保留现有连接。
 
 ## 内置分流数据
 
@@ -29,15 +31,15 @@ Android 在校验新配置前，将 `app/src/main/assets/geo/` 下的数据库�
 
 ## 验证范围
 
-带 `with_gvisor` 标签的测试使用本地数据报套接字模拟 TUN，校验 DNS 收发、启停和描述符所有权。独立的本地 HTTP CONNECT 测试检查路由、套接字保护和双向字节计数。这些测试无法覆盖 Android 的授权或设备网络环境。
+带 `with_gvisor` 标签的测试使用本地数据报套接字模拟 TUN，校验 DNS 收发、启停和描述符所有权。独立的本地 HTTP CONNECT 和 UDP 测试检查路由、套接字保护、双向字节计数和请求记录。这些测试无法覆盖 Android 的授权或设备网络环境。
 
-## 日志并发修复
+## 构建时的内核适配
 
 Mihomo v1.19.35 解析配置失败时，Go 可能稍后才回收已经创建的代理。回收回调会读取日志级别，此时下一次启动的 `ApplyConfig` 可能正在写入同一字段。应用在初始化时已固定使用 `SILENT`，因此只在级别发生变化时才需要再次写入。
 
-`build-android.sh` 和 `test.sh` 共用 `prepare-overlay.sh`。脚本核对 Mihomo 版本、模块校验和与 `executor.go` 的 SHA-256，通过 Go 的 `-overlay` 为这一次赋值增加判断。Go 不允许直接覆盖模块缓存中的文件，脚本在独立临时目录内编译，结束后清理副本。升级内核时须重新核对上游代码，校验不符会中止构建。
+`build-android.sh` 和 `test.sh` 共用 `prepare-overlay.sh`。脚本核对 Mihomo 版本、模块校验和与 `executor.go`、`tunnel.go` 的 SHA-256，通过 Go 的 `-overlay` 为这一次赋值增加判断，并应用 `request.patch`。补丁在 TCP 和 UDP 最终拨号结果及转发结束时通知请求记录模块，避免轮询遗漏短连接。脚本还校验补丁输出。Go 不允许直接覆盖模块缓存中的文件，脚本在独立临时目录内编译，结束后清理副本。升级内核时须重新核对上游代码，校验不符会中止构建。
 
-直接执行 `go test` 会跳过这一修复。使用以下命令重复运行配置拒绝、重新连接和完整测试集，脚本默认启用竞态检测。
+直接执行 `go test` 会跳过这两项适配。请通过脚本启用配套的 `mihomo_overlay` 标签及竞态检测。
 
 ```sh
 mise exec -- ./test.sh -count=5 -run 'Test(RejectProfiles|VpnLifecycle)$'

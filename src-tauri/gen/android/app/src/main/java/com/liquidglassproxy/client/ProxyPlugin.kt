@@ -41,6 +41,18 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun requestLog(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val args = invoke.getArgs()
+        invoke.resolve(JSObject(Mobilecore.requestLog(args.getString("kind"), args.getLong("revision"))))
+    }
+
+    @Command
+    fun clearRequestLog(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        Mobilecore.clearRequestLog(invoke.getArgs().getString("kind"))
+        invoke.resolve(JSObject())
+    }
+
+    @Command
     fun importProfile(invoke: Invoke) = command(invoke) {
         editProfile { download(invoke.getArgs().getString("url")) }
     }
