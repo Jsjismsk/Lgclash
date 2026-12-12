@@ -4,6 +4,17 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+#root { isolation: isolate; }
+.dot-grid.app-background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+}
+/* Keep exposed text legible as a wave passes behind it. */
+.shell :is(h1, h2, .hint, .timer, .phase) {
+  text-shadow: 0 0 3px white, 0 0 6px white;
+}
+
 .shell {
   width: 100%;
   max-width: var(--container-app);
@@ -211,6 +222,7 @@
 }
 .page.source { height: 100%; gap: 16px; }
 .source-code {
+  background: rgb(255 255 255 / 75%);
   flex: 1;
   min-height: 0;
   overflow: auto;

@@ -59,7 +59,7 @@ INTERFACE
 Liquid Glass UI by Bilal Abdullah Gürşen is included under the MIT License.
 https://github.com/bilalgursen/liquid-glass
 
-The page titles use React Bits SplitText by David Haz (notice 256).
+The page titles and background use React Bits SplitText and DotGrid by David Haz (notice 256).
 GSAP and @gsap/react are provided by GreenSock under the GSAP Standard License.
 https://gsap.com/standard-license/
 
@@ -16351,7 +16351,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ========================================================================
 NOTICE 256
-React Bits — SplitText
+React Bits — SplitText and DotGrid
 https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md
 
 MIT + Commons Clause License Condition v1.0

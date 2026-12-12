@@ -63,7 +63,7 @@ mise exec -- pnpm android:release
 
 `@/` 指向 `src/`。玻璃控件来自 `src/components/liquid-glass/`。底栏使用 GlassTabs，切换时轻微淡入淡出，保留订阅草稿和滚动位置。策略组用 GlassAccordion 展开，节点列表直接在组内滚动。设置页用平面分组列表，打开详情和返回时保持页面亮度。样式约定位于 [design.md](design.md)。
 
-主页面标题使用 React Bits 的 `SplitText-JS-CSS`，组件源码已随项目提交。`components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
+主页面标题和全局背景分别使用 React Bits 的 `SplitText-JS-CSS` 和 `DotGrid-JS-CSS`，组件源码已随项目提交。点阵优先使用 WebGL2，在不支持 WebGL2 或图形上下文丢失时切换至 Canvas 2D。`components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 
 性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。首页滑块有提示动画，整段测试的总帧数受页面内容和空闲时间影响。
 
