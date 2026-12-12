@@ -6,22 +6,53 @@
   <strong>基于 Mihomo 的 Android 代理客户端</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/Jsjismsk/Lscla/releases/latest"><strong>下载正式版 APK</strong></a>
-  &nbsp; · &nbsp; <a href="#软件特色">软件特色</a>
-  &nbsp; · &nbsp; <a href="#使用方法">使用方法</a>
+  <a href="https://github.com/Jsjismsk/Lscla/releases/latest"><strong>下载 APK</strong></a> ·
+  <a href="#动效演示">动效</a> ·
+  <a href="#软件特色">特色</a> ·
+  <a href="#使用方法">用法</a> ·
+  <a href="#相关项目">相关项目</a>
 </p>
 
 ## 目标
 
 让你在手机上快速连上代理，也能看清流量去了哪里。日常使用时，滑动一下就能按配置分流。遇到网站打不开时，可以查域名解析结果、命中的规则和实际经过的节点。
 
-## 软件特色
+## 动效演示
+
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/connect-still.webp">
+    <img src="docs/motion/connect.webp" width="32%" alt="向右滑动启动代理，光球随连接状态变化，计时器和流量读数开始更新">
+  </picture>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/proxy-still.webp">
+    <img src="docs/motion/proxy.webp" width="32%" alt="展开节点选择策略组，测试整组延迟后切换到东京节点">
+  </picture>
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/backgrounds-still.webp">
+    <img src="docs/motion/backgrounds.webp" width="32%" alt="在深色主题中依次预览星河、丝绸和极光背景">
+  </picture>
+</p>
+<p align="center">
+  <a href="docs/motion/connect.webp">滑动连接</a>
+  &nbsp; · &nbsp; <a href="docs/motion/proxy.webp">测速选点</a>
+  &nbsp; · &nbsp; <a href="docs/motion/backgrounds.webp">切换背景</a>
+  <br>
+  <sub>演示使用示例配置，流量和延迟均为模拟数据。</sub>
+</p>
+
+<details>
+<summary>查看 Android 截图 · 主页、请求与主题</summary>
 
 <p align="center">
   <img src="docs/images/home.webp" width="32%" alt="主页显示连接时长、实时上下行速率和代理模式">
   <img src="docs/images/requests.webp" width="32%" alt="请求页实时显示来源应用图标、测试域名、连接状态和代理链">
   <img src="docs/images/theme.webp" width="32%" alt="深色主题下的七色光球和动态背景选择">
 </p>
+
+</details>
+
+## 软件特色
 
 - **看清每次连接**　从应用图标找到对应的请求，查看目标、匹配规则、代理链和流量。切到 DNS 请求，可以核对查询类型、返回码、解析结果和耗时。
 - **按策略组选择节点**　沿用配置里的分组、顺序和图标。用统一延迟测试比较整组节点，也能单独重测一个节点。
@@ -77,3 +108,19 @@
 - **更新订阅**　断开代理后，在「配置」点文件名切换配置，点右侧同步按钮更新单份，点顶部同步按钮更新全部。行尾「⋯」可以查看原文或删除配置。订阅链接和配置原文可能含有密钥，请勿分享。
 - **比较延迟**　在「代理」展开策略组，点「测试延迟」批量测试，或点节点右侧的波形、毫秒数单独测试。
 - **调整外观**　在「设置 → 主题」选择明暗模式，点色样编辑配色，向下滚动可更换背景、调整强度或关闭动效。
+
+## 相关项目
+
+- [**FlClash**](https://github.com/concord-net/FlClash)　策略组选择、配置管理和请求日志的交互设计参考。
+- [**Mihomo**](https://github.com/MetaCubeX/mihomo/tree/v1.19.35)　应用内嵌的代理内核，负责节点连接、规则分流和 DNS 解析。
+- [**Tauri 2**](https://v2.tauri.app/)　连接 React 界面与 Android 原生服务。
+- [**Liquid Glass UI**](https://github.com/bilalgursen/liquid-glass)　提供滑动确认、标签栏、按钮和对话框等玻璃控件。
+- [**React Bits**](https://github.com/DavidHDev/react-bits)　提供主页光球、页面入场、节点展开和动态背景等动效。
+
+## 致谢
+
+感谢 [FlClash](https://github.com/concord-net/FlClash) 团队分享跨平台代理客户端的设计与实现，也感谢 [MetaCubeX](https://github.com/MetaCubeX) 团队和 [Mihomo](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) 的贡献者持续维护代理内核。
+
+感谢 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 提供 GeoSite 域名分类数据，感谢 [IP Geolocation by DB-IP](https://db-ip.com/) 提供 IP 所属国家和地区数据。
+
+其他依赖、数据来源和许可条款见[第三方声明](THIRD_PARTY_NOTICES.txt)。
