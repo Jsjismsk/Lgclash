@@ -35,7 +35,8 @@
 :lang(en) .tools-page [role="radio"] { font-size: var(--text-sm); }
 @media (max-width: 360px) {
   :lang(en) .tools-page [role="radio"] { font-size: var(--text-xs); }
-  :lang(en) .settings-row .palette-sample { display: none; }
+  .settings-row { gap: 8px; }
+  .settings-row .palette-sample { display: none; }
 }
 
 /* Keep Save and the Android back action reachable at the end of a long app list. */

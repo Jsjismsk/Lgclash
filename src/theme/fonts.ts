@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { t } from "@/locale";
 
 const names = {
@@ -43,12 +43,21 @@ export const sampleFamily = (id: Typeface) =>
   id === "system" ? "var(--font-system)" : `"Lscla-${id}-sample", var(--font-system)`;
 
 export function useFontSamples(open: boolean) {
+  const [samples] = useState(() => typefaces.filter(id => id !== "system").map(id => face(id + "-sample")));
+  // Warm the small specimens during idle time on the theme page only.
+  useEffect(() => {
+    if (typeof requestIdleCallback !== "function") return;
+    const idle = requestIdleCallback(() => {
+      void Promise.allSettled(samples.map(sample => sample.load()));
+    });
+    return () => cancelIdleCallback(idle);
+  }, [samples]);
+
   useLayoutEffect(() => {
     if (!open) return;
-    const samples = typefaces.filter(id => id !== "system").map(id => face(id + "-sample"));
     samples.forEach(sample => document.fonts.add(sample));
     return () => samples.forEach(sample => document.fonts.delete(sample));
-  }, [open]);
+  }, [open, samples]);
 }
 
 // Swap only after decoding has finished. Ignore late completions when a second
