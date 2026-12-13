@@ -102,7 +102,7 @@ const HINT_EVERY = 4200
  * other by `reach` % of the label's width to either side (the `75%` in their classes, where they
  * wait): two transforms, which need no painting.
  */
-const SHIMMER = { seconds: 2, spread: 2, reach: 75 }
+const SHIMMER = { seconds: 3.6, spread: 2, reach: 75 }
 const bandOf = (letters: number): CSSProperties => {
   const mask = `linear-gradient(90deg,#0000,#000,#0000) center / ${2 * SHIMMER.spread * letters}px 100% no-repeat`
   return { mask, WebkitMask: mask }
@@ -226,7 +226,7 @@ export function GlassSlideToConfirm({
   }, [])
 
   // The thumb's marks are driven by springs: a new state starts them. The shimmer is looked at again too.
-  useEffect(() => controller.current?.wake(), [state, shimmers])
+  useEffect(() => controller.current?.wake(), [state, shimmers, text])
 
   useEffect(() => {
     if (state !== 'success' || !resetAfter) return
@@ -348,7 +348,10 @@ export function GlassSlideToConfirm({
     let scratch: HTMLCanvasElement | null = null
     let litPicture: HTMLCanvasElement | null = null
     let litKey = ''
-    const forgetLit = () => void (litKey = '')
+    const forgetLit = () => {
+      litKey = ''
+      paintTrack = undefined
+    }
     const paintBand = (back: CanvasRenderingContext2D, origin: DOMRect) => {
       const band = shimmering ? part('band') : null
       const lit = band?.firstElementChild
@@ -361,8 +364,10 @@ export function GlassSlideToConfirm({
       const ink = (litPicture ??= document.createElement('canvas')).getContext('2d')
       if (!pen || !ink || !wide || !tall) return
       const dpr = Math.min(2, window.devicePixelRatio || 1)
-      scratch.width = Math.ceil(wide * dpr)
-      scratch.height = Math.ceil(tall * dpr)
+      if (scratch.width !== Math.ceil(wide * dpr)) scratch.width = Math.ceil(wide * dpr)
+      if (scratch.height !== Math.ceil(tall * dpr)) scratch.height = Math.ceil(tall * dpr)
+      pen.setTransform(1, 0, 0, 1, 0, 0)
+      pen.globalCompositeOperation = 'copy'
       const look = getComputedStyle(lit)
       // (Its size in whole px: the box it is read from moves with the band, and its width wavers in the fourth decimal as it does.)
       const key = `${wide}|${tall}|${dpr}|${lit.textContent}|${look.color}|${look.font}|${look.letterSpacing}|${look.textTransform}|${look.direction}|${document.documentElement.lang}`
@@ -386,7 +391,7 @@ export function GlassSlideToConfirm({
       pen.fillRect(0, 0, wide, tall)
       back.save()
       if (fillVeil !== 'hidden') {
-        const ahead = fill.getBoundingClientRect().right - origin.left
+        const ahead = fillLeft + fillWidth
         back.beginPath()
         back.rect(ahead, -1e4, 2e4, 2e4)
         back.clip()
@@ -396,7 +401,78 @@ export function GlassSlideToConfirm({
       back.restore()
     }
 
+    // Both the CSS track and its refracted picture use the same spring geometry.
+    // Reading it back through computed styles after each write forces a new layout.
+    let bedPath = ''
+    let fillPath = ''
+    let fillLeft = 0
+    let fillWidth = 0
+    let paintTrack: ((back: CanvasRenderingContext2D) => void) | undefined
+    const trackPainter = (back: CanvasRenderingContext2D) => {
+      const band = part('band')
+      const dim = getComputedStyle(band?.previousElementSibling ?? label)
+      const font = `${dim.fontStyle} ${dim.fontWeight} ${dim.fontSize} ${dim.fontFamily}`
+      const spacing = dim.letterSpacing === 'normal' ? '0px' : dim.letterSpacing
+      const text = copy.textContent ?? ''
+      const shade = dim.color
+      const shine = band && getComputedStyle(band).color
+      const base = getComputedStyle(root).backgroundColor
+      const surface = getComputedStyle(bed).backgroundColor
+      const tint = getComputedStyle(fill).backgroundColor
+      const contrast = getComputedStyle(copy).color
+      back.font = font
+      back.letterSpacing = spacing
+      const metrics = back.measureText(text)
+      const line = (h + metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2
+      const half = SHIMMER.spread * text.length
+      return (ctx: CanvasRenderingContext2D) => {
+        ctx.save()
+        ctx.fillStyle = base
+        ctx.beginPath()
+        ctx.roundRect(0, 0, W, h, h / 2)
+        ctx.fill()
+        ctx.fillStyle = surface
+        ctx.save()
+        ctx.translate(0, -margin)
+        ctx.fill(new Path2D(bedPath))
+        ctx.restore()
+        ctx.font = font
+        ctx.letterSpacing = spacing
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'alphabetic'
+        const center = h + travel / 2 + 12 * clamp(x.x / travel)
+        const fade = Number(label.style.opacity)
+        ctx.globalAlpha = fade
+        ctx.fillStyle = shade
+        ctx.fillText(text, center, line)
+        // The compositor animates the real mask. Sample its clock without measuring either span.
+        const progress = (Number(bands[0]?.currentTime) / (SHIMMER.seconds * 1000)) % 1
+        const mid = center + (2 * progress - 1) * metrics.width * SHIMMER.reach / 100
+        if (shine && bands.length && mid + half > fillLeft + fillWidth && mid - half < center + metrics.width / 2) {
+          const light = ctx.createLinearGradient(mid - half, 0, mid + half, 0)
+          const clear = shine === 'rgb(255, 255, 255)' ? '#fff0' : '#0000'
+          light.addColorStop(0, clear)
+          light.addColorStop(0.5, shine)
+          light.addColorStop(1, clear)
+          ctx.fillStyle = light
+          ctx.fillText(text, center, line)
+        }
+        if (fillVeil !== 'hidden') {
+          ctx.translate(fillLeft, pad - rim)
+          ctx.clip(new Path2D(fillPath))
+          ctx.globalAlpha = Number(fillVeil || 1)
+          ctx.fillStyle = tint
+          ctx.fillRect(0, 0, fillWidth, d + 2 * rim)
+          ctx.globalAlpha *= fade
+          ctx.fillStyle = contrast
+          ctx.fillText(text, center - fillLeft, line - pad + rim)
+        }
+        ctx.restore()
+      }
+    }
+
     const measure = () => {
+      paintTrack = undefined
       W = root.offsetWidth
       h = root.offsetHeight
       d = thumb.offsetWidth
@@ -451,7 +527,8 @@ export function GlassSlideToConfirm({
       track.style.left = `${(off - lead).toFixed(2)}px`
       track.style.right = `${(-stretch).toFixed(2)}px`
       fill.style.translate = `${(off + back).toFixed(2)}px`
-      fill.style.width = `${(Math.max(tailAt, headAt) + d).toFixed(2)}px`
+      fillLeft = pad + off + back
+      fillWidth = Math.max(tailAt, headAt) + d
       // The fill's outline: the tail's pill and the thumb's disc, joined by a bridge that thins as
       // they pull apart. Its long edges rise with the track's bell, a little less.
       const lift = amp * FILL_BULGE
@@ -483,12 +560,16 @@ export function GlassSlideToConfirm({
         const first = rise(r)
         const last = rise(end)
         const cap = (by: number) => `A${r} ${(r + by).toFixed(2)} 0 0 1 `
-        fill.style.clipPath = `path('M${r} ${(rim - first).toFixed(2)}${upper}${over}${cap(last)}${end.toFixed(1)} ${(rim + d + last).toFixed(2)}${under}${lower}${cap(first)}${r} ${(rim - first).toFixed(2)}Z')`
+        fillPath = `M${r} ${(rim - first).toFixed(2)}${upper}${over}${cap(last)}${end.toFixed(1)} ${(rim + d + last).toFixed(2)}${under}${lower}${cap(first)}${r} ${(rim - first).toFixed(2)}Z`
+        fill.style.clipPath = `path('${fillPath}')`
         shaped = true
       } else if (shaped) {
         fill.style.clipPath = REST
         shaped = false
       }
+      // The path already defines both ends while the fill is moving.
+      // Give it room for overshoot once instead of resizing the box every frame.
+      fill.style.width = shaped ? `${W + OVERFLOW}px` : `${fillWidth.toFixed(2)}px`
       // Lying only under the thumb, the fill would just fringe its edge: under the flat disc it
       // waits hidden, and under the glass it shows only as far as the glass is clear, so the
       // frosting lens never rims itself in blue. It comes out over its first few pixels of reach.
@@ -519,7 +600,8 @@ export function GlassSlideToConfirm({
         const start = rise(R)
         const end = rise(width - R)
         const cap = (by: number) => `A${R} ${(R + by).toFixed(2)} 0 0 1 `
-        bed.style.clipPath = `path('M${R} ${(margin - start).toFixed(2)}${upper}${cap(end)}${(width - R).toFixed(1)} ${(margin + h + end).toFixed(2)}${lower}${cap(start)}${R} ${(margin - start).toFixed(2)}Z')`
+        bedPath = `M${R} ${(margin - start).toFixed(2)}${upper}${cap(end)}${(width - R).toFixed(1)} ${(margin + h + end).toFixed(2)}${lower}${cap(start)}${R} ${(margin - start).toFixed(2)}Z`
+        bed.style.clipPath = `path('${bedPath}')`
         bulged = true
       } else if (bulged) {
         bed.style.clipPath = REST
@@ -594,6 +676,7 @@ export function GlassSlideToConfirm({
      */
     let early: DOMRect | null = null
     let active = false
+    let writing = true
     const tick = (dt: number, still: boolean) => {
       early = active && lensOn ? root.getBoundingClientRect() : null
       active = step(dt, still)
@@ -632,7 +715,7 @@ export function GlassSlideToConfirm({
           // until the lens is half frosted over: the icon then never sits dark on dark glass.
           const landing = locked && input === 'none' && !live.current.fill && press.x > 0.5
           if (!open && !landing) delete root.dataset.glassTraveling
-          else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
+          else if ('glassMoving' in root.dataset && !('glassTraveling' in root.dataset)) root.dataset.glassTraveling = ''
         }
         const c = stepSpring(tail, x.x, TAIL, dt)
         const e = stepSpring(swell, following ? 1 : 0, MEMBRANE, dt)
@@ -690,11 +773,15 @@ export function GlassSlideToConfirm({
         const g = stepSpring(popY, 0, SPRINGS.hoverY, dt)
         marking = a || b || c || e || f || g
       }
-      write()
+      // A motionless finger can hold the glass open for the entire sweep.
+      // Once the springs settle, only the light moves inside the lens.
+      const changing = moving || closing || marking || freed
+      if (writing || changing || still) write()
+      writing = changing
       syncShimmer()
       // While the glass is clear over a shimmering label, its picture is taken on every frame: the band moves in it.
       const glinting = shimmering && lensOn && press.x > 0.05
-      return moving || closing || marking || freed || glinting || (input === 'hold' && !still)
+      return changing || glinting || (input === 'hold' && !still)
     }
 
     let raf = 0
@@ -742,14 +829,18 @@ export function GlassSlideToConfirm({
         const box = early ?? root.getBoundingClientRect()
         early = null
         const cx = pad + shown + d / 2
+        // A non-mirrored lens samples only the track near the thumb. Follow it with
+        // a fixed-size texture so the mipmaps cover the lens instead of the full track.
+        const offset = live.current.mirror ? 0 : Math.round(shown)
+        canvas.style.translate = offset ? `${offset}px` : ''
         const gl = engine
         return {
           left: -padX,
           top: -padTop,
-          width: W + 2 * padX,
+          width: (live.current.mirror ? W : h) + 2 * padX,
           height: h + padTop + padBottom,
           unit: d / OPTION_UNITS,
-          cx: padX + cx,
+          cx: padX + cx - offset,
           cy: padTop + h / 2,
           hx: (d / 2) * (1 + SWELL * p) * stretchX,
           hy: (d / 2) * (1 + SWELL * p) * stretchY,
@@ -766,7 +857,12 @@ export function GlassSlideToConfirm({
           refraction: {
             // What lies beneath the thumb: the track, the label and the fill.
             paint: (back) => {
-              back.translate(padX, padTop)
+              back.translate(padX - offset, padTop)
+              if (shaped && bulged && shown >= 0 && shown <= travel && collapse.x === 0) {
+                paintTrack ??= trackPainter(back)
+                paintTrack(back)
+                return
+              }
               drawDom(back, root, {
                 origin: box,
                 skip: (el) => el === canvas || el === thumb || (el as HTMLElement).dataset.glassSlide === 'band',
@@ -783,8 +879,7 @@ export function GlassSlideToConfirm({
             blurCenter: lerp(0.35, 4, frost),
             blurEdge: lerp(2.2, 4, frost),
             frost,
-            // The track is painted whole on every frame the thumb moves, and the thumb reads only
-            // what lies around it: only that part is uploaded.
+            // Only upload the region sampled by the glass, excluding its shadow.
             part: true,
           },
           cursorLight: true,
@@ -824,10 +919,10 @@ export function GlassSlideToConfirm({
     }
 
     const usable = () => !locked && !live.current.disabled && live.current.state === 'idle'
-    const localX = (e: PointerEvent) => e.clientX - root.getBoundingClientRect().left
+    let dragOrigin = 0
     const onMove = (e: PointerEvent) => {
       if (input !== 'drag' || e.pointerId !== finger) return
-      dragGoal = localX(e) - grab
+      dragGoal = e.clientX - dragOrigin - grab
       const t = e.timeStamp
       trail.push({ x: dragGoal, t })
       while (trail.length > 2 && t - trail[0].t > FLICK.window) trail.shift()
@@ -850,7 +945,8 @@ export function GlassSlideToConfirm({
     }
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || input === 'drag' || !usable()) return
-      const at = localX(e)
+      dragOrigin = root.getBoundingClientRect().left
+      const at = e.clientX - dragOrigin
       const left = pad + x.x
       // Only the thumb starts a slide: a press elsewhere on the track does nothing.
       if (at < left - 10 || at > left + d + 10) return
@@ -909,6 +1005,8 @@ export function GlassSlideToConfirm({
         wake()
       },
       wake: () => {
+        writing = true
+        forgetLit()
         syncShimmer()
         wake()
       },

@@ -282,6 +282,7 @@ const LiquidEther = ({
   autoIntensity = 2.2,
   autoResumeDelay = 1000,
   intro = true,
+  seedFlow = false,
   lightMode = false,
   backgroundColor = 'transparent',
   maxDevicePixelRatio = 2,
@@ -757,6 +758,19 @@ const LiquidEther = ({
     document.addEventListener('visibilitychange', onVisibility);
 
     resize();
+    // A thumbnail may stop after the first composite. Seed the otherwise
+    // transparent velocity field with two strokes of the normal opening sweep.
+    if (seedFlow) {
+      const s = settingsRef.current;
+      const radius = Math.min(size.width, size.height) * 0.25;
+      addStroke(sweep(0.1), sweep(0.35), 0.25, 0.6, radius);
+      addStroke(sweep(0.35), sweep(0.7), 0.35, 0.6, radius);
+      gl.bindVertexArray(vao);
+      gl.disable(gl.BLEND);
+      simulate(s, 1 / 60);
+      updatePalette(s);
+      render(s);
+    }
     wake();
 
     return () => {
@@ -779,7 +793,7 @@ const LiquidEther = ({
         Object.values(programs).forEach(entry => gl.deleteProgram(entry.program));
       }
     };
-  }, [generation]);
+  }, [generation, seedFlow]);
 
   return (
     <div ref={containerRef} className={`liquid-ether${className ? ` ${className}` : ''}`} style={style}>

@@ -38,10 +38,14 @@ export class PreviewRenderer {
     return context;
   }
 
-  whenReady(host: HTMLElement) {
+  whenReady(host: HTMLElement, freeze?: (host: HTMLElement) => void) {
     const canvas = host.querySelector("canvas");
     const context = canvas && this.contexts.get(canvas);
-    const show = () => { host.dataset.ready = ""; };
+    const show = () => {
+      if (!host.isConnected) return;
+      if (freeze) freeze(host);
+      else host.dataset.ready = "";
+    };
     if (context) {
       const draw = context.composite;
       context.composite = function (gl) {
@@ -49,7 +53,7 @@ export class PreviewRenderer {
         this.composite = draw;
         show();
       };
-      return;
+      return () => { context.composite = draw; };
     }
     // Canvas 2D, DOM and the independent Three/OGL scenes draw on their own RAF.
     let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(show); });

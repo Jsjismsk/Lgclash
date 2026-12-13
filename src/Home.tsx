@@ -207,7 +207,8 @@ export function Home({
             key={status.profile.id + (status.phase === "error" ? "-failed" : "")}
             size="lg"
             className="connection-action bg-glacier font-semibold! text-ink! data-[disabled]:opacity-100!"
-            shimmer={false}
+            hint={false}
+            shimmer
             fillClassName="bg-graphite text-white"
             disabled={locked && busy !== "start"}
             resetAfter={1500}

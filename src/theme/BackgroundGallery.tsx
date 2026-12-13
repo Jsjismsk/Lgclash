@@ -1,8 +1,9 @@
-import { memo, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ImagePlus } from "lucide-react";
+import LatticeLoader from "@/components/LatticeLoader";
 import { t } from "@/locale";
 import { useAppearance } from "./appearance";
-import { Animated, Still } from "./Background";
+import { Animated } from "./Background";
 import { backgroundName, effects, type Background, type Effect } from "./catalog";
 import { PreviewRenderer } from "./previewRenderer";
 
@@ -16,7 +17,7 @@ type ThumbnailProps = {
   renderer: PreviewRenderer;
 };
 
-function LivePreview({ renderer, ...scene }: ThumbnailProps) {
+function LivePreview({ renderer, freeze, ...scene }: ThumbnailProps & { freeze?: (host: HTMLElement) => void }) {
   const root = useRef<HTMLDivElement>(null);
   const release = useRef<() => void>(undefined);
   useLayoutEffect(() => {
@@ -25,31 +26,66 @@ function LivePreview({ renderer, ...scene }: ThumbnailProps) {
   }, [renderer]);
   // GL programs are deleted by the scene's passive cleanup, after the DOM is removed.
   useEffect(() => {
-    const cancel = renderer.whenReady(root.current!);
+    const cancel = renderer.whenReady(root.current!, freeze);
     return () => {
       cancel?.();
       if (release.current) queueMicrotask(release.current);
     };
-  }, [renderer]);
+  }, [renderer, freeze]);
   return <div ref={root} className="live-preview"><Animated {...scene} thumbnail /></div>;
+}
+
+// With motion disabled keep the first composited frame, then unmount the scene
+// to release its RAF loop and graphics resources. No thumbnail file is decoded.
+function FirstFrame(props: ThumbnailProps) {
+  const output = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const freeze = useCallback((host: HTMLElement) => {
+    const target = output.current;
+    if (!target) return;
+    const canvas = host.querySelector("canvas");
+    if (canvas) {
+      const still = document.createElement("canvas");
+      const bounds = host.getBoundingClientRect();
+      const rect = canvas.getBoundingClientRect();
+      still.width = Math.round(bounds.width * 2);
+      still.height = Math.round(bounds.height * 2);
+      const ctx = still.getContext("2d");
+      if (!ctx || !canvas.width || !canvas.height) return;
+      ctx.drawImage(canvas, (rect.left - bounds.left) * 2, (rect.top - bounds.top) * 2, rect.width * 2, rect.height * 2);
+      target.replaceChildren(still);
+    } else {
+      // GridMotion is a DOM scene. Preserve the settled tile transforms only.
+      target.replaceChildren(...Array.from(host.children, child => child.cloneNode(true)));
+    }
+    setReady(true);
+  }, []);
+  return <>
+    <div ref={output} className="live-preview" data-ready={ready ? "" : undefined} />
+    {!ready && <LivePreview {...props} freeze={freeze} />}
+  </>;
 }
 
 const Thumbnail = memo(function Thumbnail({ animate, ...props }: ThumbnailProps & { animate: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (!animate) return;
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
       root: host.current!.closest(".pane"), rootMargin: "48px 0px",
     });
     observer.observe(host.current!);
     return () => observer.disconnect();
-  }, [animate]);
+  }, []);
 
   return (
     <div className="wallpaper-art" ref={host} aria-hidden data-glass-skip="">
-      <Still name={props.name} dark={props.dark} colors={props.colors} />
-      {animate && visible && <Suspense fallback={null}><LivePreview {...props} /></Suspense>}
+      {visible && <>
+        <Suspense fallback={null}>
+          {animate ? <LivePreview {...props} /> :
+            <FirstFrame key={`${props.dark}/${props.full}/${props.colors.join()}`} {...props} />}
+        </Suspense>
+        <LatticeLoader />
+      </>}
     </div>
   );
 });

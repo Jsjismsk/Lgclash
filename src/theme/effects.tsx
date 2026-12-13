@@ -164,6 +164,7 @@ export function EffectScene({ name, dark, colors, full, thumbnail, onError }: {
     else base.dpr = ratio;
     if (thumbnail && name === "GridMotion") base.intro = false;
     if (thumbnail && name === "Hyperspeed") base.glow = 0;
+    if (thumbnail && name === "LiquidEther") base.seedFlow = true;
     if (thumbnail && name === "DotGrid") Object.assign(base, { dotSize: 4, gap: 12, autoPulse: true });
     if (thumbnail && name === "DotField") Object.assign(base, { waveAmplitude: 9, sparkle: true });
     if (thumbnail && name === "PatternWaves") Object.assign(base, { fade: "none", markSize: 2.8 });
