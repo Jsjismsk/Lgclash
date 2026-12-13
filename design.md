@@ -1,4 +1,4 @@
-# Liquid Glass Proxy 安卓界面
+# Lgclash 安卓界面
 
 ## System
 

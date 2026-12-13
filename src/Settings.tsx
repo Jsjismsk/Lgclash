@@ -78,7 +78,7 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
   }
   if (entry && detail === "about") return (
     <section className="page tools-page" data-stagger="">
-      <DetailHeader glass title={entry.label} back={back} />
+      <DetailHeader title={entry.label} back={back} />
       <About />
     </section>
   );
@@ -166,8 +166,8 @@ type TileResult = "added" | "present" | "cancelled" | "manual" | "busy" | "faile
 function QuickSettingsTile() {
   const [state, setState] = useState<TileResult | "idle" | "pending">("idle");
   const pending = state === "pending";
-  const manual = t("下拉控制中心，点「编辑」，将 Liquid Glass Proxy 添加到快捷开关。",
-    "Swipe down, tap Edit in Quick Settings and add Liquid Glass Proxy.");
+  const manual = t("下拉控制中心，点「编辑」，将 Lgclash 添加到快捷开关。",
+    "Swipe down, tap Edit in Quick Settings and add Lgclash.");
   const messages = {
     idle: t("首次授权后，无需打开应用即可连接或断开代理。",
       "Once authorized, connect or disconnect without opening the app."),

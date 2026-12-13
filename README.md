@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/images/banner.webp" alt="Liquid Glass Proxy" width="100%">
+  <img src="docs/images/banner.webp" alt="Lgclash" width="100%">
 </h1>
 
 <p align="center">
@@ -25,29 +25,32 @@
     <img src="docs/motion/connect.webp" width="32%" alt="向右滑动启动代理，光球随连接状态变化，计时器和流量读数开始更新">
   </picture>
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/proxy-still.webp">
-    <img src="docs/motion/proxy.webp" width="32%" alt="展开节点选择策略组，测试整组延迟后切换到东京节点">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/glass-still.webp">
+    <img src="docs/motion/glass.webp" width="32%" alt="滑动玻璃透明度，字体与背景卡片同步响应，再切换到深色主题">
   </picture>
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/backgrounds-still.webp">
-    <img src="docs/motion/backgrounds.webp" width="32%" alt="在深色主题中依次预览星河、丝绸和极光背景">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/usage-still.webp">
+    <img src="docs/motion/usage.webp" width="32%" alt="切换流量统计周期，在分开的液态玻璃卡片中浏览柱状图和每日流量">
   </picture>
 </p>
 <p align="center">
   <a href="docs/motion/connect.webp">滑动连接</a>
-  &nbsp; · &nbsp; <a href="docs/motion/proxy.webp">测速选点</a>
-  &nbsp; · &nbsp; <a href="docs/motion/backgrounds.webp">切换背景</a>
+  &nbsp; · &nbsp; <a href="docs/motion/glass.webp">透明度与深色主题</a>
+  &nbsp; · &nbsp; <a href="docs/motion/usage.webp">流量柱状图</a>
   <br>
-  <sub>演示使用示例配置，流量和延迟均为模拟数据。</sub>
+  <sub>录制自 Lgclash 的 Android 模拟器界面，使用示例配置和模拟流量数据。</sub>
 </p>
 
 <details>
-<summary>查看 Android 截图 · 主页、请求与主题</summary>
+<summary>查看动态背景和 Android 截图</summary>
 
 <p align="center">
   <img src="docs/images/home.webp" width="32%" alt="主页显示连接时长、实时上下行速率和代理模式">
-  <img src="docs/images/requests.webp" width="32%" alt="请求页实时显示来源应用图标、测试域名、连接状态和代理链">
-  <img src="docs/images/theme.webp" width="32%" alt="深色主题下的七色光球与弹出式二维取色板">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/motion/backgrounds-still.webp">
+    <img src="docs/motion/backgrounds.webp" width="32%" alt="在深色主题中依次预览极光、丝绸和星河背景">
+  </picture>
+  <img src="docs/images/usage.webp" width="32%" alt="深色外观下的流量统计，柱状图和每日列表分别放在玻璃卡片中">
 </p>
 
 </details>
@@ -60,7 +63,7 @@
 - **两种接管方式**　默认使用双栈 TUN。Android 10 及以上还可单独或同时开启系统代理。每份订阅可以独立覆写 IPv6、DNS 和分流规则。
 - **按应用分流**　在 Android 上选择哪些应用通过 VPN，按天查看近 30 天的上下行用量。
 - **本地加密备份**　把配置、节点选择和设置保存为加密文件，换机时预览并恢复。
-- **自定义玻璃界面**　主页光球随连接状态变化。浅色、深色和跟随系统三种外观，可搭配 1 至 7 种主题色、67 款 React Bits 动态背景、纯色或自己的照片。
+- **自定义玻璃界面**　主页光球随连接状态变化。浅色、深色和跟随系统三种外观，可搭配 1 至 7 种主题色、67 款 React Bits 动态背景、纯色或自己的照片。全局透明度同时调节标签栏、连接轨道、设置菜单和内容卡片。
 
 ## 使用方法
 
@@ -76,7 +79,7 @@
 ### 从控制中心连接
 
 1. 导入订阅并选好配置和节点。在「设置 → 常规」点「添加到控制中心」，按系统提示确认。
-2. 如果没有出现添加提示，下拉展开快捷设置，点「编辑」，把 **Liquid Glass Proxy** 拖到常用区域。
+2. 如果没有出现添加提示，下拉展开快捷设置，点「编辑」，把 **Lgclash** 拖到常用区域。
 3. 点一下快捷开关，首次使用需确认 Android 的 VPN 授权。授权有效时，即使已从最近任务中划掉应用，也可以直接按上次选中的配置启动。再点一次即可断开。
 
 开关点亮表示代理已连接。长按可打开应用。连接期间 Android 的 VPN 前台服务会继续运行，断开后停止。
@@ -165,7 +168,7 @@ DNS 记录在请求发生时生成。普通查询保存当次响应中的地址�
 - **更新分流资源**　先在主页启动代理，再到「设置 → 资源」更新。规则模式下也会通过 GLOBAL 当前选中的代理节点下载。若提示没有可用出口，先切换到全局模式，在「代理 → GLOBAL」选择可用节点。下载失败会保留原数据库，不会改用直连。
 - **查看订阅余量**　同步按钮左侧的圆环显示服务商上次返回的剩余流量百分比，文件名下方显示本地时区的到期日期。已有订阅请先同步一次。不限量或计量信息不完整时隐藏圆环，到期时间无效时隐藏日期。
 - **比较延迟**　在「代理」展开策略组，点「测试延迟」批量测试，或点节点右侧的波形、毫秒数单独测试。
-- **调整外观**　在「设置 → 主题」拖动色样排序，第一位为主色。选中色样后点右侧色值，在二维取色板中选色或输入 HEX，点「应用」。「玻璃透明度」同时控制底部导航、主页模式、配置行、行尾「⋯」菜单、覆写面板和代理策略组。
+- **调整外观**　在「设置 → 主题」拖动色样排序，第一位为主色。选中色样后点右侧色值，在二维取色板中选色或输入 HEX，点「应用」。「玻璃透明度」覆盖导航、标签栏、滑动连接轨道、配置与代理面板、设置菜单、字体与背景卡片，以及请求和流量页面。
 - **预览背景**　缩略图右上角显示背景名称，左下角的勾表示当前选择。预览随主题色更新，离开屏幕时暂停，退出主题页才释放。将背景强度调到 100% 可显示原色和完整对比度。关闭「背景动效」或开启系统的「减少动态效果」可使用静态画面。
 - **查看相关项目**　在「设置 → 关于」浏览项目图标，点击下方的地址卡即可在浏览器中打开对应的 GitHub 仓库。
 - **更换字体**　在「设置 → 主题 → 字体」点开字体卡片，预览并选择系统默认或 15 款内嵌字体。拖动滑块可将字号调整到 85%～130%。点「重置」只会恢复系统字体和 100% 字号。

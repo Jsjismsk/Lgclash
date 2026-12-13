@@ -32,7 +32,7 @@ internal object BackupFiles {
                 pick.type = if (export) "application/octet-stream" else "*/*"
                 if (export) {
                     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
-                    pick.putExtra(Intent.EXTRA_TITLE, "Lscla-$stamp.lscla")
+                    pick.putExtra(Intent.EXTRA_TITLE, "Lgclash-$stamp.lscla")
                 }
                 launch(pick, "onBackupFile")
             } catch (_: Exception) {

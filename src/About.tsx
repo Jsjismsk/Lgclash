@@ -103,7 +103,7 @@ export function About() {
   return <div className="about" data-stagger="">
     <div className="@container grid grid-cols-1 justify-items-center gap-2 pb-2 text-center">
       <img src={appIcon} width="88" height="88" alt="" />
-      <h2 className="text-xl">Liquid Glass Proxy</h2>
+      <h2 className="text-xl">Lgclash</h2>
       <p className="hint">Android {version} · Mihomo 1.19.35</p>
       <GlassButton asChild material="tinted" className="mt-1 bg-glacier text-accent" icon={<ArrowUpRight />}>
         <a {...link(repositories.lscla)} aria-label={t("在 GitHub 上查看项目", "Open project on GitHub")}>

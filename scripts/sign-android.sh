@@ -6,7 +6,7 @@ tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/37.0.0"
 keys="${LSCLA_SIGNING_DIR:-$HOME/.android/lscla-release}"
 out="src-tauri/gen/android/app/build/outputs/apk/universal/release"
 version="$(node --print 'require("./package.json").version')"
-artifact="Lscla-v$version-android-arm64-v8a.apk"
+artifact="Lgclash-v$version-android-arm64-v8a.apk"
 if [[ ! -r "$keys/release.p12" || ! -r "$keys/store.pass" ]]; then
     echo "Missing release keystore or password file in LSCLA_SIGNING_DIR" >&2
     exit 1

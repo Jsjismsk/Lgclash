@@ -1,4 +1,4 @@
-Liquid Glass Proxy · Embedded typefaces
+Lgclash · Embedded typefaces
 
 Both the interface fonts (Lscla <name>) and their picker previews
 (Lscla <name>-sample) are renamed WOFF2 subsets of the fonts listed below.

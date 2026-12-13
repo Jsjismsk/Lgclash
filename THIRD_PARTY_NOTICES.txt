@@ -1,4 +1,4 @@
-LIQUID GLASS PROXY
+Lgclash
 Third-party notices for the Android build
 
 The following notices apply to the identified third-party components. Some

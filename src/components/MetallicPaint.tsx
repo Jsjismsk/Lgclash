@@ -156,5 +156,5 @@ export function MetallicPaint() {
     return stop;
   }, []);
 
-  return <img ref={image} className="size-full" src={appIcon} width={44} height={44} draggable={false} alt="Liquid Glass" />;
+  return <img ref={image} className="size-full" src={appIcon} width={44} height={44} draggable={false} alt="Lgclash" />;
 }

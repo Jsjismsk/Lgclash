@@ -43,7 +43,7 @@ class ProxyVpnService : VpnService() {
         val network = profiles.networkSettings()
         AppDirectory.install(this)
         profiles.start(network, Protector { fd -> protect(fd.toInt()) }) { effective ->
-            val builder = Builder().setSession("Liquid Glass Proxy")
+            val builder = Builder().setSession(getString(R.string.app_name))
             if (network.optBoolean("allowBypass")) builder.allowBypass()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(network.optBoolean("metered", true))
@@ -150,7 +150,7 @@ class ProxyVpnService : VpnService() {
         val stop = Intent(this, ProxyVpnService::class.java).setAction(STOP)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_vpn_status)
-            .setContentTitle("Liquid Glass Proxy")
+            .setContentTitle(getString(R.string.app_name))
             .setContentText(status)
             .setContentIntent(PendingIntent.getActivity(this, 0, launch, flags))
             .setOngoing(true)
