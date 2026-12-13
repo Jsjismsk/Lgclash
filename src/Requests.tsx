@@ -1,16 +1,24 @@
 import { t } from "@/locale";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Activity, AppWindow, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
 import { DnsCacheButton } from "@/DnsCacheButton";
 import { DetailHeader } from "@/Detail";
 import { android, type RequestKind } from "@/proxy";
 import { useRequestLog, type RequestEntry } from "@/requestLog";
 import { useAppearance } from "@/theme/appearance";
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassTabs } from "@/components/liquid-glass";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
 import {
-  GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import {
+  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { ClearableInput } from "@/SettingControls";
+import { Item } from "@/components/ui/item";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import "./requests.css";
 
 function statusText(status: string) {
@@ -65,7 +73,7 @@ function AppIcon({ item }: { item: RequestEntry }) {
   const icon = item.app?.icon;
   const Fallback = item.queryType ? Globe2 : AppWindow;
   return (
-    <span className="request-icon" aria-hidden data-glass-skip="">
+    <span className="request-icon" aria-hidden>
       {icon?.startsWith("data:image/png;base64,")
         ? <img src={icon} alt="" decoding="async" width={34} height={34} />
         : <Fallback size={20} strokeWidth={1.7} />}
@@ -77,9 +85,11 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
   const time = date.format(item.time) + " " + clock.format(item.time) + "." + String(item.time % 1000).padStart(3, "0");
   return (
     <>
-      <GlassDialogTitle>{dns ? t("DNS 详情", "DNS details") : t("请求详情", "Request details")}</GlassDialogTitle>
       <div className="request-details">
-        <GlassDialogDescription className="mt-0!">{item.host || item.destination}</GlassDialogDescription>
+        <DialogHeader>
+          <DialogTitle>{dns ? t("DNS 详情", "DNS details") : t("请求详情", "Request details")}</DialogTitle>
+          <DialogDescription>{item.host || item.destination}</DialogDescription>
+        </DialogHeader>
         <div className="request-app">
           <AppIcon item={item} />
           <div>
@@ -123,14 +133,16 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
           </p>
         )}
       </div>
-      <GlassDialogFooter>
-        <GlassDialogClose variant="solid" className="bg-graphite!">{t("关闭", "Close")}</GlassDialogClose>
-      </GlassDialogFooter>
+      <DialogFooter>
+        <DialogClose asChild>
+          <Button type="button" className="w-full">{t("关闭", "Close")}</Button>
+        </DialogClose>
+      </DialogFooter>
     </>
   );
 }
 
-function Row({ item, dns, open, rowHeight }: {
+const Row = memo(function Row({ item, dns, open, rowHeight }: {
   item: RequestEntry; dns: boolean; open: (item: RequestEntry) => void; rowHeight: number;
 }) {
   const result = state(item);
@@ -143,22 +155,23 @@ function Row({ item, dns, open, rowHeight }: {
     ? item.duration == null ? item.status : duration(item.duration)
     : statusText(result);
   return (
-    <button type="button" className="request-row" onClick={() => open(item)}
-      style={{ height: rowHeight }} data-state={failed ? "failed" : item.status}>
-      <AppIcon item={item} />
-      <span className="request-host truncate">{item.host || item.destination}
-        {port && <span className="text-muted font-normal">{port}</span>}
-      </span>
-      <time>{clock.format(item.time)}</time>
-      <span className="request-origin">
-        <span className="truncate">{item.app?.name ?? t("未识别来源", "Unknown source")}</span>
-        <span className="request-protocol">{dns ? item.queryType : item.network}</span>
-      </span>
-      <span className="request-state">{status}</span>
-      <span className="request-info truncate">{info}</span>
-    </button>
+    <Item asChild className="request-row" style={{ height: rowHeight }} data-state={failed ? "failed" : item.status}>
+      <button type="button" aria-haspopup="dialog" onClick={() => open(item)}>
+        <AppIcon item={item} />
+        <span className="request-host truncate">{item.host || item.destination}
+          {port && <span className="text-muted font-normal">{port}</span>}
+        </span>
+        <time>{clock.format(item.time)}</time>
+        <span className="request-origin">
+          <span className="truncate">{item.app?.name ?? t("未识别来源", "Unknown source")}</span>
+          <span className="request-protocol">{dns ? item.queryType : item.network}</span>
+        </span>
+        <span className="request-state">{status}</span>
+        <span className="request-info truncate">{info}</span>
+      </button>
+    </Item>
   );
-}
+});
 
 // Keep the toolbar still and limit updates to one viewport plus a few rows.
 function LogList({ rows, dns, open, hold }: {
@@ -228,8 +241,19 @@ export function Requests({ back }: { back: () => void }) {
     setDetail(undefined);
   }, []);
 
+  function changeKind(next: string) {
+    if ((next !== "normal" && next !== "dns") || next === kind || clearing) return;
+    dismiss();
+    setKind(next);
+    setClearFailed(false);
+    setQuery("");
+    follow();
+  }
+
   function top() {
-    setPosition(n => n + 1);
+    // While already following the latest entries, keep matching rows mounted
+    // as the search changes so their application icons can be reused.
+    if (browsing) setPosition(n => n + 1);
     setBrowsing(false);
   }
   function follow() {
@@ -255,76 +279,79 @@ export function Requests({ back }: { back: () => void }) {
   const action = paused ? t("继续刷新", "Resume updates") : t("暂停刷新", "Pause updates");
 
   return (
-    <section className="page requests" data-stagger="">
+    <section className="page requests settings-ui" data-stagger="">
       <DetailHeader title={t("请求", "Requests")} back={detail || confirm ? dismiss : back}>
-        <GlassButtonGroup aria-label={t("记录操作", "Log actions")} material="tinted" className="ml-auto bg-ice text-accent">
-          <GlassButtonGroupItem aria-label={action} disabled={!snapshot?.running || clearing}
+        <ButtonGroup orientation="horizontal" aria-label={t("记录操作", "Log actions")} className="ml-auto">
+          <Button variant="outline" size="icon-lg" aria-label={action} disabled={!snapshot?.running || clearing}
             onClick={() => paused ? follow() : setPaused(true)}>
             {paused ? <Play /> : <Pause />}
-          </GlassButtonGroupItem>
-          <GlassButtonGroupSeparator />
-          <GlassButtonGroupItem aria-label={t("清空记录", "Clear log")} disabled={!items.length || clearing} onClick={() => setConfirm(true)}>
+          </Button>
+          <Button variant="outline" size="icon-lg" aria-label={t("清空记录", "Clear log")}
+            aria-haspopup="dialog" disabled={!items.length || clearing} onClick={() => setConfirm(true)}>
             <Trash2 />
-          </GlassButtonGroupItem>
-        </GlassButtonGroup>
+          </Button>
+        </ButtonGroup>
       </DetailHeader>
-      <GlassTabs<RequestKind> aria-label={t("请求类型", "Request type")} size="lg" value={kind}
-        options={[
-          { value: "normal", label: labels.normal, icon: <Activity aria-hidden /> },
-          { value: "dns", label: labels.dns, icon: <Globe2 aria-hidden /> },
-        ]}
-        onValueChange={next => {
-          if (next === kind || clearing) return;
-          dismiss();
-          setKind(next);
-          setClearFailed(false);
-          setQuery("");
-          follow();
-        }}
-        highlightClassName="bg-paper shadow-sm"
-        className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!" />
-      <GlassInput aria-label={t("搜索请求", "Search requests")} material="tinted" className="w-full bg-ice text-ink"
-        autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="search"
-        start={<Search />} clearLabel={t("清空搜索", "Clear search")} value={query}
-        placeholder={dns ? t("搜索应用、域名或 IP", "Apps, DNS or IP") : t("搜索应用、域名或节点", "Apps or hosts")}
-        onValueChange={text => { setQuery(text); top(); }}
-        onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-      <div className="request-feed">
-        <div className="request-summary-line">
-          <div className="request-summary">
-            {clearFailed ? <span role="alert">{t("清空失败，请重试", "Could not clear the log. Try again.")}</span>
-              : problem ? <button onClick={() => { follow(); reload(); }}>{problem}{t("，重试", ". Retry")}</button>
-              : <span>{!ready && android ? t("正在读取", "Loading") : !snapshot?.running ? t("未连接", "Disconnected") : paused ? t("已暂停刷新", "Paused") : browsing ? t("查看历史", "Browsing history") : t("实时更新", "Live")}</span>}
-            {browsing ? <button type="button" onClick={follow}><ArrowUpToLine size={15} />{t("回到最新", "Latest")}</button>
-              : <span>{search ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
-          </div>
-          {dns && <DnsCacheButton compact disabled={!ready || !snapshot?.running || clearing} />}
-        </div>
-        {rows.length ? (
-          <LogList key={position} rows={rows} dns={dns} open={setDetail} hold={setBrowsing} />
-        ) : (
-          <div className="empty-state request-empty">
-            <EmptyIcon aria-hidden size={40} strokeWidth={1.4} />
-            <div className="grid gap-1">
-              <h2>{message}</h2>
-              {ready && !snapshot.running && <p className="hint">{t("在主页启动代理后，经过内核的请求会显示在这里。", "Start the proxy on Home to see requests handled by the core.")}</p>}
+      <Tabs value={kind} onValueChange={changeKind} className="request-tabs" data-stagger="">
+        <TabsList aria-label={t("请求类型", "Request type")} className="w-full">
+          <TabsTrigger value="normal" disabled={clearing}><Activity aria-hidden />{labels.normal}</TabsTrigger>
+          <TabsTrigger value="dns" disabled={clearing}><Globe2 aria-hidden />{labels.dns}</TabsTrigger>
+        </TabsList>
+        <TabsContent value={kind} className="request-panel" data-stagger="">
+          <ClearableInput aria-label={t("搜索请求", "Search requests")} autoComplete="off" autoCapitalize="none"
+            spellCheck={false} enterKeyHint="search" value={query} icon={<Search aria-hidden />}
+            clearLabel={t("清空搜索", "Clear search")}
+            placeholder={dns ? t("搜索应用、域名或 IP", "Apps, DNS or IP") : t("搜索应用、域名或节点", "Apps or hosts")}
+            onValueChange={text => { setQuery(text); top(); }}
+            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+          <div className="request-feed">
+            <div className="request-summary-line">
+              <div className="request-summary">
+                {clearFailed ? <span role="alert">{t("清空失败，请重试", "Could not clear the log. Try again.")}</span>
+                  : problem ? <Button size="sm" variant="link" onClick={() => { follow(); reload(); }}>
+                    {problem}{t("，重试", ". Retry")}
+                  </Button>
+                  : <span>{!ready && android ? t("正在读取", "Loading") : !snapshot?.running ? t("未连接", "Disconnected") : paused ? t("已暂停刷新", "Paused") : browsing ? t("查看历史", "History") : t("实时更新", "Live")}</span>}
+                {browsing ? <Button type="button" size="sm" variant="ghost" onClick={follow}>
+                  <ArrowUpToLine data-icon="inline-start" />{t("回到最新", "Latest")}
+                </Button>
+                  : <span>{search ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
+              </div>
+              {dns && <DnsCacheButton compact disabled={!ready || !snapshot?.running || clearing} />}
             </div>
+            {rows.length ? (
+              <LogList key={position} rows={rows} dns={dns} open={setDetail} hold={setBrowsing} />
+            ) : (
+              <Empty className="request-empty">
+                <EmptyHeader>
+                  <EmptyMedia><EmptyIcon aria-hidden strokeWidth={1.4} /></EmptyMedia>
+                  <EmptyTitle>{message}</EmptyTitle>
+                  {ready && !snapshot.running && <EmptyDescription>
+                    {t("在主页启动代理后，经过内核的请求会显示在这里。", "Start the proxy on Home to see requests handled by the core.")}
+                  </EmptyDescription>}
+                </EmptyHeader>
+              </Empty>
+            )}
           </div>
-        )}
-      </div>
-      <GlassDialog open={!!detail} onOpenChange={show => { if (!show) setDetail(undefined); }}>
-        <GlassDialogContent>{detail && <Details item={detail} dns={dns} />}</GlassDialogContent>
-      </GlassDialog>
-      <GlassDialog alert open={confirm} onOpenChange={setConfirm}>
-        <GlassDialogContent>
-          <GlassDialogTitle>{t(`清空${labels[kind]}记录？`, dns ? "Clear DNS history?" : "Clear connection history?")}</GlassDialogTitle>
-          <GlassDialogDescription>{t("将删除这一类的全部记录，现有连接不受影响。", "This clears the selected log. Active connections will stay open.")}</GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>{t("取消", "Cancel")}</GlassDialogClose>
-            <GlassDialogClose variant="solid" className="bg-graphite!" onClick={() => void clearSelected()}>{t("清空", "Clear")}</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
+        </TabsContent>
+      </Tabs>
+      <Dialog open={!!detail} onOpenChange={show => { if (!show) setDetail(undefined); }}>
+        {detail && <DialogContent showCloseButton={false} className="settings-popup request-dialog">
+          <Details item={detail} dns={dns} />
+        </DialogContent>}
+      </Dialog>
+      <AlertDialog open={confirm} onOpenChange={setConfirm}>
+        <AlertDialogContent className="settings-popup">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t(`清空${labels[kind]}记录？`, dns ? "Clear DNS history?" : "Clear connection history?")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("将删除这一类的全部记录，现有连接不受影响。", "This clears the selected log. Active connections will stay open.")}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("取消", "Cancel")}</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void clearSelected()}>{t("清空", "Clear")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

@@ -329,7 +329,7 @@ export function AddProfile({ client, back, url, setUrl }: {
 
   return (
     <section className="page" data-stagger="">
-      <DetailHeader title={t("添加配置", "Add profile")} back={back} />
+      <DetailHeader glass title={t("添加配置", "Add profile")} back={back} />
       <form ref={form} className="block-section" data-stagger="" noValidate onSubmit={event => event.preventDefault()}>
         <Field name="subscription" invalid={invalid} className="grid min-w-0 gap-3">
           <FieldLabel className="font-semibold">{t("订阅链接", "Subscription URL")}</FieldLabel>
@@ -388,7 +388,7 @@ export function ProfileSource({ id, back }: { id: string; back: () => void }) {
 
   return (
     <section className="page source" data-stagger="">
-      <DetailHeader title={t("配置原文", "Profile source")} back={back} />
+      <DetailHeader glass title={t("配置原文", "Profile source")} back={back} />
       <p className="hint">{t("原文可能含有密钥，请勿分享或截屏。", "This profile may contain secrets. Do not share it or take screenshots.")}</p>
       <div className="flex min-h-0 flex-1 flex-col">
         {yaml === undefined ? (

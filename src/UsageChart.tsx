@@ -16,11 +16,12 @@ export default function UsageChart({ days, formatBytes }: {
     <Card className="py-2">
       <CardContent className="px-2">
         <ChartContainer config={config} className="h-40 w-full">
-          <BarChart accessibilityLayer data={days} maxBarSize={24}>
+          <BarChart accessibilityLayer data={days} maxBarSize={24} margin={{ top: 12, right: 8 }}>
             <CartesianGrid vertical={false} />
-            <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={14}
+            <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={14} tick={{ fill: "var(--color-muted)" }}
               interval="preserveStartEnd" tickFormatter={date => date.slice(5).replace("-", "/")} />
-            <YAxis width={60} tickLine={false} axisLine={false} tickFormatter={formatBytes} />
+            <YAxis width={76} tickLine={false} axisLine={false} tick={{ fill: "var(--color-muted)", fontSize: 12 }}
+              tickFormatter={value => formatBytes(value).replace(" ", "\u00a0")} />
             <ChartTooltip cursor={false} content={<ChartTooltipContent
               formatter={(value, name) => (
                 <div className="flex w-full justify-between gap-3">

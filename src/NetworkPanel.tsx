@@ -1,14 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { AppWindow, Search } from "lucide-react";
-import { GlassButton } from "@/components/liquid-glass";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
-import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
-  GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger,
-} from "@/components/liquid-glass/glass-accordion";
+  Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { DetailHeader } from "@/Detail";
 import { android, request, trafficLabel, type NetworkSettings, type ProxyClient } from "@/proxy";
-import { Choices, Note, Toggle } from "@/SettingControls";
+import { Choices, ClearableInput, Note, Toggle } from "@/SettingControls";
 import { notifyFailure, withPendingFeedback } from "@/feedback";
 import { SaveButton } from "@/SaveButton";
 import { nativeMessage, t } from "@/locale";
@@ -27,6 +28,7 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
   const [saved, setSaved] = useState<NetworkSettings>();
   const [value, setValue] = useState<NetworkSettings>();
   const [busy, setBusy] = useState(false);
+  const [picker, setPicker] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [retry, setRetry] = useState(0);
   useEffect(() => {
@@ -41,6 +43,15 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
     setValue(previous => previous && { ...previous, ...patch });
     setMessage("");
   };
+  const togglePackage = useCallback((pkg: string, checked: boolean) => {
+    setValue(previous => {
+      if (!previous) return previous;
+      const next = new Set(previous.packages);
+      if (checked) next.add(pkg);
+      else next.delete(pkg);
+      return { ...previous, packages: [...next] };
+    });
+  }, []);
   const valid = value && (value.systemProxy
     ? value.systemProxySupported && validPort(value.proxyPort)
     : value.tunEnabled);
@@ -63,20 +74,35 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
       setBusy(false);
     }
   }
-  return <section className="page tools-page network-page" data-stagger="">
-    <DetailHeader title={access ? t("访问控制", "App access") : t("高级配置", "Advanced")} back={back}>
+  return <section className="page tools-page network-page settings-ui" data-stagger="">
+    <DetailHeader title={access ? t("访问控制", "App access") : t("高级配置", "Advanced")}
+      back={picker ? () => setPicker(null) : back}>
       <SaveButton busy={busy} disabled={!canSave} save={save} />
     </DetailHeader>
     {!android ? <Note message={t("请在 Android 应用中管理网络设置。", "Manage network settings on Android.")} />
       : message ? <Note message={message} retry={!value ? () => setRetry(n => n + 1) : undefined} />
       : running && <Note message={t("保存后将自动重启代理。", "Saving will restart the proxy.")} />}
-    {value && saved && <div className="tool-fields network-options" inert={client.locked || busy} data-stagger="">
-      {access ? <Access value={value} update={update} /> : <Advanced value={value} saved={saved} update={update} />}
-    </div>}
+    {value && saved && <FieldGroup className="tool-fields network-options w-auto" inert={client.locked || busy} data-stagger="">
+      {access ? <Access value={value} update={update} toggle={togglePackage} />
+        : <Advanced value={value} saved={saved} update={update} picker={picker} setPicker={setPicker} />}
+    </FieldGroup>}
   </section>;
 }
 
-function Access({ value, update }: Editor) {
+type PackageToggle = (pkg: string, checked: boolean) => void;
+
+// Incoming batches of icons and individual picks only change the affected rows.
+const AppRow = memo(function AppRow({ app, icon, checked, toggle }: {
+  app: AppEntry; icon?: string; checked: boolean; toggle: PackageToggle;
+}) {
+  return <li><div className="settings-row access-app">
+    {icon ? <img width={36} height={36} alt="" src={icon} /> : <AppWindow aria-hidden size={36} strokeWidth={1.2} />}
+    <Toggle label={app.name || app.packageName} description={app.packageName} checked={checked}
+      set={next => toggle(app.packageName, next)} />
+  </div></li>;
+});
+
+function Access({ value, update, toggle }: Editor & { toggle: PackageToggle }) {
   const [query, setQuery] = useState("");
   const [system, setSystem] = useState(false);
   const [apps, setApps] = useState<AppEntry[]>();
@@ -116,45 +142,36 @@ function Access({ value, update }: Editor) {
       }).catch(() => {});
     return () => { active = false; };
   }, [enabled, rows, icons, limit]);
-  function toggle(pkg: string, checked: boolean) {
-    const next = new Set(picked);
-    if (checked) next.add(pkg);
-    else next.delete(pkg);
-    update({ packages: [...next] });
-  }
   return <>
-    <div className="tool-field">
+    <Field className="tool-field">
       <Choices<NetworkSettings["access"]> label={t("代理范围", "VPN scope")} value={value.access}
         choices={[["all", t("全部应用", "All")], ["only", t("仅所选", "Selected")], ["except", t("排除所选", "Exclude")]]}
         onChange={access => update({ access })} />
-      <p className="hint">{value.access === "all" ? t("所选接管方式适用于本机其他所有应用。", "Apply the selected mode to all other apps on this device.")
+      <FieldDescription>{value.access === "all" ? t("所选接管方式适用于本机其他所有应用。", "Apply the selected mode to all other apps on this device.")
         : value.access === "only" ? t("仅选中的应用使用代理。", "Only selected apps use the VPN.")
-        : t("选中的应用绕过代理。", "Selected apps bypass the VPN.")}</p>
-      {!value.tunEnabled && <p className="hint">{t("仅开启了系统代理。范围内的应用如果忽略代理设置，仍会直连。",
-        "Only the system proxy is on. Included apps can still connect directly if they ignore it.")}</p>}
-    </div>
+        : t("选中的应用绕过代理。", "Selected apps bypass the VPN.")}</FieldDescription>
+      {!value.tunEnabled && <FieldDescription>{t("仅开启了系统代理。范围内的应用如果忽略代理设置，仍会直连。",
+        "Only the system proxy is on. Included apps can still connect directly if they ignore it.")}</FieldDescription>}
+    </Field>
     {enabled && <>
       <Toggle label={t("显示系统应用", "Show system apps")} checked={system} set={next => { setSystem(next); setLimit(40); }} />
-      <GlassInput className="w-full bg-ice text-ink" material="tinted" start={<Search />} clearLabel={t("清空", "Clear")}
+      <ClearableInput icon={<Search aria-hidden />} clearLabel={t("清空", "Clear")}
         aria-label={t("搜索应用", "Search apps")} placeholder={t("应用名称或包名", "App name or package")}
-        autoComplete="off" clearable value={query} onValueChange={next => { setQuery(next); setLimit(40); }} />
+        autoComplete="off" value={query} onValueChange={next => { setQuery(next); setLimit(40); }} />
       <div className="flex items-center justify-between gap-2">
         <span className="hint">{t("已选", "Selected")} {picked.size}</span>
-        <button type="button" className="p-2 text-sm text-accent" onClick={() => update({ packages: [] })}>
+        <Button type="button" variant="ghost" disabled={!picked.size} onClick={() => update({ packages: [] })}>
           {t("取消全选", "Deselect all")}
-        </button>
+        </Button>
       </div>
       {failure ? <Note message={t("无法加载应用。", "Could not load apps.")} retry={() => setRetry(n => n + 1)} />
         : !apps ? <Note message={t("正在读取应用…", "Loading apps…")} />
         : !rows.length ? <Note message={t("没有匹配的应用。", "No matching apps.")} />
         : <ul className="settings-list">
-          {rows.slice(0, limit).map(({ name, packageName: pkg }) =>
-            <li key={pkg}><div className="settings-row access-app">
-              {icons[pkg] ? <img width={36} height={36} alt="" src={icons[pkg]} /> : <AppWindow size={36} strokeWidth={1.2} />}
-              <Toggle label={name || pkg} description={pkg} checked={picked.has(pkg)} set={checked => toggle(pkg, checked)} />
-            </div></li>)}
+          {rows.slice(0, limit).map(app =>
+            <AppRow key={app.packageName} app={app} icon={icons[app.packageName]} checked={picked.has(app.packageName)} toggle={toggle} />)}
         </ul>}
-      {rows.length > limit && <GlassButton material="tinted" className="bg-ice text-accent" onClick={() => setLimit(n => n + 40)}>{t("显示更多", "Show more")}</GlassButton>}
+      {rows.length > limit && <Button type="button" variant="outline" onClick={() => setLimit(n => n + 40)}>{t("显示更多", "Show more")}</Button>}
       <p className="hint">{t("仅列出系统允许查看的应用。共享同一 UID 的应用会使用相同规则。", "Only apps visible to Android are listed. Apps with a shared UID follow the same rule.")}</p>
     </>}
   </>;
@@ -163,36 +180,47 @@ function Access({ value, update }: Editor) {
 function Category({ title, summary, children }: {
   title: string; summary?: string; children: ReactNode;
 }) {
-  return <GlassAccordion variant="tiles" className="override-section" bounce={false} tempo="quick"
-    tint={0.52} blur={5} optics={{ bendDepth: 0.18, refraction: 0.2, shadow: 0.1, fresnel: 0.25 }}>
-    <GlassAccordionItem value={title} className="px-4!">
-      <GlassAccordionTrigger className="items-center! gap-2! min-h-14 text-ink! hover:no-underline!">
-        <span className="flex-1">{title}</span>
-        {summary && <span className="text-xs font-normal text-muted">{summary}</span>}
-      </GlassAccordionTrigger>
-      <GlassAccordionContent className="override-content text-ink!">{children}</GlassAccordionContent>
-    </GlassAccordionItem>
-  </GlassAccordion>;
+  return <AccordionItem value={title} className="override-section">
+    <AccordionTrigger aria-label={title}>
+      <span className="flex-1">{title}</span>
+      {summary && <span className="override-summary">{summary}</span>}
+    </AccordionTrigger>
+    <AccordionContent>
+      <FieldGroup className="override-content">{children}</FieldGroup>
+    </AccordionContent>
+  </AccordionItem>;
 }
 
-function OptionList({ label, value, set, choices }: {
+type Picker = { picker: string | null; setPicker: (name: string | null) => void };
+function OptionList({ label, value, set, choices, picker, setPicker }: Picker & {
   label: string; value: string; set: (next: string) => void; choices: [string, string][];
 }) {
-  return <GlassSelect className="settings-select w-full!" label={label} value={value}
-    options={choices.map(([value, label]) => ({ value, label }))} onValueChange={v => { if (v !== null) set(v); }} />;
+  const id = useId();
+  return <Field>
+    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <Select value={value} onValueChange={set} open={picker === id} onOpenChange={open => setPicker(open ? id : null)}>
+      <SelectTrigger id={id} className="w-full"><SelectValue /></SelectTrigger>
+      <SelectContent className="settings-popup" position="popper" collisionPadding={12}>
+        <SelectGroup>
+          {choices.map(([key, text]) => <SelectItem key={key} value={key}>{text}</SelectItem>)}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  </Field>;
 }
 
 function Lines({ label, value, set, example }: {
   label: string; value: string; set: (text: string) => void; example: string;
 }) {
-  return <div className="override-lines">
-    <span className="text-sm font-medium">{label}</span>
-    <textarea aria-label={label} rows={2} spellCheck={false} autoCapitalize="none" autoCorrect="off"
+  const id = useId();
+  return <Field>
+    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <Textarea id={id} rows={2} spellCheck={false} autoCapitalize="none" autoCorrect="off"
       autoComplete="off" value={value} placeholder={example} onChange={e => set(e.target.value)} />
-  </div>;
+  </Field>;
 }
 
-type AdvancedEditor = Editor & { saved: NetworkSettings };
+type AdvancedEditor = Editor & Picker & { saved: NetworkSettings };
 
 function trafficHint({ tunEnabled, systemProxy, systemProxySupported }: NetworkSettings) {
   if (!systemProxySupported) return t("当前设备使用 TUN。系统代理需要 Android 10 或更高版本。",
@@ -218,11 +246,11 @@ function dnsHint({ activeDnsEnabled, dnsHijack }: NetworkSettings) {
       "Built-in DNS handles queries to the virtual DNS address. Other port 53 traffic follows the routing rules.");
 }
 
-function TrafficControls({ value, update, saved }: AdvancedEditor) {
+function TrafficControls({ value, update, saved, ...menu }: AdvancedEditor) {
   const { tunEnabled, systemProxy, systemProxySupported, proxyPort } = value;
   const invalid = !validPort(proxyPort);
   const portLabel = t("本机代理端口", "Local proxy port");
-  return <section className="tool-field traffic-controls" aria-labelledby="traffic-heading">
+  return <FieldGroup className="tool-field traffic-controls" aria-labelledby="traffic-heading">
     <div className="flex flex-wrap items-baseline justify-between gap-x-2">
       <h2 id="traffic-heading">{t("流量接管", "Traffic capture")}</h2>
       <span className="text-sm text-accent">{trafficLabel(value)}</span>
@@ -232,60 +260,65 @@ function TrafficControls({ value, update, saved }: AdvancedEditor) {
     <Toggle label={t("系统代理", "System proxy")} disabled={!systemProxySupported} checked={systemProxy}
       set={next => update({ systemProxy: next, proxyPort: !next && invalid ? saved.proxyPort : proxyPort })} />
     <p className="hint" role="status">{trafficHint(value)}</p>
-    {tunEnabled && <Category title={t("TUN 配置", "TUN settings")} summary={value.tunStack}>
-      <OptionList label={t("协议栈", "Stack")} value={value.tunStack}
-        choices={[["gvisor", "gVisor"], ["mixed", "Mixed"], ["system", "System"], ["mips", "MIPS"]]}
-        set={stack => update({ tunStack: stack as NetworkSettings["tunStack"] })} />
-      {value.tunStack === "mips" && <OptionList label={t("拥塞控制", "Congestion control")} value={value.congestionControl}
-        choices={[["", t("默认", "Default")], ["cubic", "CUBIC"], ["reno", "Reno"], ["bbr", "BBR"], ["bbr3", "BBR3"]]}
-        set={next => update({ congestionControl: next as NetworkSettings["congestionControl"] })} />}
-      <Toggle label={t("劫持 53 端口的 DNS 请求", "Intercept DNS on port 53")} checked={value.dnsHijack}
-        set={dnsHijack => update({ dnsHijack })} />
-      <p className="hint" role="status">{dnsHint(value)}</p>
-      <Toggle label={t("绕过私有网段", "Bypass private routes")} checked={value.bypassPrivateRoute}
-        set={bypassPrivateRoute => update({ bypassPrivateRoute })} />
-      <Lines label={t("路由地址", "Included routes")} value={value.routeAddress} example={"0.0.0.0/0\n::/0"}
-        set={routeAddress => update({ routeAddress })} />
-      <Lines label={t("排除路由", "Excluded routes")} value={value.routeExcludeAddress} example="192.168.1.0/24"
-        set={routeExcludeAddress => update({ routeExcludeAddress })} />
-      <p className="hint">{t("每行一个 CIDR。路由地址留空时接管全部已启用的地址族，排除项优先。",
-        "One CIDR per line. Empty includes capture all enabled address families. Exclusions take priority.")}</p>
-    </Category>}
-    <Category title={t("系统代理配置", "System proxy settings")} summary={systemProxy ? "127.0.0.1" : undefined}>
-      <Toggle label={t("允许应用绕过代理", "Allow apps to bypass")} checked={value.allowBypass} set={allowBypass => update({ allowBypass })} />
-      {systemProxySupported && <Toggle label={t("标记为按流量计费", "Metered connection")} checked={value.metered} set={metered => update({ metered })} />}
-      {systemProxy && <div className="tool-field">
-        <label htmlFor="proxy-port" className="text-sm font-medium">{portLabel}</label>
-        <GlassInput id="proxy-port" aria-label={portLabel} aria-invalid={invalid} aria-describedby="port-help"
-          material="tinted" className="w-full bg-ice text-ink" start={<span className="tabular-nums">127.0.0.1:</span>}
-          inputMode="numeric" autoComplete="off" maxLength={5} value={String(proxyPort || "")}
-          clearLabel={t("清空端口", "Clear port")} placeholder="7890"
-          onValueChange={input => { if (/^\d*$/.test(input)) update({ proxyPort: Number(input) }); }} />
-        <p className="hint" id="port-help" role="status">{invalid
-          ? t("请输入 1024 到 65535 之间的端口号。", "Enter a port between 1024 and 65535.")
-          : t("仅限本机访问，不向局域网开放。", "Only accessible on this device.")}</p>
-        <Lines label={t("绕过域名", "Bypass domains")} example={"localhost\n*.example.com"} value={value.proxyExclusions}
-          set={proxyExclusions => update({ proxyExclusions })} />
-        <p className="hint">{t("每行一个域名，支持 * 通配符。仅影响遵循系统代理的应用。", "One domain per line. Use * as a wildcard. Applies to apps using the system proxy.")}</p>
-      </div>}
-    </Category>
-  </section>;
+    <Accordion type="multiple" className="grid gap-3">
+      {tunEnabled && <Category title={t("TUN 配置", "TUN settings")} summary={value.tunStack}>
+        <OptionList {...menu} label={t("协议栈", "Stack")} value={value.tunStack}
+          choices={[["gvisor", "gVisor"], ["mixed", "Mixed"], ["system", "System"], ["mips", "MIPS"]]}
+          set={stack => update({ tunStack: stack as NetworkSettings["tunStack"] })} />
+        {value.tunStack === "mips" && <OptionList {...menu} label={t("拥塞控制", "Congestion control")} value={value.congestionControl || "default"}
+          choices={[["default", t("默认", "Default")], ["cubic", "CUBIC"], ["reno", "Reno"], ["bbr", "BBR"], ["bbr3", "BBR3"]]}
+          set={next => update({ congestionControl: next === "default" ? "" : next as NetworkSettings["congestionControl"] })} />}
+        <Toggle label={t("劫持 53 端口的 DNS 请求", "Intercept DNS on port 53")} checked={value.dnsHijack}
+          set={dnsHijack => update({ dnsHijack })} />
+        <p className="hint" role="status">{dnsHint(value)}</p>
+        <Toggle label={t("绕过私有网段", "Bypass private routes")} checked={value.bypassPrivateRoute}
+          set={bypassPrivateRoute => update({ bypassPrivateRoute })} />
+        <Lines label={t("路由地址", "Included routes")} value={value.routeAddress} example={"0.0.0.0/0\n::/0"}
+          set={routeAddress => update({ routeAddress })} />
+        <Lines label={t("排除路由", "Excluded routes")} value={value.routeExcludeAddress} example="192.168.1.0/24"
+          set={routeExcludeAddress => update({ routeExcludeAddress })} />
+        <p className="hint">{t("每行一个 CIDR。路由地址留空时接管全部已启用的地址族，排除项优先。",
+          "One CIDR per line. Empty includes capture all enabled address families. Exclusions take priority.")}</p>
+      </Category>}
+      <Category title={t("系统代理配置", "System proxy settings")} summary={systemProxy ? "127.0.0.1" : undefined}>
+        <Toggle label={t("允许应用绕过代理", "Allow apps to bypass")} checked={value.allowBypass} set={allowBypass => update({ allowBypass })} />
+        {systemProxySupported && <Toggle label={t("标记为按流量计费", "Metered connection")} checked={value.metered} set={metered => update({ metered })} />}
+        {systemProxy && <>
+          <Field data-invalid={invalid}>
+            <FieldLabel htmlFor="proxy-port">{portLabel}</FieldLabel>
+            <ClearableInput id="proxy-port" aria-label={portLabel} aria-invalid={invalid} aria-describedby="port-help"
+              icon={<span className="tabular-nums">127.0.0.1:</span>}
+              inputMode="numeric" autoComplete="off" maxLength={5} value={String(proxyPort || "")}
+              clearLabel={t("清空端口", "Clear port")} placeholder="7890"
+              onValueChange={input => { if (/^\d*$/.test(input)) update({ proxyPort: Number(input) }); }} />
+            <FieldDescription id="port-help" role="status">{invalid
+              ? t("请输入 1024 到 65535 之间的端口号。", "Enter a port between 1024 and 65535.")
+              : t("仅限本机访问，不向局域网开放。", "Only accessible on this device.")}</FieldDescription>
+          </Field>
+          <Lines label={t("绕过域名", "Bypass domains")} example={"localhost\n*.example.com"} value={value.proxyExclusions}
+            set={proxyExclusions => update({ proxyExclusions })} />
+          <p className="hint">{t("每行一个域名，支持 * 通配符。仅影响遵循系统代理的应用。", "One domain per line. Use * as a wildcard. Applies to apps using the system proxy.")}</p>
+        </>}
+      </Category>
+    </Accordion>
+  </FieldGroup>;
 }
 
-function Advanced({ value, update, saved }: AdvancedEditor) {
+function Advanced(editor: AdvancedEditor) {
+  const { value, update } = editor;
   return <>
-    <TrafficControls value={value} update={update} saved={saved} />
+    <TrafficControls {...editor} />
     <p className="hint">{t("IPv6、内置 DNS、MTU 和分流规则可在「配置 → ⋯ → 配置覆写」中单独设置。",
       "Set IPv6, built-in DNS, MTU and routing rules under Profiles → More → Overrides.")}</p>
-    <div className="tool-field">
+    <Field className="tool-field">
       <h2>{t("延迟测试超时", "Latency test timeout")}</h2>
       <Choices label={t("延迟测试超时", "Latency test timeout")} value={String(value.timeout)}
         choices={["3", "5", "10", "15"].map(n => [n, n + " s"] as const)}
         onChange={v => update({ timeout: Number(v) })} />
-    </div>
-    <GlassButton size="lg" material="tinted" className="bg-ice text-accent"
+    </Field>
+    <Button size="lg" type="button" variant="outline"
       onClick={() => update({ ...trafficDefaults, timeout: 5 })}>
       {t("恢复默认值", "Restore defaults")}
-    </GlassButton>
+    </Button>
   </>;
 }

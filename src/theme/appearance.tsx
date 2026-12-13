@@ -1,6 +1,6 @@
 import { t } from "@/locale";
 import {
-  createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode,
 } from "react";
 import { android, request } from "@/proxy";
 import { defaultColors, paletteRoles, readColors, readableColor } from "./palette";
@@ -58,7 +58,7 @@ function useSettings() {
   const [error, setError] = useState("");
   const dark = prefs.mode === "system" ? deviceDark : prefs.mode === "dark";
   const ink = readableColor(prefs.colors[0], dark);
-  const update = (next: Partial<Preference>) => setPrefs(prev => ({ ...prev, ...next }));
+  const update = useCallback((next: Partial<Preference>) => setPrefs(prev => ({ ...prev, ...next })), []);
 
   useLayoutEffect(() => {
     const root = document.documentElement;

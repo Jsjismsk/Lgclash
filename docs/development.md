@@ -58,9 +58,11 @@ mise exec -- pnpm android:release
 
 [配色映射](../src/theme/effects.tsx) 将主色、辅助色和明暗模式传入组件。支持可变色带的组件接收完整色板，固定色位的组件按顺序取样。只有一种颜色时，程序按需补充同色系的高光和阴影。DotGrid 支持 Canvas 2D。AeroShards 和 ShapeWaves 优先使用 WebGPU，不可用时切换到 [Canvas 兼容动画](../src/theme/CanvasScene.tsx)。依赖 WebGL2 的背景在缺少支持时显示静态预览帧。
 
-配置导入和资源下载使用 `GlassActionButton`。配置行和顶部按钮组在原位播放相同的转圈与画勾动效，批量更新按 Android 返回的失败 ID 分别显示结果。保存成功时按钮变绿并画勾，gatherPage 从按钮中心播放全屏波纹。仅失败时使用 GlassToast。系统开启减少动态效果时，等待图标改用呼吸动画。
+配置导入和自定义资源的「下载并保存」使用 `GlassActionButton`。内置资源的更新与切换使用 shadcn Button，在请求期间原位转圈，成功后显示对勾。配置行和顶部按钮组在原位播放相同的转圈与画勾动效，批量更新按 Android 返回的失败 ID 分别显示结果。保存成功时按钮变绿并画勾，gatherPage 从按钮中心播放全屏波纹。仅失败时使用 GlassToast。系统开启减少动态效果时，等待图标改用呼吸动画。
 
-配置行的「⋯」和配置覆写使用 [shadcn/ui](../src/components/ui)。弹层通过 Portal 挂载到 body，从这里继承 `--glass-surface-alpha`。在[配置控件样式](../src/profile-controls.css)里，折叠分组展开时一次完成布局，后续动画只改变位移和不透明度。主题缩略图使用 GlassBadge 的 `composited` 选项，文字在玻璃层上独立移动。
+配置行的「⋯」和配置覆写使用 [shadcn/ui](../src/components/ui)。弹层通过 Portal 挂载到 body，从这里继承 `--glass-surface-alpha`。在[配置控件样式](../src/profile-controls.css)里，折叠分组展开时一次完成布局，后续动画只改变位移和不透明度。
+
+设置首页和十个功能子页共用 [shadcn 控件](../src/SettingControls.tsx) 和[设置样式](../src/settings.css)。页面样式限定在 `.settings-ui`，弹层使用 `.settings-popup`。关于页和保存按钮保留玻璃效果。主题缩略图右上角使用 shadcn Badge，文字通过 CSS 位移缓慢往返，离屏暂停。
 
 `components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 
@@ -80,7 +82,7 @@ Android 清单显式启用[窗口硬件加速](https://developer.android.com/dev
 
 - 字体选择和字号随主题保存并参与备份。字号从 85% 到 130%，每档 5%。旧备份缺少这两项时使用系统字体和 100% 字号。
 - [字体目录](../src/theme/fonts.ts) 使用本地 WOFF2 字库。选择器只加载预览字样，选中后加载对应的常规字重子集，未收录的字符回退到系统字体。来源、版权和授权见 [font-licenses.txt](../public/font-licenses.txt)。
-- 主题色可保留 1 至 7 种。点选色样，再点右侧色值打开玻璃卡片。用色相条选色，在二维面板调整饱和度和明度，也可以直接输入六位 HEX。点「应用」保存，点「取消」或返回放弃本次编辑。减号移除当前色，加号补入一个未使用的默认色。
+- 主题色可保留 1 至 7 种。点选色样，再点右侧色值打开取色卡片。用色相条选色，在二维面板调整饱和度和明度，也可以直接输入六位 HEX。点「应用」保存，点「取消」或返回放弃本次编辑。减号移除当前色，加号补入一个未使用的默认色。
 - 横向拖动色样调整顺序，第一格是主色。键盘可用 Alt 加左右方向键排序。选中辅助色后点「设为主色」，它会移到最前面。升级时，旧版自定义色会保留为主色。主页光带使用整套配色，文字和按钮会根据底色调整明度。
 - 安卓桌面、启动画面和「关于」使用固定的彩色玻璃中继环，保留透明背景。桌面底色由系统启动器决定。
 - 图库直接列出全部背景、纯色和相册选项。图库上方可调整背景强度或关闭动效。系统开启减少动态效果时使用静态画面。

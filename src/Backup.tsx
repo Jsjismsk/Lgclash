@@ -9,11 +9,16 @@ import LatticeLoader from "@/components/LatticeLoader";
 import { useSaveConfirmation } from "@/SaveButton";
 import { RequestIcon } from "@/RequestFeedback";
 import { dismissRequestFailure, notifyFailure } from "@/feedback";
-import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
+import { GlassButton } from "@/components/liquid-glass";
+import { ClearableInput } from "@/SettingControls";
+import { Button } from "@/components/ui/button";
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 type Preview = { token: string; createdAt: number; count: number; settings: string };
 type Cancelled = { cancelled: true };
@@ -31,15 +36,14 @@ export function Backup({ back }: { back: () => void }) {
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [validate, setValidate] = useState(false);
   const [notice, setNotice] = useState("");
   const mounted = useRef(true);
   const token = useRef<string | undefined>(undefined);
   const exporting = task === "export";
   const { saved, confirm } = useSaveConfirmation();
-  const options = [
-    { value: "export", label: t("创建备份", "Back up"), icon: <FileDown aria-hidden /> },
-    { value: "restore", label: t("恢复备份", "Restore"), icon: <ArchiveRestore aria-hidden /> },
-  ] as const;
+  const tooShort = !password.trim() || password.length < 8;
+  const mismatch = exporting && !tooShort && password !== repeat;
 
   const cancel = useCallback(() => {
     if (token.current) discard(token.current);
@@ -57,6 +61,7 @@ export function Backup({ back }: { back: () => void }) {
   function clearForm() {
     setPassword("");
     setRepeat("");
+    setValidate(false);
     setError("");
     setNotice("");
   }
@@ -66,8 +71,7 @@ export function Backup({ back }: { back: () => void }) {
     dismissRequestFailure();
     setNotice("");
     if (!android) return setError(t("请在安卓应用中使用备份与恢复。", "Back up and restore in the Android app."));
-    if (!password.trim() || password.length < 8) return setError(t("请输入至少 8 个字符的备份密码。", "Enter at least 8 characters."));
-    if (exporting && password !== repeat) return setError(t("两次输入的密码不一致。", "The passwords do not match."));
+    if (tooShort || mismatch) return setValidate(true);
     (document.activeElement as HTMLElement | null)?.blur();
     clearForm();
     setBusy(true);
@@ -122,67 +126,101 @@ export function Backup({ back }: { back: () => void }) {
   }
 
   return (
-    <section className="page backup-page" data-stagger="">
+    <section className="page backup-page settings-ui" data-stagger="">
       <DetailHeader title={t("备份与恢复", "Backup & restore")} back={busy ? () => {} : preview ? cancel : back} />
-      <GlassTabs<Task> aria-label={t("备份操作", "Backup action")} options={options} value={task} size="lg"
-        className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
-        highlightClassName="bg-paper shadow-sm"
-        onValueChange={value => {
-          if (busy || saved || value === task) return;
-          clearForm();
-          setTask(value);
-        }} />
-      <GlassCard material="tinted" className="grid gap-2 bg-ice p-5 text-sm leading-relaxed">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <ShieldCheck aria-hidden size={19} className="text-accent" />
-          {exporting ? t("本地加密备份", "Encrypted local backup") : t("从本地文件恢复", "Restore from a local file")}
-        </h2>
-        <p>{exporting
-          ? t("包含订阅链接、配置原文、节点选择、主题和应用设置。请妥善保存文件和密码，忘记密码无法找回。",
-            "Includes subscription links, profiles, selected nodes, theme and settings. Keep the file and password safe. Lost passwords cannot be recovered.")
-          : t("输入备份密码并选择 .lscla 文件。确认恢复后，已连接的代理会自动重启。",
-            "Enter your password and choose a .lscla file. Restoring restarts any active connection.")}</p>
-      </GlassCard>
-      <form className="block-section" noValidate autoComplete="off" onSubmit={event => {
-        event.preventDefault();
-        void choose(event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+      <Tabs className="gap-5" value={task} data-stagger="" onValueChange={value => {
+        if (busy || saved || value === task || (value !== "export" && value !== "restore")) return;
+        clearForm();
+        setTask(value);
       }}>
-        <GlassInput aria-label={t("备份密码", "Backup password")} type="password" size="lg" material="tinted"
-          className="w-full bg-ice text-ink" start={<LockKeyhole />} clearLabel={t("清空备份密码", "Clear password")}
-          autoComplete="off" maxLength={128} disabled={busy}
-          placeholder={exporting ? t("备份密码，至少 8 个字符", "At least 8 characters") : t("输入备份密码", "Backup password")}
-          value={password} onValueChange={value => { setPassword(value); setError(""); setNotice(""); }} />
-        {exporting && <GlassInput aria-label={t("确认密码", "Confirm password")} type="password" size="lg" material="tinted"
-          className="w-full bg-ice text-ink" start={<LockKeyhole />} clearLabel={t("清空确认密码", "Clear confirmation")}
-          autoComplete="off" maxLength={128} disabled={busy} placeholder={t("再次输入密码", "Confirm password")}
-          value={repeat} onValueChange={value => { setRepeat(value); setError(""); }} />}
-        <GlassButton size="lg" type="submit" material="tinted" className="save-button mt-1 w-full bg-graphite text-white"
-          data-state={saved ? "success" : busy ? "pending" : "idle"} disabled={busy || saved} iconPosition="start"
-          icon={saved ? <RequestIcon state="success" /> : busy ? <LatticeLoader /> : exporting ? <FileDown /> : <FolderOpen />}>
-          {saved ? t("已保存", "Saved") : busy ? t("正在处理…", "Working…") : exporting ? t("加密并保存", "Encrypt and save") : t("选择备份文件", "Select backup file")}
-        </GlassButton>
-        {error && <p className="text-sm text-rose-700 dark:text-rose-300" role="alert">{error}</p>}
-        {notice && <p className="hint" role="status">{notice}</p>}
-      </form>
+        <TabsList aria-label={t("备份操作", "Backup action")}>
+          <TabsTrigger value="export" disabled={busy || saved}>
+            <FileDown aria-hidden />{t("创建备份", "Back up")}
+          </TabsTrigger>
+          <TabsTrigger value="restore" disabled={busy || saved}>
+            <ArchiveRestore aria-hidden />{t("恢复备份", "Restore")}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value={task} className="tool-fields" data-stagger="">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ShieldCheck aria-hidden />
+                {exporting ? t("本地加密备份", "Encrypted local backup") : t("从本地文件恢复", "Restore from a local file")}
+              </CardTitle>
+              <CardDescription>{exporting
+                ? t("包含订阅链接、配置原文、节点选择、主题和应用设置。请妥善保存文件和密码，忘记密码无法找回。",
+                  "Includes subscription links, profiles, selected nodes, theme and settings. Keep the file and password safe. Lost passwords cannot be recovered.")
+                : t("输入备份密码并选择 .lscla 文件。确认恢复后，已连接的代理会自动重启。",
+                  "Enter your password and choose a .lscla file. Restoring restarts any active connection.")}</CardDescription>
+            </CardHeader>
+          </Card>
+          <form noValidate autoComplete="off" onSubmit={event => {
+            event.preventDefault();
+            void choose(event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+          }}>
+            <FieldGroup className="block-section">
+              <Field data-disabled={busy} data-invalid={validate && tooShort}>
+                <FieldLabel htmlFor="backup-password">{t("备份密码", "Backup password")}</FieldLabel>
+                <ClearableInput id="backup-password" type="password" icon={<LockKeyhole aria-hidden />}
+                  clearLabel={t("清空备份密码", "Clear password")} autoComplete="off" maxLength={128} disabled={busy}
+                  aria-invalid={validate && tooShort} aria-describedby={validate && tooShort ? "backup-short" : undefined}
+                  placeholder={exporting ? t("至少 8 个字符", "8+ characters") : t("输入备份密码", "Backup password")}
+                  value={password} onValueChange={value => { setPassword(value); setError(""); setNotice(""); }} />
+                {validate && tooShort && <FieldError id="backup-short">
+                  {t("请输入至少 8 个字符的备份密码。", "Enter at least 8 characters.")}
+                </FieldError>}
+              </Field>
+              {exporting && <Field data-disabled={busy} data-invalid={validate && mismatch}>
+                <FieldLabel htmlFor="backup-repeat">{t("确认密码", "Confirm password")}</FieldLabel>
+                <ClearableInput id="backup-repeat" type="password" icon={<LockKeyhole aria-hidden />}
+                  clearLabel={t("清空确认密码", "Clear confirmation")} autoComplete="off" maxLength={128} disabled={busy}
+                  aria-invalid={validate && mismatch} aria-describedby={validate && mismatch ? "backup-mismatch" : undefined}
+                  placeholder={t("再次输入密码", "Confirm password")} value={repeat}
+                  onValueChange={value => { setRepeat(value); setError(""); }} />
+                {validate && mismatch && <FieldError id="backup-mismatch">
+                  {t("两次输入的密码不一致。", "The passwords do not match.")}
+                </FieldError>}
+              </Field>}
+              {exporting ? (
+                <GlassButton size="lg" type="submit" material="tinted" className="save-button mt-1 w-full bg-graphite text-white"
+                  data-state={saved ? "success" : busy ? "pending" : "idle"} disabled={busy || saved} iconPosition="start"
+                  icon={saved ? <RequestIcon state="success" /> : busy ? <LatticeLoader /> : <FileDown />}>
+                  {saved ? t("已保存", "Saved") : busy ? t("正在处理…", "Working…") : t("加密并保存", "Encrypt and save")}
+                </GlassButton>
+              ) : (
+                <Button size="lg" type="submit" disabled={busy} aria-busy={busy}>
+                  {busy ? <LatticeLoader /> : <FolderOpen data-icon="inline-start" aria-hidden />}
+                  {busy ? t("正在处理…", "Working…") : t("选择备份文件", "Select backup file")}
+                </Button>
+              )}
+              {error && <FieldError>{error}</FieldError>}
+              {notice && <p className="hint" role="status">{notice}</p>}
+            </FieldGroup>
+          </form>
+        </TabsContent>
+      </Tabs>
       <p className="hint px-1">{t("仅在本机处理，不上传备份。背景照片、请求记录和流量历史不会随备份迁移。",
         "Backups are encrypted locally. Background photos, request logs and traffic history are excluded.")}</p>
-      <GlassDialog alert open={!!preview} onOpenChange={open => { if (!open && !busy) cancel(); }}>
-        <GlassDialogContent>
-          <GlassDialogTitle>{t("替换本机配置和设置？", "Replace profiles and settings?")}</GlassDialogTitle>
-          <GlassDialogDescription>
-            {preview && t(`备份创建于 ${new Date(preview.createdAt).toLocaleString("zh-CN")}，包含 ${preview.count} 份配置。`,
-              `Backup from ${new Date(preview.createdAt).toLocaleString("en")}, ${preview.count} ${preview.count === 1 ? "profile" : "profiles"}. `)}
-            {t("本机现有配置和设置将被覆盖，分应用规则和 DNS 也可能改变。请确认文件来源可信。",
-              "This replaces local profiles and settings, including app access rules and DNS. Only restore files you trust.")}
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose disabled={busy}>{t("取消", "Cancel")}</GlassDialogClose>
-            <GlassDialogClose disabled={busy} variant="solid" className="bg-graphite!" action={restore}>
+      <AlertDialog open={!!preview} onOpenChange={open => { if (!open && !busy) cancel(); }}>
+        <AlertDialogContent className="settings-popup">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("替换本机配置和设置？", "Replace profiles and settings?")}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {preview && t(`备份创建于 ${new Date(preview.createdAt).toLocaleString("zh-CN")}，包含 ${preview.count} 份配置。`,
+                `Backup from ${new Date(preview.createdAt).toLocaleString("en")}, ${preview.count} ${preview.count === 1 ? "profile" : "profiles"}. `)}
+              {t("本机现有配置和设置将被覆盖，分应用规则和 DNS 也可能改变。请确认文件来源可信。",
+                "This replaces local profiles and settings, including app access rules and DNS. Only restore files you trust.")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{t("取消", "Cancel")}</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={event => { event.preventDefault(); void restore(); }}>
               {busy ? t("正在恢复…", "Restoring…") : t("确认恢复", "Restore")}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }

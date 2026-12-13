@@ -283,7 +283,8 @@
   .settings-row:hover:not(:active) { background: var(--color-ice); }
   .settings-menu .settings-row:hover:not(:active) { background: color-mix(in srgb, var(--color-download) 6%, transparent); }
 }
-.settings-list li + li .settings-row::before {
+.settings-list :is(li, [role="listitem"]) + :is(li, [role="listitem"]) .settings-row::before,
+.settings-menu .language-row + .language-row::before {
   content: "";
   position: absolute;
   inset: 0 14px auto 46px;

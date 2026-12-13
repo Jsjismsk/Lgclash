@@ -1,9 +1,13 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Database, Download, Globe, RotateCcw } from "lucide-react";
 import { SaveActionButton, successDuration } from "@/SaveButton";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
-import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { Choices, ConfirmAction, Note } from "@/SettingControls";
+import { RequestIcon } from "@/RequestFeedback";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Item, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Choices, ClearableInput, ConfirmAction, Note, type OverlayState } from "@/SettingControls";
 import { android, request, type ProxyClient } from "@/proxy";
 import { nativeMessage, t } from "@/locale";
 import { notifyRequestFailure, withPendingFeedback } from "@/feedback";
@@ -32,11 +36,11 @@ function secureUrl(value: string) {
   return "";
 }
 
-export function Resources({ client }: { client: ProxyClient }) {
+export function Resources({ client, ...overlay }: OverlayState & { client: ProxyClient }) {
   const [items, setItems] = useState<Inventory>();
   const [draft, setDraft] = useState<ResourceSettings>();
   const [pending, setPending] = useState<"download" | "bundled">();
-  const [showRestore, setShowRestore] = useState<boolean>();
+  const [success, setSuccess] = useState<{ download: boolean; showRestore: boolean }>();
   const [revision, setRevision] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
   const [feedback, setFeedback] = useState("");
@@ -62,12 +66,12 @@ export function Resources({ client }: { client: ProxyClient }) {
   }, [retry]);
 
   // A successful update can add or remove the restore button. Keep both actions
-  // in place until the check mark and the glass rebound have finished.
+  // in place until the check mark and the rebound have finished.
   useEffect(() => {
-    if (showRestore === undefined) return;
-    const timer = window.setTimeout(() => setShowRestore(undefined), successDuration);
+    if (!success) return;
+    const timer = window.setTimeout(() => setSuccess(undefined), successDuration);
     return () => window.clearTimeout(timer);
-  }, [showRestore]);
+  }, [success]);
 
   if (!android) return <Note message={t("请在 Android 应用中管理资源。", "Manage resources on Android.")} />;
   if (!items || !draft) return <Note message={feedback || t("正在读取资源…", "Loading resources…")} retry={feedback ? () => setRetry(n => n + 1) : undefined} />;
@@ -81,22 +85,26 @@ export function Resources({ client }: { client: ProxyClient }) {
   const canRestore = source !== items.source || items.download;
 
   function edit(next: ResourceSettings) {
-    setRevision(n => n + 1);
-    setShowRestore(undefined);
-    setFeedback("");
+    // Only the first edit after a result resets the glass action. Resetting it
+    // on every character schedules an extra update during rapid text input.
+    if (success || feedback) {
+      setRevision(n => n + 1);
+      setSuccess(undefined);
+      setFeedback("");
+    }
     setDraft(next);
   }
 
   async function apply(download: boolean) {
     setPending(download ? "download" : "bundled");
-    setShowRestore(undefined);
+    setSuccess(undefined);
     setFeedback("");
     try {
       const result = await withPendingFeedback(request<Inventory>({
         action: "updateResource", kind: "Geo", options: { source, ipUrl, siteUrl, download },
       }).finally(client.reload));
       if (!panel.current || panel.current.closest("[inert]")) return;
-      setShowRestore(canRestore);
+      setSuccess({ download, showRestore: canRestore });
       setItems(result);
       setDraft(result);
     } catch (error) {
@@ -104,65 +112,83 @@ export function Resources({ client }: { client: ProxyClient }) {
         "Update failed. Check the URLs and file formats.");
       setFeedback(message);
       notifyRequestFailure(message);
-      throw error;
+      if (custom) throw error; // The glass save action needs a rejection to reset.
     } finally {
       setPending(undefined);
     }
   }
 
-  return <div ref={panel} className="tool-fields" data-stagger="" aria-busy={!!pending}>
+  function resourceAction(download: boolean) {
+    const working = pending === (download ? "download" : "bundled");
+    const done = success?.download === download;
+    const label = download ? t("更新到最新版本", "Download latest")
+      : source === items?.source ? t("恢复内置版本", "Restore bundled") : t("使用内置版本", "Use bundled files");
+    return <Button size="lg" variant={download ? "default" : "outline"} className="resource-action"
+      disabled={locked || done} aria-busy={working} aria-live="polite" onClick={() => void apply(download)}>
+      <RequestIcon state={working ? "pending" : done ? "success" : "idle"}>
+        {download ? <Download data-icon="inline-start" /> : <RotateCcw data-icon="inline-start" />}
+      </RequestIcon>
+      {working ? (download ? t("正在下载并校验", "Downloading") : t("正在应用", "Applying"))
+        : done ? (download ? t("资源已更新", "Updated") : t("已启用内置版本", "Bundled files active")) : label}
+    </Button>;
+  }
+
+  return <FieldGroup ref={panel} className="tool-fields" data-stagger="" aria-busy={!!pending}>
     <section className="settings-section">
       <h2>{t("当前资源", "Active databases")}</h2>
-      <ul className="settings-list">
-        {items.geo.map(file => <li className="tool-line" key={file.name}>
-          {file.name === "GeoIP.dat" ? <Globe size={19} aria-hidden /> : <Database size={19} aria-hidden />}
-          <strong className="flex-1">{file.name}</strong>
+      <ItemGroup className="settings-list">
+        {items.geo.map(file => <Item role="listitem" size="sm" className="tool-line" key={file.name}>
+          <ItemMedia>{file.name === "GeoIP.dat" ? <Globe size={19} aria-hidden /> : <Database size={19} aria-hidden />}</ItemMedia>
+          <ItemTitle className="flex-1">{file.name}</ItemTitle>
           <span className="text-sm text-muted tabular-nums">{bytes(file.size)}</span>
-        </li>)}
-      </ul>
+        </Item>)}
+      </ItemGroup>
       <p className="hint mt-2">{current} · {items.date ? new Date(items.date).toLocaleString() : t("内置版本", "Bundled")}</p>
     </section>
-    <section className="tool-field">
-      <GlassSelect className="w-full!" label={t("资源来源", "Source")} value={source} options={projects}
-        disabled={locked} onValueChange={next => {
-          if (next === "custom" || next === "meta" || next === "loyal") {
-            edit({ ...draft, source: next });
-          }
-        }} />
+    <FieldGroup className="tool-field">
+      <Field data-disabled={locked}>
+        <FieldLabel htmlFor="resource-source">{t("资源来源", "Source")}</FieldLabel>
+        <Select {...overlay} value={source} disabled={locked} onValueChange={next => {
+          if (next === "custom" || next === "meta" || next === "loyal") edit({ ...draft, source: next });
+        }}>
+          <SelectTrigger id="resource-source" className="w-full"><SelectValue /></SelectTrigger>
+          <SelectContent className="settings-popup" position="popper" collisionPadding={12}>
+            <SelectGroup>
+              {projects.map(project => <SelectItem key={project.value} value={project.value}>{project.label}</SelectItem>)}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </Field>
       {custom && (["ipUrl", "siteUrl"] as const).map(key => {
         const label = key === "ipUrl" ? "GeoIP.dat" : "GeoSite.dat";
         const id = "resource-" + key;
         const invalidField = !secureUrl(draft[key]);
-        return <div className="tool-field" key={key}>
-          <label className="text-sm font-medium" htmlFor={id}>{label}</label>
-          <GlassInput id={id} aria-label={label} aria-invalid={invalidField} material="tinted"
-            className="w-full bg-ice text-ink" type="url" inputMode="url" autoCapitalize="none" autoComplete="off"
+        return <Field key={key} data-invalid={invalidField} data-disabled={locked}>
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+          <ClearableInput id={id} aria-invalid={invalidField} aria-describedby="resource-hint"
+            type="url" inputMode="url" autoCapitalize="none" autoComplete="off"
             clearLabel={t("清空链接", "Clear URL")} disabled={locked} value={draft[key]} placeholder="https://"
             onValueChange={value => edit({ ...draft, [key]: value })} />
-        </div>;
+        </Field>;
       })}
-      <p className="hint">{invalid ? t("请填写两个有效的 HTTPS 直链。", "Enter two direct HTTPS URLs.")
+      <FieldDescription id="resource-hint">{invalid ? t("请填写两个有效的 HTTPS 直链。", "Enter two direct HTTPS URLs.")
         : t("所有配置共用这两份数据库。更新后会自动重启正在运行的代理。",
-          "All profiles share these databases. Applying changes restarts an active connection.")}</p>
-      {!custom && (showRestore ?? canRestore) && <SaveActionButton material="tinted" size="lg"
-        className="w-full justify-center bg-ice text-accent" icon={<RotateCcw />}
-        disabled={client.locked || pending === "download"} onAction={() => apply(false)}
-        pendingLabel={t("正在应用", "Applying")} successLabel={t("已启用内置版本", "Bundled files active")}
-        resetKey={revision} resetAfter={successDuration}>
-        {source === items.source ? t("恢复内置版本", "Restore bundled") : t("使用内置版本", "Use bundled files")}
-      </SaveActionButton>}
-      <SaveActionButton material="tinted" size="lg" className="w-full justify-center bg-glacier text-accent"
-        disabled={client.locked || pending === "bundled" || invalid} onAction={() => apply(true)} icon={<Download />}
+          "All profiles share these databases. Applying changes restarts an active connection.")}</FieldDescription>
+      {custom ? <SaveActionButton material="tinted" size="lg" className="w-full justify-center bg-glacier text-accent"
+        disabled={client.locked || invalid} onAction={() => apply(true)} icon={<Download />}
         pendingLabel={t("正在下载并校验", "Downloading")} successLabel={t("资源已更新", "Updated")}
         resetKey={revision} resetAfter={successDuration}>
-        {custom ? t("下载并保存", "Download and save") : t("更新到最新版本", "Download latest")}
-      </SaveActionButton>
+        {t("下载并保存", "Download and save")}
+      </SaveActionButton> : <>
+        {(success?.showRestore ?? canRestore) && resourceAction(false)}
+        {resourceAction(true)}
+      </>}
       {feedback && <Note message={feedback} />}
-    </section>
-  </div>;
+    </FieldGroup>
+  </FieldGroup>;
 }
 
-export function Usage({ running }: { running: boolean }) {
+export function Usage({ running, ...overlay }: OverlayState & { running: boolean }) {
   const [period, setPeriod] = useState("7");
   const [days, setDays] = useState<Day[]>();
   const [error, setError] = useState(false);
@@ -213,28 +239,30 @@ export function Usage({ running }: { running: boolean }) {
   return <div className="tool-fields" data-stagger="">
     <Choices label={t("统计周期", "Period")} value={period} onChange={setPeriod}
       choices={[["1", t("今天", "Today")], ["7", t("近 7 天", "7 days")], ["30", t("近 30 天", "30 days")]]} />
-    <div className="usage-summary">
-      <h2>{t("总流量", "Total traffic")}</h2>
-      <strong>{bytes(sent + received)}</strong>
-      <div className="flex flex-wrap gap-x-6 gap-y-1">
+    <Card className="usage-summary">
+      <CardHeader className="px-0">
+        <CardTitle role="heading" aria-level={2}>{t("总流量", "Total traffic")}</CardTitle>
+        <strong>{bytes(sent + received)}</strong>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-x-6 gap-y-1 px-0">
         <span className="text-download"><ArrowDownLeft size={16} />{t("下载", "Down")} {bytes(received)}</span>
         <span className="text-upload"><ArrowUpRight size={16} />{t("上传", "Up")} {bytes(sent)}</span>
-      </div>
-    </div>
+      </CardContent>
+    </Card>
     {period !== "1" && <section className="settings-section">
       <h2>{t("每日使用情况", "Daily usage")}</h2>
       {sent + received > 0 && <Suspense fallback={<div className="h-44" aria-hidden />}>
         <UsageChart days={visible} formatBytes={bytes} />
       </Suspense>}
-      <ol className="settings-list">
-        {visible.slice().reverse().map(day => <li className="usage-day" key={day.date}>
+      <ItemGroup className="settings-list">
+        {visible.slice().reverse().map(day => <Item size="sm" role="listitem" className="usage-day" key={day.date}>
           <time dateTime={day.date}>{day.date.slice(5).replace("-", "/")}</time>
           <span>{bytes(day.up + day.down)}</span>
-        </li>)}
-      </ol>
+        </Item>)}
+      </ItemGroup>
     </section>}
     <p className="hint">{t("按本地日期累计经过代理的流量，仅保留近 30 天的字节数。", "Counts VPN traffic by local date. Only byte totals for the past 30 days are kept.")}</p>
-    <ConfirmAction title={t("清空流量记录？", "Clear usage history?")} label={t("清空流量记录", "Clear usage history")}
+    <ConfirmAction {...overlay} title={t("清空流量记录？", "Clear usage history?")} label={t("清空流量记录", "Clear usage history")}
       description={t("将清空全部 30 天的统计，不影响当前代理连接。", "Deletes all 30 days of usage. The VPN stays connected.")}
       onConfirm={() => void fetchDays(true)} />
   </div>;

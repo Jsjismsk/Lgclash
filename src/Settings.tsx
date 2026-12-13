@@ -1,9 +1,14 @@
 import { useState } from "react";
 import {
   Archive, ArrowUpDown, ChartPie, ChevronRight, CloudCog,
-  Check, Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
+  Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { ItemGroup } from "@/components/ui/item";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { About } from "@/About";
 import { DetailHeader } from "@/Detail";
 import { intervals, type ProxyClient } from "@/proxy";
@@ -60,6 +65,7 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
   open: (item: SettingKey) => void;
   back: () => void;
 }) {
+  const [overlay, setOverlay] = useState(false);
   const sections = menu();
   const entry = sections.flatMap(section => [...section.items]).find(item => item.id === detail);
   const { prefs } = useAppearance();
@@ -70,29 +76,34 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
   if (detail === "access" || detail === "advanced") {
     return <NetworkPanel access={detail === "access"} back={back} client={client} />;
   }
-  if (entry) return (
+  if (entry && detail === "about") return (
     <section className="page tools-page" data-stagger="">
-      <DetailHeader title={entry.label} back={back} />
-      {detail === "resources" && <Resources client={client} />}
-      {detail === "usage" && <Usage running={running} />}
+      <DetailHeader glass title={entry.label} back={back} />
+      <About />
+    </section>
+  );
+  if (entry) return (
+    <section className="page tools-page settings-ui" data-stagger="">
+      <DetailHeader title={entry.label} back={overlay ? () => setOverlay(false) : back} />
+      {detail === "resources" && <Resources client={client} open={overlay} onOpenChange={setOverlay} />}
+      {detail === "usage" && <Usage running={running} open={overlay} onOpenChange={setOverlay} />}
       {detail === "language" && <LanguagePanel />}
       {detail === "general" && <General {...preferences} />}
       {detail === "disclaimer" && <Disclaimer />}
-      {detail === "about" && <About />}
     </section>
   );
 
   return (
-    <section className="page settings" data-stagger="">
+    <section className="page settings settings-ui" data-stagger="">
       <PageTitle>{t("设置", "Settings")}</PageTitle>
       {sections.map(({ title, items }) => (
         <section key={title} className="settings-section">
           <h2>{title}</h2>
-          <ul className="settings-list settings-menu">
+          <ItemGroup className="settings-list settings-menu">
             {items.map(({ id, label, Icon }) => (
-              <li key={id}>
-                <button type="button" className="settings-row" onClick={() => open(id)}>
-                  <Icon aria-hidden size={20} strokeWidth={1.8} />
+              <div role="listitem" key={id}>
+                <Button type="button" variant="ghost" className="settings-row" onClick={() => open(id)}>
+                  <Icon data-icon="inline-start" aria-hidden strokeWidth={1.8} />
                   <span className="flex-1 text-left">{label}</span>
                   {id === "language" && <span className="text-sm text-muted">{languageNames()[language()]}</span>}
                   {id === "theme" && (
@@ -103,11 +114,11 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
                       {{ light: t("浅色", "Light"), dark: t("深色", "Dark"), system: t("跟随系统", "System") }[prefs.mode]}
                     </span>
                   )}
-                  <ChevronRight aria-hidden size={17} />
-                </button>
-              </li>
+                  <ChevronRight data-icon="inline-end" aria-hidden />
+                </Button>
+              </div>
             ))}
-          </ul>
+          </ItemGroup>
         </section>
       ))}
     </section>
@@ -120,47 +131,48 @@ function languageNames(): Record<Language, string> {
 
 function LanguagePanel() {
   const names = languageNames();
-  return <ul className="settings-list settings-menu">
+  return <RadioGroup aria-label={t("语言", "Language")} value={language()} className="settings-list settings-menu gap-0"
+    onValueChange={value => {
+      if (value === "zh" || value === "en" || value === "system") chooseLanguage(value);
+    }}>
     {(Object.keys(names) as Language[]).map(id =>
-      <li key={id}>
-        <button type="button" className="settings-row" aria-pressed={language() === id} onClick={() => chooseLanguage(id)}>
-          <span className="flex-1 text-left">{names[id]}</span>
-          {language() === id && <Check size={19} className="text-accent!" />}
-        </button>
-      </li>)}
-  </ul>;
+      <Field key={id} orientation="horizontal" className="settings-row language-row">
+        <FieldLabel htmlFor={"language-" + id}>{names[id]}</FieldLabel>
+        <RadioGroupItem id={"language-" + id} value={id} />
+      </Field>)}
+  </RadioGroup>;
 }
 
 function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
   const [motion, setMotion] = useState(() => localStorage.getItem("motion") !== "off");
-  return <div className="tool-fields" data-stagger="">
+  return <FieldGroup className="tool-fields preferences" data-stagger="">
     <Toggle label={t("主页显示实时流量", "Show live traffic")} checked={traffic} set={setTraffic} />
-    <div className="tool-field" inert={!traffic} aria-disabled={!traffic}>
-      <h2>{t("流量刷新频率", "Traffic refresh rate")}</h2>
-      <Choices label={t("流量刷新频率", "Traffic refresh rate")} value={interval} onChange={setInterval}
+    <Field className="tool-field" data-disabled={!traffic}>
+      <FieldTitle>{t("流量刷新频率", "Traffic refresh rate")}</FieldTitle>
+      <Choices label={t("流量刷新频率", "Traffic refresh rate")} value={interval} onChange={setInterval} disabled={!traffic}
         choices={intervals.map(item => [item.value, item.label] as const)} />
-      <p className="hint">{t("离开主页后暂停实时速率刷新，流量统计继续累计。", "Live speed updates pause away from Home. Usage totals keep counting.")}</p>
-    </div>
+      <FieldDescription>{t("离开主页后暂停实时速率刷新，流量统计继续累计。", "Live speed updates pause away from Home. Usage totals keep counting.")}</FieldDescription>
+    </Field>
     <Toggle label={t("页面切换动画", "Page transitions")} checked={motion} set={enabled => {
       localStorage.setItem("motion", enabled ? "on" : "off");
       setMotion(enabled);
     }} />
-  </div>;
+  </FieldGroup>;
 }
 
 function Disclaimer() {
-  return <div className="tool-fields" data-stagger="">
-    <section className="tool-field">
-      <h2>{t("使用范围", "Intended use")}</h2>
-      <p>{t("本应用是本地代理客户端，不提供订阅或节点。请仅在获准使用的网络中连接，并遵守当地法律及网络管理要求。", "This client does not supply subscriptions or servers. Use it on authorized networks and follow applicable rules.")}</p>
-    </section>
-    <section className="tool-field">
-      <h2>{t("流量去向", "Traffic routing")}</h2>
-      <p>{t("TUN 接管受管应用的流量。仅开启系统代理时，忽略代理设置的应用会直连。IPv6 和 DNS 取决于配置及覆写。节点运营方和 DNS 服务商可能看到连接信息，请仅使用可信配置。", "TUN routes traffic from included apps. With only the system proxy on, apps that ignore it connect directly. Profiles and overrides control IPv6 and DNS. Proxy and DNS operators may see connection metadata. Use trusted profiles.")}</p>
-    </section>
-    <section className="tool-field">
-      <h2>{t("本地数据", "Local data")}</h2>
-      <p>{t("配置原文可能包含密钥，请勿公开。请求记录和应用图标仅用于本机展示，断开后清除请求记录。每日流量统计可在设置中清空。", "Keep profile contents private. Requests and app icons are displayed locally. Requests are cleared on disconnect. You can clear daily usage in Settings.")}</p>
-    </section>
+  return <div className="tool-fields policy-cards" data-stagger="">
+    <Card>
+      <CardHeader><CardTitle role="heading" aria-level={2}>{t("使用范围", "Intended use")}</CardTitle></CardHeader>
+      <CardContent><p>{t("本应用是本地代理客户端，不提供订阅或节点。请仅在获准使用的网络中连接，并遵守当地法律及网络管理要求。", "This client does not supply subscriptions or servers. Use it on authorized networks and follow applicable rules.")}</p></CardContent>
+    </Card>
+    <Card>
+      <CardHeader><CardTitle role="heading" aria-level={2}>{t("流量去向", "Traffic routing")}</CardTitle></CardHeader>
+      <CardContent><p>{t("TUN 接管受管应用的流量。仅开启系统代理时，忽略代理设置的应用会直连。IPv6 和 DNS 取决于配置及覆写。节点运营方和 DNS 服务商可能看到连接信息，请仅使用可信配置。", "TUN routes traffic from included apps. With only the system proxy on, apps that ignore it connect directly. Profiles and overrides control IPv6 and DNS. Proxy and DNS operators may see connection metadata. Use trusted profiles.")}</p></CardContent>
+    </Card>
+    <Card>
+      <CardHeader><CardTitle role="heading" aria-level={2}>{t("本地数据", "Local data")}</CardTitle></CardHeader>
+      <CardContent><p>{t("配置原文可能包含密钥，请勿公开。请求记录和应用图标仅用于本机展示，断开后清除请求记录。每日流量统计可在设置中清空。", "Keep profile contents private. Requests and app icons are displayed locally. Requests are cleared on disconnect. You can clear daily usage in Settings.")}</p></CardContent>
+    </Card>
   </div>;
 }

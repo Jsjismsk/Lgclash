@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Eraser } from "lucide-react";
-import { GlassButton } from "@/components/liquid-glass";
+import { Button } from "@/components/ui/button";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
 import { notifyRequestFailure, withPendingFeedback } from "@/feedback";
 import { t } from "@/locale";
@@ -34,13 +34,12 @@ export function DnsCacheButton({ compact = false, disabled }: { compact?: boolea
     : state === "error" ? t("清空失败，重试", "Failed. Retry")
     : t("清空 DNS 缓存", "Clear DNS cache");
   return (
-    <GlassButton material="tinted" size={compact ? "sm" : "lg"}
-      className={`bg-glacier text-accent ${compact ? "h-10! min-w-32 px-3!" : ""} ${active ? "disabled:opacity-100!" : ""}`}
+    <Button type="button" variant="outline" size={compact ? "default" : "lg"}
+      className={compact ? "request-cache" : "w-full"} data-state={state}
       aria-label={state === "idle" ? t("清空所有 DNS 缓存", "Clear all DNS caches") : label}
-      aria-live="polite" aria-busy={pending} disabled={disabled || active}
-      iconPosition="start" icon={<RequestIcon state={state}><Eraser /></RequestIcon>}
-      onClick={clearCache}>
+      aria-live="polite" aria-busy={pending} disabled={disabled || active} onClick={clearCache}>
+      <RequestIcon state={state}><Eraser data-icon="inline-start" /></RequestIcon>
       {label}
-    </GlassButton>
+    </Button>
   );
 }

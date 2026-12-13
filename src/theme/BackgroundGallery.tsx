@@ -1,9 +1,9 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ImagePlus } from "lucide-react";
 import LatticeLoader from "@/components/LatticeLoader";
-import { GlassBadge } from "@/components/liquid-glass/glass-badge";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { t } from "@/locale";
-import { useAppearance } from "./appearance";
 import { Animated } from "./Background";
 import { backgroundName, effects, type Background, type Effect } from "./catalog";
 import { PreviewRenderer } from "./previewRenderer";
@@ -91,8 +91,12 @@ const Thumbnail = memo(function Thumbnail({ name, renderer, colors, full, dark, 
   );
 });
 
-export function BackgroundGallery({ onPickPhoto }: { onPickPhoto: () => void }) {
-  const { prefs, update, dark, pending, photo, reduceMotion } = useAppearance();
+// Moving a slider or opening a picker should not rerender all 69 buttons.
+export const BackgroundGallery = memo(function BackgroundGallery({
+  selected, colors, dark, full, animate, photo, pending, onChoose,
+}: Omit<Preview, "renderer" | "name"> & {
+  selected: Background; photo?: string; pending: boolean; onChoose: (name: Background) => void;
+}) {
   const [renderer] = useState(() => new PreviewRenderer());
   const gallery = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -110,23 +114,24 @@ export function BackgroundGallery({ onPickPhoto }: { onPickPhoto: () => void }) 
 
   return (
     <div className="wallpapers" ref={gallery}>
-      {tiles.map(name => (
-        <button className="wallpaper" key={name} type="button" data-background={name}
-          aria-pressed={name === prefs.background} disabled={name === "photo" && pending}
-          aria-label={backgroundName(name)} onClick={() => {
-            if (name === "photo" && !photo) onPickPhoto();
-            else update({ background: name });
-          }}>
+      {tiles.map(name => {
+        const label = name === "photo" && pending ? t("读取中…", "Loading…") : backgroundName(name);
+        return <Button variant="ghost" className="wallpaper" key={name} type="button" data-background={name}
+          aria-pressed={name === selected} disabled={name === "photo" && pending}
+          aria-label={label} onClick={() => onChoose(name)}>
           {name === "photo"
             ? photo ? <div className="wallpaper-art"><img src={photo} alt="" /></div> : <ImagePlus size={22} aria-hidden />
-            : name !== "solid" && <Thumbnail name={name} dark={dark} colors={prefs.colors} full={prefs.intensity === 100}
-                animate={prefs.motion && !reduceMotion} renderer={renderer} />}
-          <GlassBadge composited speed={prefs.motion && !reduceMotion ? 0.1 : 0} tint={0.9} className="tile-caption bg-paper text-ink" dotColor="var(--color-accent)">
-            {name === "photo" && pending ? t("读取中…", "Loading…") : backgroundName(name)}
-          </GlassBadge>
-          {name === prefs.background && <span className="tile-check"><Check size={13} strokeWidth={3} aria-hidden /></span>}
-        </button>
-      ))}
+            : name !== "solid" && <Thumbnail name={name} dark={dark} colors={colors} full={full}
+                animate={animate} renderer={renderer} />}
+          <Badge variant="outline" className="tile-caption" aria-hidden>
+            {animate ? <>
+              <span className="invisible">{label}</span>
+              <span className="tile-viewport"><span className="tile-marquee">{label}</span></span>
+            </> : label}
+          </Badge>
+          {name === selected && <span className="tile-check"><Check strokeWidth={3} aria-hidden /></span>}
+        </Button>;
+      })}
     </div>
   );
-}
+});

@@ -6,17 +6,24 @@
   font-variant-numeric: tabular-nums;
 }
 
-.swatches {
+.palette .swatches {
   display: grid;
+  width: auto;
+  gap: 0;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   margin-inline: -4px;
 }
 
-.color-swatch {
+.palette .swatches .color-swatch {
+  width: 100%;
   display: grid;
   place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
   height: 46px;
   border-radius: 50%;
+  background-color: transparent;
+  transition: none;
   cursor: grab;
   touch-action: pan-y;
   user-select: none;
@@ -33,12 +40,12 @@
   width: min(74%, 38px);
   aspect-ratio: 1;
 }
-.color-swatch[aria-pressed="true"] > span,
+.color-swatch[data-state="on"] > span,
 .color-swatch[data-moving] > span {
   outline: 2px solid var(--color-ink);
   outline-offset: 3px;
 }
-.color-swatch[data-moving] {
+.palette .swatches .color-swatch[data-moving] {
   cursor: grabbing;
   z-index: 1;
 }
@@ -47,7 +54,7 @@
   scale: 1.08;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .swatches:has([data-moving]) .color-swatch:not([data-moving]) {
+  .palette .swatches:has([data-moving]) .color-swatch:not([data-moving]) {
     transition: transform 140ms ease-out;
   }
 }
@@ -66,19 +73,38 @@
 
 /* The keyboard can leave less than a full card on either side of the
    trigger. Shift only the part that would fall outside the visible area. */
+.settings-popup.palette-popup {
+  --available: var(--radix-popover-content-available-height, 100dvh);
+  display: grid;
+  gap: 12px;
+  width: min(320px, 100vw - 24px);
+  border-radius: 18px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .palette-popup[data-side="bottom"] {
-  transform: translateY(min(0px, var(--available-height, 100dvh) - 100%));
+  translate: 0 min(0px, var(--available) - 100%);
 }
 .palette-popup[data-side="top"] {
-  transform: translateY(max(0px, 100% - var(--available-height, 100dvh)));
+  translate: 0 max(0px, 100% - var(--available));
 }
-@media (max-height: 312px) {
-  .palette-popup {
-    max-height: calc(100dvh - 16px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
+/* The Android keyboard can push the anchor completely offscreen. Keep the
+   open popover centered in the space above the keyboard in that case. */
+@media (max-height: 440px) {
+  [data-radix-popper-content-wrapper]:has(> .palette-popup) {
+    inset: 0 !important;
+    margin: auto;
+    width: max-content;
+    height: max-content;
+    transform: none !important;
   }
+  .palette-popup[data-side] { translate: none; }
 }
+@media (max-height: 350px) {
+  .settings-popup.palette-popup { gap: 7px; padding-block: 10px; }
+}
+.palette-popup [data-slot="input-group-control"] { text-transform: uppercase; user-select: text; }
 
 .picker-plane {
   height: clamp(74px, 19dvh, 160px);

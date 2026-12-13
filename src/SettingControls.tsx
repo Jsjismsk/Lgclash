@@ -1,53 +1,83 @@
-import { useState, type ReactNode } from "react";
-import { GlassButton, GlassTabs } from "@/components/liquid-glass";
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription,
-  GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
-import { Switch } from "@/components/liquid-glass/controls/Switch";
-import { useAppearance } from "@/theme/appearance";
+import { useId, useRef, type ComponentProps, type ReactNode } from "react";
+import { X } from "lucide-react";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { t } from "@/locale";
 
-export const tabStyles = "w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[role=radio]]:min-w-0 [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!";
-
-export function Choices<T extends string>({ label, value, onChange, choices }: {
-  label: string; value: T; onChange: (next: T) => void; choices: readonly (readonly [T, string])[];
+export function Choices<T extends string>({ label, value, onChange, choices, disabled }: {
+  label: string; value: T; onChange: (next: T) => void; choices: readonly (readonly [T, string])[]; disabled?: boolean;
 }) {
-  return <GlassTabs<T> aria-label={label} size="lg" options={choices.map(([value, label]) => ({ value, label }))}
-    value={value} className={tabStyles} highlightClassName="bg-paper shadow-sm" onValueChange={onChange} />;
+  return <ToggleGroup className="settings-choices" type="single" disabled={disabled} aria-label={label}
+    value={value} onValueChange={next => {
+      const choice = choices.find(([id]) => id === next);
+      if (choice) onChange(choice[0]);
+    }}>
+    {choices.map(([id, text]) => <ToggleGroupItem key={id} value={id}>{text}</ToggleGroupItem>)}
+  </ToggleGroup>;
 }
 
 export function Toggle({ label, checked, set, disabled, description }: {
   label: string; checked: boolean; set: (next: boolean) => void; disabled?: boolean; description?: string;
 }) {
-  const { ink, dark } = useAppearance();
-  return <div className="grid [&_[data-theme]]:justify-between">
-    <Switch theme={dark ? "dark" : "light"} color={ink} label={label} description={description}
-      labelSide="left" size={description ? "md" : "lg"} checked={checked} onChange={set} disabled={disabled} />
-  </div>;
+  const id = useId();
+  return <Field orientation="horizontal" data-disabled={disabled} className="settings-toggle">
+    <FieldContent>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      {description && <FieldDescription id={id + "-hint"}>{description}</FieldDescription>}
+    </FieldContent>
+    <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={set}
+      aria-describedby={description ? id + "-hint" : undefined} />
+  </Field>;
 }
 
-export function ConfirmAction({ title, description, label, onConfirm, children, disabled }: {
-  title: string; description: string; label: string; onConfirm: () => void; children?: ReactNode; disabled?: boolean;
+type ClearableProps = Omit<ComponentProps<"input">, "value" | "onChange" | "ref"> & {
+  value: string; onValueChange: (value: string) => void; clearLabel?: string; icon?: ReactNode;
+};
+
+export function ClearableInput({ value, onValueChange, clearLabel, icon, className, ...props }: ClearableProps) {
+  const input = useRef<HTMLInputElement>(null);
+  return <InputGroup className={className}>
+    <InputGroupInput ref={input} {...props} value={value} onChange={event => onValueChange(event.currentTarget.value)} />
+    {icon && <InputGroupAddon>{icon}</InputGroupAddon>}
+    {!!value && !props.readOnly && !props.disabled && <InputGroupAddon align="inline-end">
+      <InputGroupButton size="icon-sm" aria-label={clearLabel ?? t("清空", "Clear")} onClick={() => {
+        onValueChange("");
+        input.current?.focus({ preventScroll: true });
+      }}><X aria-hidden /></InputGroupButton>
+    </InputGroupAddon>}
+  </InputGroup>;
+}
+
+export type OverlayState = { open: boolean; onOpenChange: (open: boolean) => void };
+
+export function ConfirmAction({ title, description, label, onConfirm, ...state }: OverlayState & {
+  title: string; description: string; label: string; onConfirm: () => void;
 }) {
-  const [opened, setOpened] = useState(false);
-  return <>
-    <GlassButton material="tinted" className="bg-ice text-accent" size="lg"
-      disabled={disabled} aria-label={label} onClick={() => setOpened(true)}>{children || label}</GlassButton>
-    <GlassDialog alert open={opened} onOpenChange={setOpened}>
-      <GlassDialogContent>
-        <GlassDialogTitle>{title}</GlassDialogTitle>
-        <GlassDialogDescription>{description}</GlassDialogDescription>
-        <GlassDialogFooter>
-          <GlassDialogClose>{t("取消", "Cancel")}</GlassDialogClose>
-          <GlassDialogClose variant="destructive" onClick={onConfirm}>{label}</GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
-  </>;
+  return <AlertDialog {...state}>
+    <AlertDialogTrigger asChild><Button size="lg" variant="outline">{label}</Button></AlertDialogTrigger>
+    <AlertDialogContent className="settings-popup">
+      <AlertDialogHeader>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+      </AlertDialogHeader>
+      <AlertDialogFooter>
+        <AlertDialogCancel>{t("取消", "Cancel")}</AlertDialogCancel>
+        <AlertDialogAction variant="destructive" onClick={onConfirm}>{label}</AlertDialogAction>
+      </AlertDialogFooter>
+    </AlertDialogContent>
+  </AlertDialog>;
 }
 
 export function Note({ message, retry }: { message: string; retry?: () => void }) {
   return <div className="flex items-center justify-between gap-2">
     <p className="hint" role="status">{message}</p>
-    {retry && <GlassButton onClick={retry} material="tinted" className="bg-ice text-accent">{t("重试", "Retry")}</GlassButton>}
+    {retry && <Button onClick={retry} variant="outline">{t("重试", "Retry")}</Button>}
   </div>;
 }

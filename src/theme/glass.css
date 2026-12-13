@@ -15,21 +15,16 @@ body {
   box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 3px rgb(0 0 0 / .06);
 }
 
-:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-host]) > canvas {
+:is(.proxy-group, .profiles [role="listitem"] [data-glass-host]) > canvas {
   opacity: var(--glass-surface-alpha);
 }
 
-/* The card's separate shadow should fade with the preview, not with its label. */
-.glass-preview > span[aria-hidden] {
-  opacity: calc(.28 * var(--glass-surface-alpha));
-}
-
-:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-host]) {
+:is(.proxy-group, .profiles [role="listitem"] [data-glass-host]) {
   outline: 1px solid var(--glass-line);
   outline-offset: -1px;
 }
 
-:is(.shell nav, .mode-picker, .glass-preview, .proxy-group, .profiles [role="listitem"]),
+:is(.shell nav, .mode-picker, .proxy-group, .profiles [role="listitem"]),
 :is(.shell nav, .mode-picker, .proxy-group, .profiles [role="listitem"]) button {
   text-shadow: 0 0 2px var(--color-paper), 0 0 5px var(--color-paper);
 }

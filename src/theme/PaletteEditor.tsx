@@ -1,7 +1,9 @@
 import { t } from "@/locale";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { ArrowLeftRight, Minus, Plus } from "lucide-react";
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ColorPicker, type PickerState } from "./ColorPicker";
 import { Orb } from "./Orb";
 import { defaultColors } from "./palette";
@@ -74,9 +76,10 @@ function Swatches({ colors, index, select, move }: Selection & {
   }
 
   return (
-    <div className="swatches">
+    <ToggleGroup className="swatches" type="single" value={String(index)} rovingFocus={false}
+      aria-label={t("色板", "Palette")} onValueChange={value => { if (value) select(Number(value)); }}>
       {colors.map((color, i) => (
-        <button key={i} className="color-swatch" type="button" aria-label={role(i)} aria-pressed={index === i}
+        <ToggleGroupItem key={i} className="color-swatch" value={String(i)} aria-label={role(i)}
           aria-description={color + t("，按 Alt 加左右方向键调整顺序", ". Use Alt and the left or right arrow to reorder.")}
           aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
           style={{ transform: shift(i) }} data-moving={drag?.from === i || undefined}
@@ -84,11 +87,11 @@ function Swatches({ colors, index, select, move }: Selection & {
           onPointerUp={event => track(event, true)}
           onPointerCancel={cancel} onLostPointerCapture={event => { if (event.pointerId === pointer.current?.id) cancel(); }}
           onContextMenu={event => event.preventDefault()} onKeyDown={event => navigate(event, i)}
-          onClick={event => { if (!dragged.current || event.detail === 0) select(i); }}>
+          onClick={event => { if (dragged.current && event.detail !== 0) event.preventDefault(); }}>
           <span style={{ backgroundColor: color }} />
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   );
 }
 
@@ -121,15 +124,14 @@ export function PaletteEditor({ index, select, open, setOpen }: Selection & Pick
     <section aria-label={t("主题色", "Colors")} className="theme-section palette" data-stagger="">
       <div className="theme-heading">
         <h2>{t("主题色", "Colors")}<span className="palette-count">{colors.length} / {defaultColors.length}</span></h2>
-        <GlassButtonGroup aria-label={t("编辑主题色", "Edit colors")} material="tinted" className="bg-ice text-accent">
-          <GlassButtonGroupItem aria-label={t("移除颜色", "Remove color")} disabled={colors.length === 1} onClick={remove}>
+        <ButtonGroup aria-label={t("编辑主题色", "Edit colors")}>
+          <Button variant="outline" size="icon-lg" aria-label={t("移除颜色", "Remove color")} disabled={colors.length === 1} onClick={remove}>
             <Minus />
-          </GlassButtonGroupItem>
-          <GlassButtonGroupSeparator />
-          <GlassButtonGroupItem aria-label={t("添加颜色", "Add color")} disabled={colors.length === defaultColors.length} onClick={add}>
+          </Button>
+          <Button variant="outline" size="icon-lg" aria-label={t("添加颜色", "Add color")} disabled={colors.length === defaultColors.length} onClick={add}>
             <Plus />
-          </GlassButtonGroupItem>
-        </GlassButtonGroup>
+          </Button>
+        </ButtonGroup>
       </div>
       <Swatches colors={colors} index={index} select={select} move={move} />
       {colors.length > 1 && (
@@ -144,9 +146,9 @@ export function PaletteEditor({ index, select, open, setOpen }: Selection & Pick
           <div className="theme-heading min-h-8">
             <span aria-live="polite" className="text-sm font-semibold">{role(index)}</span>
             {index !== 0 && (
-              <GlassButton material="tinted" size="sm" className="bg-ice text-accent text-sm!" onClick={() => move(index, 0)}>
+              <Button variant="outline" size="sm" onClick={() => move(index, 0)}>
                 {t("设为主色", "Set primary")}
-              </GlassButton>
+              </Button>
             )}
           </div>
           <ColorPicker color={current} label={role(index)} open={open} setOpen={setOpen}

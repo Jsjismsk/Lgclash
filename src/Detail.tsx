@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { ChevronLeft } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
+import { Button } from "@/components/ui/button";
 import { PageTitle } from "@/PageTitle";
 import { android } from "@/proxy";
 
@@ -30,17 +31,21 @@ export function useBack(back?: () => void) {
   }, [enabled]);
 }
 
-export function DetailHeader({ title, back, children }: { title: string; back: () => void; children?: ReactNode }) {
+export function DetailHeader({ title, back, children, glass }: {
+  title: string; back: () => void; children?: ReactNode; glass?: boolean;
+}) {
   useBack(back);
   return (
     <header className="flex items-center gap-3">
-      <GlassButton
+      {glass ? <GlassButton
         aria-label={t("返回", "Back")}
         icon={<ChevronLeft />}
         className="w-10 bg-ice px-0! text-ink"
         material="tinted"
         onClick={back}
-      />
+      /> : <Button type="button" size="icon-lg" variant="outline" aria-label={t("返回", "Back")} onClick={back}>
+        <ChevronLeft aria-hidden />
+      </Button>}
       <PageTitle>{title}</PageTitle>
       {children}
     </header>

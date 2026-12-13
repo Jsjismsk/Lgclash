@@ -1,4 +1,4 @@
-.type-controls {
+.typography .type-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
@@ -32,18 +32,7 @@
   overflow-wrap: anywhere;
 }
 
-.font-scale { position: relative; }
-.font-scale output {
-  position: absolute;
-  inset: 0 4px auto auto;
-  color: var(--color-accent);
-  font-family: var(--font-display);
-  font-size: var(--text-13);
-  font-weight: 550;
-  font-variant-numeric: tabular-nums;
-}
-
-.font-dialog {
+.settings-popup.font-dialog {
   /* Keep navigation legible even when the chosen face is decorative. */
   font-family: var(--font-system);
   color: var(--color-ink);
@@ -54,6 +43,7 @@
 .font-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: max-content;
   min-height: 0;
   max-height: 64dvh;
   gap: 10px;
@@ -64,14 +54,18 @@
   scroll-padding: 3px;
 }
 
-.font-choices button {
+.font-dialog .font-choices button {
   position: relative;
   display: grid;
   justify-items: start;
+  justify-content: stretch;
   align-content: center;
+  grid-template-columns: minmax(0, 1fr);
   padding: 14px 10px 10px;
   border-radius: 16px;
+  height: auto;
   min-height: 80px;
+  white-space: normal;
   gap: 6px;
   background: var(--color-list);
   box-shadow: inset 0 0 0 1px var(--color-rule);
@@ -81,12 +75,13 @@
 .font-name {
   text-align: start;
   font-size: var(--text-xs);
+  line-height: 1.3;
   color: var(--color-muted);
   overflow-wrap: anywhere;
 }
 
 .font-choices .font-example { font-size: min(5.5vw, var(--text-xl)); }
-.font-choices button[aria-pressed="true"] {
+.font-dialog .font-choices button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 2px var(--color-accent);
   background: var(--color-ice);
 }
