@@ -401,6 +401,15 @@ internal class ProfileStore(context: Context) {
         } catch (_: Exception) {
             throw ProxyError("无法读取网络配置，请检查配置覆写。")
         }
+        if (plan.getBoolean("systemProxy")) {
+            // Own the loopback port before Android publishes it to apps.
+            // ProxyRuntime calls stop even if establishing the interface fails.
+            try {
+                Mobilecore.reserveProxy()
+            } catch (_: Exception) {
+                throw ProxyError("无法启动系统代理，请检查端口是否被占用。")
+            }
+        }
         val fd = establish(plan)
         Mobilecore.start(yaml, home.absolutePath, fd.toLong(), protector, mode)
         // Remote providers populate their options only after the core starts.

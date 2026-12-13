@@ -20,14 +20,17 @@ type overrideFields struct {
 
 type networkOptions struct {
 	overrideFields
-	BypassLAN bool
-	Overrides struct {
+	BypassLAN, TunEnabled, SystemProxy bool
+	ProxyPort                          int
+	Overrides                          struct {
 		overrideFields
 		YAML string
 	}
 }
 
-var network networkOptions
+// Existing installations and callers without Android network settings use TUN.
+var defaultNetwork = networkOptions{TunEnabled: true, ProxyPort: 7890}
+var network = defaultNetwork
 var errNetwork = errors.New("无效的网络设置")
 var errPatch = errors.New("覆写内容无效或包含不支持的配置项")
 
@@ -64,8 +67,9 @@ func validDNS(addr netip.Addr) bool {
 }
 
 func readOptions(options string) (networkOptions, error) {
-	var o networkOptions
+	o := defaultNetwork
 	if json.Unmarshal([]byte(options), &o) != nil || o.Concurrent == "" || !o.overrideFields.valid() ||
+		(!o.TunEnabled && !o.SystemProxy) || o.ProxyPort < 1024 || o.ProxyPort > 65535 ||
 		!o.Overrides.valid() || len(o.Overrides.YAML) > 128<<10 {
 		return networkOptions{}, errNetwork
 	}
@@ -76,7 +80,7 @@ func readOptions(options string) (networkOptions, error) {
 func ConfigureNetwork(options string) error {
 	mu.Lock()
 	defer mu.Unlock()
-	if active != nil {
+	if active != nil || systemProxy != nil {
 		return errRunning
 	}
 	o, err := readOptions(options)
@@ -104,6 +108,7 @@ func NetworkPlan(text, options string) (result string, err error) {
 		return "", err
 	}
 	data, err := json.Marshal(map[string]any{
+		"tunEnabled": o.TunEnabled, "systemProxy": o.SystemProxy, "proxyPort": o.ProxyPort,
 		"ipv6": raw.IPv6, "dnsIpv6": raw.DNS.Enable && raw.DNS.IPv6,
 		"dnsEnabled": raw.DNS.Enable, "dnsMode": raw.DNS.EnhancedMode.String(),
 		"mtu": raw.Tun.MTU, "sniffer": raw.Sniffer.Enable, "concurrent": raw.TCPConcurrent,

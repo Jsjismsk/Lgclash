@@ -3,11 +3,13 @@ package com.liquidglassproxy.client
 import android.content.Context
 import android.content.pm.PackageManager
 import android.net.VpnService
+import android.os.Build
 import java.net.InetAddress
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal object NetworkSettings {
+    val systemProxySupported get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     private const val KEY = "network"
     private val default = JSONObject()
         .put("access", "all").put("packages", JSONArray())
@@ -41,8 +43,11 @@ internal object NetworkSettings {
             val mtu = if (!data.has("ipv6") && data.getInt("mtu") == 1500) 0 else data.getInt("mtu")
             val timeout = data.getInt("timeout")
             require(timeout in setOf(3, 5, 10, 15))
+            val modes = ProxyModes(data::opt, systemProxySupported)
             return fields(data, mtu).put("access", access).put("packages", JSONArray(packages))
                 .put("timeout", timeout).put("bypassLan", data.getBoolean("bypassLan"))
+                .put("tunEnabled", modes.tunEnabled).put("systemProxy", modes.systemProxy)
+                .put("proxyPort", modes.proxyPort)
         } catch (e: ProxyError) {
             throw e
         } catch (_: Exception) {
@@ -123,5 +128,24 @@ internal object NetworkSettings {
             }
         }
         if (mode == "only" && applied == 0) throw ProxyError("所选应用均不可用，请检查访问控制。")
+    }
+}
+
+// Both preferences and imported backups pass through the same checks. Old
+// versions omitted all three fields and captured traffic through TUN only.
+internal class ProxyModes(read: (String) -> Any?, supported: Boolean) {
+    val tunEnabled = (read("tunEnabled") ?: true) as? Boolean ?: throw ProxyError("网络设置无效。")
+    val systemProxy = (read("systemProxy") ?: false) as? Boolean ?: throw ProxyError("网络设置无效。")
+    val proxyPort: Int
+
+    init {
+        if (!tunEnabled && !systemProxy) throw ProxyError("请至少开启 TUN 或系统代理。")
+        if (systemProxy && !supported) throw ProxyError("系统代理需要 Android 10 或更高版本。")
+        // JSONObject.getInt coerces strings and silently truncates fractions.
+        val port = read("proxyPort") ?: 7890
+        if (port !is Int || port !in 1024..65535) {
+            throw ProxyError("系统代理端口需在 1024 到 65535 之间。")
+        }
+        proxyPort = port
     }
 }

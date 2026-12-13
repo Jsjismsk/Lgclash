@@ -55,16 +55,19 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
         invoke.resolve(JSObject())
     }
 
+    private fun currentNetworkSettings() = JSObject(NetworkSettings.read(app).toString())
+        .put("systemProxySupported", NetworkSettings.systemProxySupported)
+
     @Command
     fun networkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        invoke.resolve(JSObject(NetworkSettings.read(app).toString()))
+        invoke.resolve(currentNetworkSettings())
     }
 
     @Command
     fun setNetworkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val options = invoke.getArgs().getJSONObject("options")
         editProfile { NetworkSettings.write(app, options) }
-        invoke.resolve(JSObject(NetworkSettings.read(app).toString()))
+        invoke.resolve(currentNetworkSettings())
     }
 
     @Command

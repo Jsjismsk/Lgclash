@@ -33,11 +33,31 @@ func readPlan(t *testing.T, profile, options string) map[string]any {
 	return fields
 }
 
+func TestNetworkPlanModes(t *testing.T) {
+	const yaml = "port: 9999\nmixed-port: 9998\nallow-lan: true\ntun: {enable: true}\n" + sample
+	plan := readPlan(t, yaml, `{"concurrent":"profile","tunEnabled":false,"systemProxy":true,"proxyPort":1024}`)
+	if plan["tunEnabled"] != false || plan["systemProxy"] != true || plan["proxyPort"] != float64(1024) {
+		t.Fatalf("profile changed Android's inbound settings: %v", plan)
+	}
+	plan = readPlan(t, yaml, `{"concurrent":"profile","systemProxy":true,"proxyPort":65535}`)
+	if plan["tunEnabled"] != true || plan["systemProxy"] != true || plan["proxyPort"] != float64(65535) {
+		t.Fatalf("wrong combined plan: %v", plan)
+	}
+	for _, invalid := range []string{
+		`"tunEnabled":false`, `"systemProxy":"true"`, `"proxyPort":1023`, `"proxyPort":65536`, `"proxyPort":4567.9`,
+	} {
+		if _, err := NetworkPlan(yaml, `{"concurrent":"profile",`+invalid+`}`); err != errNetwork {
+			t.Fatalf("invalid option %s yielded %v", invalid, err)
+		}
+	}
+}
+
 func TestNetworkPlanDefaults(t *testing.T) {
 	// This JSON crosses the Go/Android boundary. Keep all route and switch
 	// names explicit, including disabled flags and the two virtual DNS addresses.
 	const defaults = `{"concurrent":"profile"}`
 	want := map[string]any{
+		"tunEnabled": true, "systemProxy": false, "proxyPort": float64(7890),
 		"address": "172.19.0.1", "prefix": float64(30), "dns": "172.19.0.2",
 		"address6": "fdfe:dcba:9876::1", "prefix6": float64(126), "dns6": "fdfe:dcba:9876::2",
 		"mtu": float64(1500), "ipv6": true, "dnsIpv6": false, "dnsEnabled": true,

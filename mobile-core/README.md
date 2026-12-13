@@ -15,11 +15,14 @@ mise exec -- ./build-android.sh
 
 - 一个进程只运行一个 Mihomo 实例。先停止代理再校验新配置。
 - 接受含节点或提供器的 Mihomo YAML。提供器支持内联数据或 HTTPS，单次下载限制为 16 MiB。应用接管监听端口、控制器、证书信任、TUN 和运行模式。没有规则时使用 `MATCH,GLOBAL`。
-- Android 只建立一条 TUN。IPv4 使用 `172.19.0.1/30` 和虚拟 DNS `172.19.0.2`。启用 IPv6 后，同一接口增加 `fdfe:dcba:9876::1/126` 与 `::/0`，IPv6 DNS 地址为 `fdfe:dcba:9876::2`。关闭 IPv6 时不放行该地址族。MTU 默认 1500，可在 1280 到 9000 之间设置，Android 与 Go 使用同一值。Go 使用复制的文件描述符，停止后由 Kotlin 关闭原描述符。应用通过 `VpnService.protect` 保护外连套接字。
+- Android 使用同一条 `VpnService` 会话。`tunEnabled` 默认开启，`systemProxy` 默认关闭，至少开启一项。这两个开关和 `proxyPort` 均由应用管理。订阅或覆写无法增加监听端口。
+- 启用 TUN 时，IPv4 使用 `172.19.0.1/30` 和虚拟 DNS `172.19.0.2`。启用 IPv6 后，同一接口增加 `fdfe:dcba:9876::1/126` 与 `::/0`，IPv6 DNS 地址为 `fdfe:dcba:9876::2`。关闭 IPv6 时不放行该地址族。MTU 默认 1500，可在 1280 到 9000 之间设置，Android 与 Go 使用同一值。Go 使用复制的文件描述符，Kotlin 保留原描述符。应用通过 `VpnService.protect` 保护外连套接字。
+- Android 10 起可通过 [setHttpProxy](https://developer.android.com/reference/android/net/VpnService.Builder#setHttpProxy%28android.net.ProxyInfo%29) 为 VPN 内应用提供系统 HTTP 代理。启动前 `ReserveProxy` 先绑定 `127.0.0.1` 上的 TCP 端口（默认 7890，允许 1024–65535）。`Start` 使用 Mihomo 的 HTTP 和 CONNECT 处理器。Kotlin 在停止或启动失败时关闭 VPN 描述符并调用 `Stop`，回收 TUN、监听端口和客户端连接。访问控制限定 VPN 适用范围，本机其他应用仍可主动连接回环端口。
+- 仅开启系统代理时，Android 用 `172.19.0.1/32` 建立会话，不添加默认路由或虚拟 DNS，允许两族流量使用原网络。Go 跳过 TUN 协议栈。应用可以忽略系统代理，系统 DNS 查询不会进入 TUN 请求日志。
 - 代理组接口依照配置顺序返回可见的手动选择、自动选择、故障转移和负载均衡组，以及各组的图标、节点类型和当前选择。仅手动组支持选中节点。远程提供器的节点在启动时加载。流量统计以本次连接累计的字节数为准。
 - `NetworkPlan` 为 Android 提供脱敏的接口参数，`ValidateNetwork` 在保存前校验合并结果，`ConfigureNetwork` 为下一次启动或离线测速传递同一份覆写。原订阅保持独立，离线策略组和在线连接均读取合并结果。访问控制由 Android 建立 VPN 时应用。内核只返回已注册提供器的名称、数量和类型，更新时由原提供器处理地址和凭据。
 - `ipv6` 默认开启，`dns.ipv6` 默认关闭。内置 DNS 默认开启，显式设置 `dns.enable: false` 时使用 Android 提供的 DNS。填写自定义上游会开启内置 DNS，显式关闭优先。上游传输地址与是否返回 AAAA 独立。关闭 AAAA 时，Hosts 和 Fake-IP 也不返回 IPv6 记录。双栈 Fake-IP 未设置 IPv6 地址池时使用 `fc00:198:18::1/64`。
-- Android 10 起在原始 TUN 地址和端口可用时，异步请求系统识别来源 UID。DNS 使用当前查询上下文并行查找。为避免极快的本地应答在系统识别前释放 UDP 端口，查询到达后预留最多 5 毫秒，其中包含解析耗时。普通转发无需等待。限制同时查询数为 16，无法归属时不猜测。应用名与图标由 Android 按需分批读取，不写入请求历史文件。
+- Android 10 起在原始 TUN 或本机 HTTP 连接的地址和端口可用时，异步请求系统识别来源 UID。DNS 使用当前查询上下文并行查找。为避免极快的本地应答在系统识别前释放 UDP 端口，查询到达后预留最多 5 毫秒，其中包含解析耗时。普通转发无需等待。限制同时查询数为 16，无法归属时不猜测。应用名与图标由 Android 按需分批读取，不写入请求历史文件。
 - `UpdateResource("DNS", "")` 同步清空 Mihomo 主解析器、代理节点解析器、直连解析器及内核系统解析器的应答缓存。保留 FakeIP 映射、现有连接和请求记录。此操作只针对运行中的内核。
 - 仅在 Mihomo 标记本次回答为 Fake-IP 时，记录分开保存虚拟地址与真实解析 IP。打开 DNS 日志读取记录时，优先复用有效解析缓存，缺失时按当前配置的 nameserver-policy、主解析和 fallback 补查。只使用原回答中的最终域名和 A 或 AAAA 类型，不重放客户端的 EDNS。补查最多并发 8 个，同一问题合并，不写回解析缓存。清空日志和停机都会取消补查。记录中的耗时和返回码仍对应应用最初收到的应答。
 - 请求记录限当前 VPN 会话。普通与 DNS 两类各保留最近 300 条，停机时清空，仅保存在内存。普通记录按 TCP 连接或 UDP 会话计数，包含最终拨号失败，无法分辨同一连接内的多个 HTTP 请求。DNS 记录来自 TUN 转交内核的查询，回答仅展示 IP 和 CNAME。应用自行加密的 DNS 查询只能看到外层连接。

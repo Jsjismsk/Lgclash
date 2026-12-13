@@ -201,12 +201,16 @@ internal object ProxyRuntime {
         if (startedAt != 0L) runCatching { history.record(JSObject(Mobilecore.stats())) }
         startedAt = 0L
         service = null
+        // Withdraw the VPN proxy before releasing its loopback port. In TUN
+        // mode the core closes its duplicate descriptor during stop as well.
         try {
-            Mobilecore.stop()
-        } catch (_: Exception) {
-            error = "内核停止异常，已关闭 VPN。请重新打开应用。"
-        } finally {
             vpn.closeTunnel()
+        } finally {
+            try {
+                Mobilecore.stop()
+            } catch (_: Exception) {
+                error = "内核停止异常，已关闭 VPN。请重新打开应用。"
+            }
         }
     }
 }

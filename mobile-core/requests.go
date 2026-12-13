@@ -203,7 +203,7 @@ func logLabel(s string) string {
 }
 
 func observeRequest(start time.Time, owner *atomic.Int64, m *C.Metadata, rule C.Rule, proxy C.Proxy, tracker statistic.Tracker) func() {
-	if m.Type != C.TUN {
+	if m.Type != C.TUN && m.Type != C.HTTP && m.Type != C.HTTPS {
 		return func() {}
 	}
 	host := strings.TrimSuffix(m.RuleHost(), ".")

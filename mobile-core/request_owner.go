@@ -14,7 +14,7 @@ import (
 	N "github.com/metacubex/sing/common/network"
 )
 
-// ConnectionOwner is Android's getConnectionOwnerUid for the original TUN
+// ConnectionOwner is Android's getConnectionOwnerUid for the original app
 // socket. No hostname, packet content, rule, or proxy destination crosses JNI.
 type ConnectionOwner interface {
 	Lookup(protocol int64, localIP []byte, localPort int64, remoteIP []byte, remotePort int64) int64
@@ -76,10 +76,15 @@ func (f ownerFlow) lookup(done chan<- struct{}) *atomic.Int64 {
 }
 
 func flowOwner(m *C.Metadata) *atomic.Int64 {
-	if m.Type != C.TUN {
+	flow := ownerFlow{local: m.SourceAddrPort(), remote: m.AddrPort()}
+	switch m.Type {
+	case C.TUN:
+	case C.HTTP, C.HTTPS:
+		// The app connects to our loopback listener, not to the URL's host.
+		flow.remote = netip.AddrPortFrom(m.InIP, m.InPort)
+	default:
 		return nil
 	}
-	flow := ownerFlow{local: m.SourceAddrPort(), remote: m.AddrPort()}
 	switch m.NetWork {
 	case C.TCP:
 		flow.protocol = syscall.IPPROTO_TCP

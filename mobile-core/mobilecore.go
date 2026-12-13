@@ -111,6 +111,10 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 	if fd < 0 || fd > 1<<31-1 || protector == nil {
 		return errors.New("VPN 接口不可用")
 	}
+	reserved := systemProxy != nil
+	if err := reserveProxyLocked(); err != nil {
+		return err
+	}
 	cancelDelayLocked()
 	guard.Store(&protector)
 	defer func() {
@@ -118,7 +122,7 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 			err = errors.New("初始化 Mihomo 失败")
 		}
 		if err != nil {
-			stopLocked()
+			stopLocked(reserved)
 		}
 	}()
 
@@ -149,9 +153,14 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 		}
 		resolver.DefaultService = requestDNS{resolver.DefaultService}
 	}
-	device, err = openDevice(int(fd), cfg.General.IPv6, int(cfg.General.Tun.MTU), cfg.DNS.Enable)
-	if err != nil {
-		return errors.New("无法启动 VPN 网络接口")
+	if network.TunEnabled {
+		device, err = openDevice(int(fd), cfg.General.IPv6, int(cfg.General.Tun.MTU), cfg.DNS.Enable)
+		if err != nil {
+			return errors.New("无法启动 VPN 网络接口")
+		}
+	}
+	if systemProxy != nil {
+		systemProxy.workers.Go(systemProxy.serve)
 	}
 	return nil
 }
@@ -160,25 +169,33 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 func Stop() {
 	mu.Lock()
 	defer mu.Unlock()
-	stopLocked()
+	stopLocked(false)
 }
 
-func stopLocked() {
+func stopLocked(keepReservation bool) {
 	resetHistory(false)
 	cancelDelayLocked()
 	defer guard.Store(nil)
+	if active != nil {
+		tunnel.OnSuspend()
+		if device != nil {
+			device.close()
+			device = nil
+		}
+		statistic.DefaultManager.Range(func(t statistic.Tracker) bool {
+			_ = t.Close()
+			return true
+		})
+	}
+	if systemProxy != nil && !keepReservation {
+		// A half-closed CONNECT can still be awaiting a remote reply. Drain
+		// handlers after closing the outbound trackers, before releasing Mihomo.
+		systemProxy.close()
+		systemProxy = nil
+	}
 	if active == nil {
 		return
 	}
-	tunnel.OnSuspend()
-	if device != nil {
-		device.close()
-		device = nil
-	}
-	statistic.DefaultManager.Range(func(t statistic.Tracker) bool {
-		_ = t.Close()
-		return true
-	})
 	executor.Shutdown()
 	resolver.ResetConnection()
 	resolver.ClearCache()

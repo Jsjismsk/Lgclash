@@ -7,9 +7,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ProxyInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import mobilecore.Protector
 import org.json.JSONObject
@@ -41,19 +43,36 @@ class ProxyVpnService : VpnService() {
         val network = NetworkSettings.read(this)
         AppDirectory.install(this)
         profiles.start(network, Protector { fd -> protect(fd.toInt()) }) { effective ->
-            // One VpnService interface for both families. Never allowFamily()
-            // for disabled IPv6; Android must not send it outside the VPN.
             val builder = Builder().setSession("Liquid Glass Proxy")
-                .setMtu(effective.getInt("mtu"))
-                .addAddress(effective.getString("address"), effective.getInt("prefix"))
-                .addRoute("0.0.0.0", 0)
-            if (effective.getBoolean("ipv6")) {
-                builder.addAddress(effective.getString("address6"), effective.getInt("prefix6"))
-                    .addRoute("::", 0)
+            if (effective.getBoolean("tunEnabled")) {
+                // A disabled IPv6 family must not fall through outside the TUN.
+                builder.setMtu(effective.getInt("mtu"))
+                    .addAddress(effective.getString("address"), effective.getInt("prefix"))
+                    .addRoute("0.0.0.0", 0)
+                if (effective.getBoolean("ipv6")) {
+                    builder.addAddress(effective.getString("address6"), effective.getInt("prefix6"))
+                        .addRoute("::", 0)
+                }
+                if (effective.getBoolean("dnsEnabled")) {
+                    builder.addDnsServer(effective.getString("dns"))
+                    if (effective.getBoolean("dnsIpv6")) builder.addDnsServer(effective.getString("dns6"))
+                }
+            } else {
+                // Android requires an interface address to publish a VPN proxy.
+                // A host address enables IPv4 without capturing a subnet. Leave
+                // routes and DNS untouched, and let IPv6 fall through as well.
+                builder.addAddress(effective.getString("address"), 32)
+                    .allowFamily(OsConstants.AF_INET6)
             }
-            if (effective.getBoolean("dnsEnabled")) {
-                builder.addDnsServer(effective.getString("dns"))
-                if (effective.getBoolean("dnsIpv6")) builder.addDnsServer(effective.getString("dns6"))
+            if (effective.getBoolean("systemProxy")) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    throw ProxyError("系统代理需要 Android 10 或更高版本。")
+                }
+                try {
+                    builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", effective.getInt("proxyPort")))
+                } catch (_: Exception) {
+                    throw ProxyError("无法设置系统代理，请检查设备的 VPN 设置。")
+                }
             }
             NetworkSettings.applyAccess(this, builder, network)
             val device = builder.establish() ?: throw ProxyError("无法建立 VPN，请检查是否有其他 VPN 正在运行。")
