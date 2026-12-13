@@ -50,7 +50,9 @@ mise exec -- pnpm android:release
 
 策略组展开时，[AnimatedList](../src/components/AnimatedList.tsx) 使用 React Bits 的 `pop` 弹入效果。列表复用策略组的玻璃背景和现有节点按钮，只渲染可见行及附近的节点。滚动时新进入的行单独弹入，大幅跳转直接显示目标。切换节点和更新延迟不会重播列表动画。
 
-主页面和详情页标题使用 React Bits 的 `WarpText-JS-CSS`，共用一个 OGL 渲染器，进入页面时播放折射动画，再恢复为原生文字。没有 WebGL2 时，标题改用 CSS 动画。
+每次进入主页时，[MetallicPaint](../src/components/MetallicPaint.tsx) 在透明图标上播放一次金属反射，1.6 秒后移除动画画布。返回主页时复用同一个 128 × 128 的 WebGL2 渲染器和图标遮罩。其他页面的文字标题使用 React Bits 的 `WarpText-JS-CSS`，共用一个 OGL 渲染器。没有 WebGL2 时，主页显示原图，文字标题改用 CSS 动画。
+
+关于页的 [LogoLoop](../src/components/LogoLoop.tsx) 和下方的 GlassCard 共用本地 SVG 图标。仓库路径在 [repositories.json](../src/repositories.json) 中维护，Rust 端也用这份清单校验外链，再由 Android 交给系统浏览器。
 
 [背景目录](../src/theme/catalog.ts) 收录 [React Bits 免费背景](https://github.com/DavidHDev/react-bits/tree/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/content/Backgrounds) 中无需图片素材的 67 款。GridDistortion 依赖图片，未收录。GridMotion 用主题渐变色块，GridScan 已移除摄像头与远程模型加载。图库分帧加载进入视口的预览，共用 WebGL 上下文。首帧合成前显示 LatticeLoader，离屏即暂停并保留已绘制的画面，退出主题页统一释放。关闭动效后保留按当前配色绘制的第一帧。
 
@@ -97,13 +99,14 @@ python3 scripts/subset-font.py kai /path/to/LXGWWenKai-Regular.ttf
 ## 管理配置
 
 - 可以保存多份订阅。新增后自动启用，重复添加同一链接会更新并启用对应配置。点配置名称切换，节点选择独立保存。升级时沿用原有单份配置。
+- 导入和同步时，[SubscriptionInfo](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/SubscriptionInfo.kt) 读取本次请求中最后一个 `Subscription-Userinfo` 响应头。按总量扣除上传和下载计算剩余百分比，接受秒或毫秒格式的 `expire`，只显示 2000 至 2099 年的到期时间。上述两项独立解析，成功同步后缺失的字段会清除，失败时保留上次的数据。[CometDial](../src/components/CometDial.tsx) 显示根据服务商数据算出的余量，与本机流量统计相互独立。
 - 运行中通过独立校验进程检查候选配置，校验通过后以原前台服务重建连接，启动失败时恢复原配置并尝试重新连接。点每一行的同步按钮单独更新，点顶部同步按钮更新全部。每份配置下载和校验成功后才替换本地副本。更新失败会保留原配置。
 - 行尾菜单提供「配置覆写」「查看原文」和「删除配置」。删除当前配置后自动启用列表中的第一份，删完最后一份后隐藏代理页。配置和订阅链接保存在应用私有的 `noBackupFilesDir`，未额外加密。原文可能含密钥，请勿分享。
 - 策略组按 YAML 顺序显示。配置中的 HTTPS 图标会在显示相应组时按需加载，加载失败或未指定时显示组类型图标。
 
 ## 配置覆写与 TUN
 
-- [配置覆写页](../src/ProfileOverridePanel.tsx) 使用稳定的订阅 ID。覆写与订阅原文分开保存，配置摘要只返回是否覆写及版本号。更新、恢复备份时先校验订阅和覆写，校验失败会保留原记录。修改覆写后刷新离线策略组并清空前端测速缓存。
+- [配置覆写页](../src/ProfileOverridePanel.tsx) 使用稳定的订阅 ID。覆写与订阅原文分开保存，配置摘要中的覆写信息仅包含启用状态和版本号。更新、恢复备份时先校验订阅和覆写，校验失败会保留原记录。修改覆写后刷新离线策略组并清空前端测速缓存。
 - [合并实现](../mobile-core/overrides.go) 按订阅、单份 YAML、已勾选的单项顺序合并。关闭该配置的覆写时，已保存的草稿不参与合并。映射按键递归合并，序列和标量替换，保留域名策略顺序。局域网直连在规则模式下前置私有地址规则，单份 YAML 显式替换规则列表时以新列表为准。单份配置的前置规则插入最终列表头部。
 - YAML 上限 128 KiB。可写 `ipv6`、`tcp-concurrent`、`tun.mtu`、`dns`、`sniffer`、`hosts`、`rules`、`sub-rules`、`proxies`、`proxy-groups`、`proxy-providers` 和 `rule-providers`。端口、控制器、DNS 监听和其他 TUN 参数由应用管理。覆写中的凭据与原文一样需要妥善保管。
 - 旧版全局覆写会被忽略，原有逐配置覆写继续生效。未设置 `tun.mtu` 时使用 1500。DNS 劫持只在 TUN、内置 DNS 和劫持开关同时开启时生效。

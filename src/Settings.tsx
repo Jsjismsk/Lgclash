@@ -1,14 +1,12 @@
 import { useState } from "react";
 import {
-  Archive, ArrowUpRight, ArrowUpDown, ChartPie, ChevronRight, CloudCog,
+  Archive, ArrowUpDown, ChartPie, ChevronRight, CloudCog,
   Check, Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
-import { version } from "../package.json";
-import appIcon from "@/assets/icon.webp";
-import { GlassButton, GlassCard } from "@/components/liquid-glass";
+import { About } from "@/About";
 import { DetailHeader } from "@/Detail";
-import { android, intervals, request, type ProxyClient } from "@/proxy";
+import { intervals, type ProxyClient } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
 import { ThemePanel } from "@/theme/ThemePanel";
 import { Requests } from "@/Requests";
@@ -115,45 +113,6 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
     </section>
   );
 }
-
-const repository = "https://github.com/Jsjismsk/Lscla";
-
-function About() {
-  const [failed, setFailed] = useState(false);
-  async function openRepository() {
-    setFailed(false);
-    if (!android) {
-      window.open(repository, "_blank", "noopener,noreferrer");
-      return;
-    }
-    try {
-      await request({ action: "openRepository" });
-    } catch {
-      setFailed(true);
-    }
-  }
-  return (
-    <div className="about" data-stagger="">
-      <div className="grid justify-items-center gap-2 py-5 text-center">
-        <img src={appIcon} width="100" height="100" alt="" />
-        <h2 className="text-xl">Liquid Glass Proxy</h2>
-        <p className="hint">Android {version} · Mihomo 1.19.35</p>
-      </div>
-      <GlassCard material="tinted" className="bg-ice p-5 text-sm leading-relaxed">
-        {t("代理在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。", "The VPN runs on this device. Removing a profile also deletes its link and configuration from app storage.")}
-      </GlassCard>
-      <GlassButton
-        size="lg" material="tinted" className="w-full bg-glacier text-accent"
-        icon={<ArrowUpRight />} aria-label={t("在 GitHub 上查看项目", "Open project on GitHub")} onClick={() => void openRepository()}
-      >
-        GitHub
-      </GlassButton>
-      <p className="select-text text-center text-sm text-muted wrap-anywhere">{repository}</p>
-      {failed && <p className="hint" role="alert">{t("无法打开浏览器，请复制上方地址。", "Copy the link above to your browser.")}</p>}
-    </div>
-  );
-}
-
 
 function languageNames(): Record<Language, string> {
   return { system: t("跟随系统", "System"), zh: "简体中文", en: "English" };

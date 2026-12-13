@@ -152,7 +152,8 @@ type Query =
   | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
-  | { action: "stats" | "status" | "openRepository" }
+  | { action: "stats" | "status" }
+  | { action: "openRepository"; repository?: string }
   | { action: "profileSource" | "profileOverrides"; id: string }
   | { action: "setAppearance"; mode: "system" | "light" | "dark" };
 

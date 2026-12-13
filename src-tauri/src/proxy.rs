@@ -55,7 +55,7 @@ pub enum Request {
     ProfileSource { id: String },
     ProfileOverrides { id: String },
     SetProfileOverrides { id: String, options: Value },
-    OpenRepository,
+    OpenRepository { repository: Option<String> },
     SetAppearance { mode: String },
     Start,
     Stop,
@@ -112,7 +112,18 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
             "setProfileOverrides",
             json!({ "id": id, "options": options }),
         ),
-        OpenRepository => ("openRepository", json!({})),
+        OpenRepository { repository } => {
+            // The About page and the native bridge share the same fixed destinations.
+            let projects: std::collections::BTreeMap<&str, &str> =
+                serde_json::from_str(include_str!("../../src/repositories.json"))
+                    .map_err(|_| "无法读取项目列表。")?;
+            let path = repository.as_deref().or_else(|| projects.get("lscla").copied())
+                .ok_or("缺少项目地址。")?;
+            if !projects.values().any(|&allowed| path == allowed) {
+                return Err("未知的项目地址。".into());
+            }
+            ("openRepository", json!({ "repository": path }))
+        }
         SetAppearance { mode } => ("setAppearance", json!({ "mode": mode })),
         Start => ("start", json!({})),
         Stop => ("stop", json!({})),

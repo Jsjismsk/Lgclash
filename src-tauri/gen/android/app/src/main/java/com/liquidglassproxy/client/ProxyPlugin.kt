@@ -185,7 +185,8 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     fun openRepository(invoke: Invoke) {
         host.runOnUiThread {
             try {
-                val uri = Uri.parse("https://github.com/Jsjismsk/Lscla")
+                val path = invoke.getArgs().getString("repository")
+                val uri = Uri.parse("https://github.com").buildUpon().appendEncodedPath(path).build()
                 host.startActivity(Intent(Intent.ACTION_VIEW, uri))
                 invoke.resolve(JSObject())
             } catch (_: Exception) {

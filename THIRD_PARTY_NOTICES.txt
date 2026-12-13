@@ -65,8 +65,9 @@ INTERFACE
 Liquid Glass UI by Bilal Abdullah Gürşen is included under the MIT License.
 https://github.com/bilalgursen/liquid-glass
 
-The home orb, page transitions, proxy lists, titles, backgrounds and profile
-sync indicators use React Bits components by David Haz (notice 256).
+The home icon and orb, page transitions, proxy lists, titles, backgrounds,
+profile indicators and project carousel use React Bits components by David
+Haz (notice 256).
 AnimatedContent uses the Web Animations API with the original GSAP easing curve.
 Copyright 2008-2026, GreenSock. All rights reserved.
 https://gsap.com/standard-license
@@ -16395,7 +16396,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ========================================================================
 NOTICE 256
-React Bits — Strands, AnimatedList, AnimatedContent, WarpText, LatticeLoader
+React Bits — Strands, AnimatedList, AnimatedContent, WarpText, LatticeLoader,
+MetallicPaint, LogoLoop, CometDial
 and 67 Backgrounds (all except GridDistortion), including adapted components
 and their rendered previews. See src/theme/catalog.ts for the component list.
 https://github.com/DavidHDev/react-bits/tree/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/content/Backgrounds
