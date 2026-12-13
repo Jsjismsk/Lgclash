@@ -8,6 +8,8 @@ export type RequestEntry = {
   host: string;
   status: string;
   uid?: number;
+  ownerPending?: boolean;
+  ownerReason?: OwnerReason;
   app?: RequestApp;
   network?: string;
   source?: string;
@@ -20,11 +22,13 @@ export type RequestEntry = {
   queryType?: string;
   answers?: string[];
   fakeIp?: string;
-  lookup?: "pending" | "resolved" | "empty" | "failed";
+  lookup?: "pending" | "resolved" | "empty" | "failed" | "timeout";
   aliases?: string[];
 };
 
 type RequestApp = { name: string; packageName: string; icon?: string };
+type OwnerReason = "system" | "shared" | "unavailable";
+type Owner = RequestApp | { reason: OwnerReason };
 
 type Update = {
   running: boolean;
@@ -36,66 +40,91 @@ type Update = {
 
 type Snapshot = Update & { kind: RequestKind; items: RequestEntry[] };
 
-// A paused list keeps its original order and revision. Resuming must fetch
-// rows that arrived while we were only following outstanding DNS lookups.
-function finishLookups(snapshot: Snapshot, incoming: RequestEntry[]) {
+function hasPending(item: RequestEntry) {
+  return item.lookup === "pending" || !!item.ownerPending;
+}
+
+// Keep a paused list's order, revision and counters. Complete only work that
+// started with these exact requests, never a later query for the same name.
+function finishPending(snapshot: Snapshot, incoming: RequestEntry[]) {
   const latest = new Map(incoming.map(item => [item.id, item]));
   let changed = false;
   const items = snapshot.items.map(item => {
-    if (item.lookup !== "pending") return item;
+    if (!hasPending(item)) return item;
     const next = latest.get(item.id);
-    if (next?.lookup === "pending") return item;
+    const lookedUp = item.lookup === "pending" && next?.lookup !== "pending";
+    const attributed = item.ownerPending && !next?.ownerPending;
+    if (!lookedUp && !attributed) return item;
     changed = true;
-    // Evicted entries have no final result available from the core.
-    return next
-      ? { ...item, lookup: next.lookup, answers: next.answers, aliases: next.aliases }
-      : { ...item, lookup: undefined };
+    // Evicted entries have no more updates. Stop waiting for their results.
+    const updated = { ...item };
+    if (lookedUp) {
+      updated.lookup = next?.lookup;
+      if (next) {
+        updated.answers = next.answers;
+        updated.aliases = next.aliases;
+      }
+    }
+    if (attributed) {
+      updated.ownerPending = false;
+      updated.uid = next?.uid;
+    }
+    return updated;
   });
   return changed ? { ...snapshot, items } : snapshot;
 }
 
-// Keep icons out of the 650 ms polling response. Resolve each distinct UID
-// once per view, including negative lookups for shared or invisible packages.
+// Keep one UID batch in flight, even if new rows arrive during icon decoding.
+// Only an actual session stop or leaving this view discards a pending result.
 function useRequestApps(snapshot?: Snapshot) {
-  const [cache, setCache] = useState(() => new Map<number, RequestApp | null>());
+  const [cache, setCache] = useState(() => new Map<number, Owner>());
+  const [batch, setBatch] = useState<number[]>();
   const running = !!snapshot?.running;
-  const batch = useMemo(() => {
+  useEffect(() => {
+    if (!running) {
+      if (batch) setBatch(undefined);
+      if (cache.size) setCache(new Map());
+      return;
+    }
+    if (batch || !android) return;
     const missing = new Set<number>();
     for (const { uid } of snapshot?.items ?? []) {
       if (uid && !cache.has(uid)) missing.add(uid);
       if (missing.size === 32) break;
     }
-    return [...missing].sort((a, b) => a - b).join(",");
-  }, [snapshot?.items, cache]);
+    if (missing.size) setBatch([...missing]);
+  }, [running, snapshot?.items, cache, batch]);
 
   useEffect(() => {
-    if (!running) {
-      setCache(old => old.size ? new Map() : old);
-      return;
-    }
-    if (!batch || !android) return;
+    if (!running || !batch) return;
     let stale = false;
-    const uids = batch.split(",").map(Number);
-    void request<{ apps: Record<number, RequestApp> }>({ action: "requestApps", uids })
-      .catch(() => null)
-      .then(result => {
+    let retry: number;
+    void request<{ apps: Record<number, Owner> }>({ action: "requestApps", uids: batch })
+      .then(({ apps }) => {
         if (stale) return;
+        if (!apps) throw new Error();
         setCache(old => {
           const next = new Map(old);
-          for (const uid of uids) next.set(uid, result?.apps?.[uid] ?? null);
+          for (const uid of batch) next.set(uid, apps[uid] ?? { reason: "unavailable" });
           // The two in-memory lists contain at most 600 distinct owners.
           while (next.size > 600) next.delete(next.keys().next().value!);
           return next;
         });
+        setBatch(undefined);
+      }).catch(() => {
+        // A bridge failure says nothing about these UIDs. Recompute the batch
+        // from the entries still visible after a short delay.
+        if (!stale) retry = window.setTimeout(() => setBatch(undefined), 2000);
       });
-    return () => { stale = true; };
+    return () => { stale = true; clearTimeout(retry); };
   }, [running, batch]);
 
   return useMemo(() => snapshot && ({
     ...snapshot,
     items: snapshot.items.map(item => {
-      const app = item.uid && cache.get(item.uid);
-      return app ? { ...item, app } : item;
+      const owner = item.uid && cache.get(item.uid);
+      if (!owner) return item;
+      return "reason" in owner ? { ...item, ownerReason: owner.reason } : { ...item, app: owner };
     }),
   }), [snapshot, cache]);
 }
@@ -107,7 +136,7 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
   const [problem, setProblem] = useState("");
   const [clearing, setClearing] = useState(false);
   const [retry, setRetry] = useState(0);
-  const polling = !held || (kind === "dns" && snapshot?.kind === kind && snapshot.items.some(item => item.lookup === "pending"));
+  const polling = !held || (snapshot?.kind === kind && snapshot.items.some(hasPending));
 
   useEffect(() => {
     if (!android || !polling || clearing) return;
@@ -127,7 +156,7 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
         revision = next.revision;
         setSnapshot(old => {
           if (held && old?.kind === kind && next.running) {
-            return next.items ? finishLookups(old, next.items) : old;
+            return next.items ? finishPending(old, next.items) : old;
           }
           if (old?.kind === kind && old.revision === next.revision && old.running === next.running) return old;
           const items = next.items ?? (old?.kind === kind ? old.items : []);

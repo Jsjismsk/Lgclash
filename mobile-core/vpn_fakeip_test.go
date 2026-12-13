@@ -19,7 +19,8 @@ import (
 
 func TestVpnFakeIPLog(t *testing.T) {
 	// Only the profile's nameserver-policy can reach this loopback server.
-	// Hold its answer until after we have both the wire reply and the log.
+	// The upstream lookup must start before any log is read. Hold the upstream
+	// reply to check the app still receives its virtual address immediately.
 	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -84,9 +85,10 @@ dns:
 	if !netip.MustParsePrefix("198.51.100.0/24").Contains(fake) {
 		t.Fatalf("client did not receive a Fake-IP: %s", fake)
 	}
-	readRequests(t, "normal", 0)
-	if queries.Load() != 0 {
-		t.Fatal("extra upstream lookup before viewing DNS history")
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("the Fake-IP sample was not started until a log read")
 	}
 
 	first := readRequests(t, "dns", 0)
@@ -103,10 +105,10 @@ dns:
 			t.Fatalf("ordinary answer misidentified: %+v", e)
 		}
 	}
-	select {
-	case <-started:
-	case <-time.After(2 * time.Second):
-		t.Fatal("viewing DNS history did not trigger the profile's resolver")
+	for range 3 {
+		if readRequests(t, "dns", first.Revision).Items != nil {
+			t.Fatal("rereading a pending answer changed the snapshot")
+		}
 	}
 	release()
 	waitForAnswer := func(revision int64, count int) requestSnapshot {
@@ -210,20 +212,16 @@ dns:
 	if !netip.MustParsePrefix("fd00:198:18::/64").Contains(netip.MustParseAddr(fake)) {
 		t.Fatalf("unexpected synthesized address %s", fake)
 	}
-	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		log := readRequests(t, "dns", 0)
-		if log.DNSCount != 1 || log.NormalCount != 0 {
-			t.Fatalf("unexpected DNS history: %+v", log)
-		}
-		entry := (*log.Items)[0]
-		if entry.Lookup == "pending" {
-			continue
-		}
-		if entry.QueryType != "AAAA" || entry.Lookup != "resolved" || entry.FakeIP != fake ||
-			len(entry.Answers) != 1 || entry.Answers[0] != "2001:db8::42" {
-			t.Fatalf("unexpected IPv6 DNS history: %+v", entry)
-		}
-		return
+	// Even the first snapshot after the upstream has answered must already
+	// contain the AAAA sample. It may not take another UI poll to kick it off.
+	history.lookups.workers.Wait()
+	log := readRequests(t, "dns", 0)
+	if log.DNSCount != 1 || log.NormalCount != 0 {
+		t.Fatalf("unexpected DNS history: %+v", log)
 	}
-	t.Fatalf("no AAAA history entry for %s", fake)
+	entry := (*log.Items)[0]
+	if entry.QueryType != "AAAA" || entry.Lookup != "resolved" || entry.FakeIP != fake ||
+		len(entry.Answers) != 1 || entry.Answers[0] != "2001:db8::42" {
+		t.Fatalf("unexpected IPv6 DNS history: %+v", entry)
+	}
 }

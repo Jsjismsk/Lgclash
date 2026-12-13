@@ -36,8 +36,9 @@ internal object AppDirectory {
             try {
                 val local = InetSocketAddress(InetAddress.getByAddress(localIP), localPort.toInt())
                 val remote = InetSocketAddress(InetAddress.getByAddress(remoteIP), remotePort.toInt())
-                val uid = connectivity.getConnectionOwnerUid(protocol.toInt(), local, remote)
-                if (uid > 0 && Process.isApplicationUid(uid)) uid.toLong() else -1L
+                // The socket can belong to Android's DNS resolver. Preserve
+                // the observed UID even when no individual app can be named.
+                connectivity.getConnectionOwnerUid(protocol.toInt(), local, remote).toLong()
             } catch (_: Exception) {
                 // The VPN may be starting, revoked, or no longer own this socket.
                 -1L
@@ -111,27 +112,38 @@ internal object AppDirectory {
         return JSObject().put("icons", result)
     }
 
-    @Suppress("DEPRECATION")
     fun requestApps(context: Context, uids: JSONArray): JSObject {
         val pm = context.packageManager
         val result = JSObject()
         for (i in 0 until minOf(uids.length(), batch)) {
             val uid = uids.optInt(i, -1)
-            if (uid <= 0 || !Process.isApplicationUid(uid) || result.has(uid.toString())) continue
-            // Visibility filters may hide some packages sharing this UID.
-            // Reject a declared shared UID even when only one package is visible.
-            val name = try {
-                pm.getPackagesForUid(uid)?.singleOrNull()
-            } catch (_: RuntimeException) {
-                null
-            } ?: continue
-            val pkg = info(pm, name) ?: continue
-            val app = pkg.applicationInfo ?: continue
-            if (app.uid != uid || pkg.sharedUserId != null || !app.visible(context)) continue
-            val owner = JSObject().put("name", app.displayName(pm)).put("packageName", name)
-            icon(pm, pkg, app)?.let { owner.put("icon", it) }
-            result.put(uid.toString(), owner)
+            if (uid <= 0 || result.has(uid.toString())) continue
+            result.put(uid.toString(), requestApp(context, pm, uid))
         }
         return JSObject().put("apps", result)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestApp(context: Context, pm: PackageManager, uid: Int): JSObject {
+        fun fallback(reason: String) = JSObject().put("reason", reason)
+        if (uid < Process.FIRST_APPLICATION_UID) return fallback("system")
+        if (!Process.isApplicationUid(uid) || UserHandle.getUserHandleForUid(uid) != Process.myUserHandle()) {
+            return fallback("unavailable")
+        }
+        val names = try {
+            pm.getPackagesForUid(uid)
+        } catch (_: RuntimeException) {
+            null
+        }
+        if (names.isNullOrEmpty()) return fallback("unavailable")
+        val name = names.singleOrNull() ?: return fallback("shared")
+        val pkg = info(pm, name) ?: return fallback("unavailable")
+        val app = pkg.applicationInfo ?: return fallback("unavailable")
+        if (app.uid != uid || !app.visible(context)) return fallback("unavailable")
+        // An invisible package can share a UID with the only visible package.
+        if (pkg.sharedUserId != null) return fallback("shared")
+        val owner = JSObject().put("name", app.displayName(pm)).put("packageName", name)
+        icon(pm, pkg, app)?.let { owner.put("icon", it) }
+        return owner
     }
 }

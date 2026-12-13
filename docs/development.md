@@ -38,7 +38,9 @@ mise exec -- pnpm android:release
 - `mise exec -- pnpm test:core` 使用与 Android 相同的内核补丁跑带竞态检测的 Go 测试。
 - `mise exec -- pnpm android:core` 在修改 Go 源码后重新打包 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
-请求页从 Android 10 起支持来源应用图标。用独立测试应用在 VPN 内发起 TCP、UDP 和 DNS 请求，检查名称、包名和图标，验证切换应用及清空记录后不会沿用上次的归属。共享 UID、不可见应用和无法识别的系统请求使用通用图标。
+请求页从 Android 10 起支持来源应用图标。用独立测试应用在 VPN 内发起 TCP、UDP、系统代查和本机 DNS 监听请求，检查名称、包名、UID 和图标。系统、共享或不可见应用保留可用的 UID 和连接地址。切换应用、暂停刷新、清空或覆盖旧记录时，晚到的结果只能更新同一条记录。
+
+验证 Fake-IP 历史时，使用可切换应答的本地 DNS 服务，在日志关闭时两次查询同一域名，让两次解析返回不同地址。再切换一次应答后打开 DNS 页。检查两条记录分别保留前两次的地址，服务端的查询次数不会随打开页面或详情增加。对应测试位于 [dns_log_test.go](../mobile-core/dns_log_test.go) 和 [vpn_fakeip_test.go](../mobile-core/vpn_fakeip_test.go)。
 
 备份格式使用 PBKDF2-HMAC-SHA256 派生密钥和 AES-256-GCM，文件头参与认证。恢复时先验证候选配置并写入临时目录，最后提交配置索引。明文负载上限为 16 MiB，最多 64 份配置。请使用临时空设备验证恢复、取消、密码错误及文件损坏。备份的 JVM 单元测试位于 `src-tauri/gen/android/app/src/test`。
 

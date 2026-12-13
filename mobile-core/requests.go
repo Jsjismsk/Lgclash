@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -22,26 +23,28 @@ const requestLimit = 300
 // Keep only presentation fields. Never retain a tracker, metadata, raw DNS
 // packet, DNS text record, URL, or the underlying dial/resolver error.
 type requestEntry struct {
-	owner       *atomic.Int64
-	ID          string   `json:"id"`
-	Time        int64    `json:"time"`
-	Host        string   `json:"host"`
-	UID         int64    `json:"uid,omitempty"`
-	Status      string   `json:"status"`
-	Network     string   `json:"network,omitempty"`
-	Source      string   `json:"source,omitempty"`
-	Destination string   `json:"destination,omitempty"`
-	Rule        string   `json:"rule,omitempty"`
-	Chains      []string `json:"chains,omitempty"`
-	Upload      int64    `json:"upload,omitempty"`
-	Download    int64    `json:"download,omitempty"`
-	Duration    int64    `json:"duration"`
-	QueryType   string   `json:"queryType,omitempty"`
-	Answers     []string `json:"answers,omitempty"`
-	FakeIP      string   `json:"fakeIp,omitempty"`
-	Aliases     []string `json:"aliases,omitempty"`
-	Lookup      string   `json:"lookup,omitempty"`
-	question    dns.Question
+	owner        *atomic.Int64
+	ID           string   `json:"id"`
+	Time         int64    `json:"time"`
+	Host         string   `json:"host"`
+	UID          int64    `json:"uid,omitempty"`
+	OwnerPending bool     `json:"ownerPending,omitempty"`
+	Status       string   `json:"status"`
+	Network      string   `json:"network,omitempty"`
+	Source       string   `json:"source,omitempty"`
+	Destination  string   `json:"destination,omitempty"`
+	Rule         string   `json:"rule,omitempty"`
+	Chains       []string `json:"chains,omitempty"`
+	Upload       int64    `json:"upload,omitempty"`
+	Download     int64    `json:"download,omitempty"`
+	Duration     int64    `json:"duration"`
+	QueryType    string   `json:"queryType,omitempty"`
+	Answers      []string `json:"answers,omitempty"`
+	FakeIP       string   `json:"fakeIp,omitempty"`
+	Aliases      []string `json:"aliases,omitempty"`
+	Lookup       string   `json:"lookup,omitempty"`
+	question     dns.Question
+	sampleStart  time.Time
 }
 
 type requestSnapshot struct {
@@ -104,25 +107,47 @@ func (r *requestRing) add(start time.Time, entry *requestEntry) int {
 	if entry.ID == "" {
 		entry.ID = strconv.FormatInt(r.revision, 10)
 	}
+	entry.updateOwner()
+	if entry.Lookup == "pending" {
+		if history.lookups == nil {
+			entry.Lookup = "failed"
+		} else {
+			entry.sampleStart = start
+		}
+	}
 	slot := r.next
 	r.slots[slot] = entry
 	r.next = (slot + 1) % requestLimit
 	r.size = min(r.size+1, requestLimit)
+	if entry.Lookup == "pending" {
+		history.lookups.schedule(r)
+	}
 	return slot
+}
+
+// Each result cell belongs to this socket lookup only. Zero means the Android
+// callback is still pending, while a negative value is a final miss.
+func (e *requestEntry) updateOwner() {
+	if e.owner == nil {
+		return
+	}
+	uid := e.owner.Load()
+	e.OwnerPending = uid == 0
+	if !e.OwnerPending {
+		e.UID, e.owner = max(uid, 0), nil
+	}
 }
 
 // Merge late owner results only when reading this list. Clearing history or
 // reusing a slot discards its result cell, even while the OS call is in flight.
 func (r *requestRing) refresh() {
 	for i, e := range r.slots[:r.size] {
-		if e.owner != nil {
-			if uid := e.owner.Load(); uid > 0 {
-				updated := *e
-				updated.UID, updated.owner = uid, nil
-				e = &updated
-				r.slots[i] = e
-				r.revision++
-			}
+		if e.owner != nil && e.owner.Load() != 0 {
+			updated := *e
+			updated.updateOwner()
+			e = &updated
+			r.slots[i] = e
+			r.revision++
 		}
 		// The relay completion hook supplies final totals after tracker removal.
 		if e.Status != "active" {
@@ -150,9 +175,6 @@ func RequestLog(kind string, revision int64) string {
 	r := &history.normal
 	if kind == "dns" {
 		r = &history.dns
-		if history.lookups != nil {
-			history.lookups.schedule(r)
-		}
 	} else if kind != "normal" {
 		history.Unlock()
 		return `{"running":false,"revision":0,"normalCount":0,"dnsCount":0,"items":[]}`
@@ -276,7 +298,8 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 	// response, after which Android no longer has a UID for that tuple.
 	var owner *atomic.Int64
 	var done chan struct{}
-	if flow, ok := ctx.Value(dnsFlowKey{}).(ownerFlow); ok {
+	flow, hasFlow := ctx.Value(dnsFlowKey{}).(ownerFlow)
+	if hasFlow {
 		done = make(chan struct{})
 		owner = flow.lookup(done)
 	}
@@ -286,6 +309,20 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 		Time: start.UnixMilli(), Host: logLabel(strings.TrimSuffix(q.Name, ".")), owner: owner,
 		QueryType: dns.Type(q.Qtype).String(), Duration: time.Since(start).Milliseconds(),
 		Status: "SERVFAIL",
+	}
+	if hasFlow {
+		if flow.local.IsValid() {
+			entry.Source = flow.local.String()
+		}
+		if flow.remote.IsValid() {
+			entry.Destination = flow.remote.String()
+		}
+		switch flow.protocol {
+		case syscall.IPPROTO_TCP:
+			entry.Network = "TCP"
+		case syscall.IPPROTO_UDP:
+			entry.Network = "UDP"
+		}
 	}
 	if err == nil && reply != nil {
 		entry.Status = dns.RcodeToString[reply.Rcode]

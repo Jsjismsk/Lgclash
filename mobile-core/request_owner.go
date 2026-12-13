@@ -36,22 +36,35 @@ type ownerFlow struct {
 	local, remote netip.AddrPort
 }
 
-// Skip attribution rather than queuing packets during a burst of Binder calls.
+// Do not queue stale tuples behind Binder calls. Keep a small reserve for
+// short-lived DNS sockets when ordinary flows are using the shared slots.
 var ownerSlots = make(chan struct{}, 16)
+var dnsOwnerReserve = make(chan struct{}, 4)
 
 func (f ownerFlow) startLookup() *atomic.Int64 {
 	return f.lookup(nil)
 }
 
+// The result is 0 while pending, -1 on a completed miss, or a positive UID.
+// Only DNS passes a completion signal for its bounded reply window.
 func (f ownerFlow) lookup(done chan<- struct{}) *atomic.Int64 {
 	owner := ownerLookup.Load()
 	if owner == nil || !f.local.IsValid() || !f.remote.IsValid() || f.local.Port() == 0 || f.remote.Port() == 0 {
 		return nil
 	}
+	slots := ownerSlots
 	select {
-	case ownerSlots <- struct{}{}:
+	case slots <- struct{}{}:
 	default:
-		return nil
+		if done == nil {
+			return nil
+		}
+		slots = dnsOwnerReserve
+		select {
+		case slots <- struct{}{}:
+		default:
+			return nil
+		}
 	}
 
 	// Dispatch immediately, while even a cached DNS answer's socket is alive.
@@ -60,7 +73,7 @@ func (f ownerFlow) lookup(done chan<- struct{}) *atomic.Int64 {
 	result := new(atomic.Int64)
 	started := make(chan struct{})
 	go func() {
-		defer func() { <-ownerSlots }()
+		defer func() { <-slots }()
 		if done != nil {
 			defer close(done)
 		}
@@ -69,6 +82,8 @@ func (f ownerFlow) lookup(done chan<- struct{}) *atomic.Int64 {
 		uid := (*owner).Lookup(f.protocol, local, int64(f.local.Port()), remote, int64(f.remote.Port()))
 		if uid > 0 && uid <= 1<<31-1 {
 			result.Store(uid)
+		} else {
+			result.Store(-1)
 		}
 	}()
 	<-started
@@ -102,7 +117,7 @@ type requestListener struct{ *sing_tun.ListenerHandler }
 type dnsFlowKey struct{}
 
 func (l requestListener) dnsContext(ctx context.Context, protocol int64, m M.Metadata) context.Context {
-	if ownerLookup.Load() == nil || !l.ShouldHijackDns(m.Destination.AddrPort()) {
+	if !l.ShouldHijackDns(m.Destination.AddrPort()) {
 		return ctx
 	}
 	return context.WithValue(ctx, dnsFlowKey{}, ownerFlow{protocol, m.Source.AddrPort(), m.Destination.AddrPort()})

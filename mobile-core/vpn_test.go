@@ -175,11 +175,12 @@ func TestVpnDNS(t *testing.T) {
 	}
 	release()
 	next := readRequests(t, "dns", log.Revision)
-	if (*log.Items)[0].UID != 0 || next.Items == nil || len(*next.Items) != 1 {
+	if (*log.Items)[0].UID != 0 || !(*log.Items)[0].OwnerPending || next.Items == nil || len(*next.Items) != 1 {
 		t.Fatal("DNS response did not precede its late owner result")
 	}
 	e := (*next.Items)[0]
-	if e.UID != 10123 || e.Host != "test.invalid" || e.QueryType != "A" || e.Status != "NOERROR" || len(e.Answers) != 1 || e.Answers[0] != "192.0.2.5" {
+	if e.UID != 10123 || e.OwnerPending || e.Network != "UDP" || e.Source != "172.19.0.1:41000" || e.Destination != vpnDNS+":53" ||
+		e.Host != "test.invalid" || e.QueryType != "A" || e.Status != "NOERROR" || len(e.Answers) != 1 || e.Answers[0] != "192.0.2.5" {
 		t.Fatalf("unexpected DNS record: %+v", e)
 	}
 	Stop()

@@ -2,7 +2,6 @@ package mobilecore
 
 import (
 	"context"
-	"github.com/miekg/dns"
 	"net"
 	"net/netip"
 	"sync"
@@ -13,6 +12,9 @@ import (
 	"time"
 
 	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/listener/sing_tun"
+	M "github.com/metacubex/sing/common/metadata"
+	"github.com/miekg/dns"
 )
 
 type testOwner func(int64, []byte, int64, []byte, int64) int64
@@ -23,7 +25,7 @@ func (f testOwner) Lookup(proto int64, src []byte, sport int64, dst []byte, dpor
 
 func waitForOwners(t *testing.T) {
 	t.Helper()
-	for deadline := time.Now().Add(time.Second); len(ownerSlots) > 0; {
+	for deadline := time.Now().Add(time.Second); len(ownerSlots)+len(dnsOwnerReserve) > 0; {
 		if time.Now().After(deadline) {
 			t.Fatal("owner lookup did not finish")
 		}
@@ -80,7 +82,7 @@ func TestFlowOwner(t *testing.T) {
 	waitForOwners(t)
 	second := flowOwner(m)
 	waitForOwners(t)
-	if first == nil || first.Load() != 10123 || second == nil || second.Load() != 0 {
+	if first == nil || first.Load() != 10123 || second == nil || second.Load() != -1 {
 		t.Fatal("must not reuse an earlier UID for the same socket tuple")
 	}
 	m.Type = C.INNER
@@ -104,7 +106,91 @@ func TestFlowOwnerBurst(t *testing.T) {
 	if f.startLookup() != nil {
 		t.Fatal("burst must not queue more owner lookups")
 	}
+	for range cap(dnsOwnerReserve) {
+		if f.lookup(make(chan struct{})) == nil {
+			t.Fatal("ordinary traffic exhausted the DNS reserve")
+		}
+	}
+	if f.lookup(make(chan struct{})) != nil {
+		t.Fatal("DNS reserve must also be bounded")
+	}
 	release()
+}
+
+func TestDNSOwnerMiss(t *testing.T) {
+	resetHistory(true)
+	defer resetHistory(false)
+	release := holdOwner(t, func(int64, []byte, int64, []byte, int64) int64 { return -1 })
+	flow := ownerFlow{syscall.IPPROTO_UDP, netip.MustParseAddrPort("172.19.0.1:4567"), netip.MustParseAddrPort("172.19.0.2:53")}
+	ctx := context.WithValue(t.Context(), dnsFlowKey{}, flow)
+	service := requestDNS{localTestResolver{}}
+	_, _ = service.ServeMsg(ctx, new(dns.Msg).SetQuestion("unavailable.invalid.", dns.TypeA))
+	before := readRequests(t, "dns", 0)
+	if !(*before.Items)[0].OwnerPending {
+		t.Fatal("slow owner lookup was marked complete")
+	}
+	release()
+	after := readRequests(t, "dns", before.Revision)
+	if after.Items == nil || (*after.Items)[0].OwnerPending || (*after.Items)[0].UID != 0 {
+		t.Fatal("missed owner lookup did not finish cleanly")
+	}
+}
+
+func TestDNSFlowWithoutOwnerAPI(t *testing.T) {
+	server := netip.MustParseAddrPort("[fdfe:dcba:9876::2]:53")
+	app := netip.MustParseAddrPort("[fdfe:dcba:9876::1]:48912")
+	listener := requestListener{&sing_tun.ListenerHandler{DnsAddrPorts: []netip.AddrPort{server}}}
+	meta := M.Metadata{Source: M.SocksaddrFromNetIP(app), Destination: M.SocksaddrFromNetIP(server)}
+	ctx := listener.dnsContext(t.Context(), syscall.IPPROTO_TCP, meta)
+	if flow, ok := ctx.Value(dnsFlowKey{}).(ownerFlow); !ok || flow.local != app || flow.remote != server {
+		t.Fatal("lost original socket addresses when Android lookup is unavailable")
+	}
+}
+
+func TestLocalDNSOwner(t *testing.T) {
+	resetHistory(true)
+	defer resetHistory(false)
+	defer SetConnectionOwner(nil)
+	if err := startDNSListener("127.0.0.1:0", requestDNS{localTestResolver{}}); err != nil {
+		t.Fatal(err)
+	}
+	defer stopDNSListener()
+	for _, tc := range []struct {
+		transport string
+		protocol  int64
+		server    net.Addr
+		uid       int64
+	}{
+		{"udp", syscall.IPPROTO_UDP, localDNS[1].PacketConn.LocalAddr(), 2000},
+		{"tcp", syscall.IPPROTO_TCP, localDNS[0].Listener.Addr(), 10123},
+	} {
+		t.Run(tc.transport, func(t *testing.T) {
+			client := &dns.Client{Net: tc.transport, Timeout: time.Second}
+			conn, err := client.DialContext(t.Context(), tc.server.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer conn.Close()
+			app := netip.MustParseAddrPort(conn.LocalAddr().String())
+			server := netip.MustParseAddrPort(tc.server.String())
+			SetConnectionOwner(testOwner(func(protocol int64, src []byte, sport int64, dst []byte, dport int64) int64 {
+				if protocol == tc.protocol && net.IP(src).String() == app.Addr().String() &&
+					sport == int64(app.Port()) && net.IP(dst).String() == server.Addr().String() && dport == int64(server.Port()) {
+					return tc.uid
+				}
+				return -1
+			}))
+			q := new(dns.Msg).SetQuestion("same.invalid.", dns.TypeA)
+			if reply, _, err := client.ExchangeWithConnContext(t.Context(), q, conn); err != nil || reply.Id != q.Id {
+				t.Fatalf("bad DNS reply: %v", err)
+			}
+			waitForOwners(t)
+			row := (*readRequests(t, "dns", 0).Items)[0]
+			if row.UID != tc.uid || row.OwnerPending || row.Source != app.String() || row.Destination != server.String() {
+				t.Fatalf("incorrect local listener ownership: %+v", row)
+			}
+		})
+	}
 }
 
 func TestFlowOwnerIsolation(t *testing.T) {

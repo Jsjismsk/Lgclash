@@ -51,8 +51,32 @@ function bytes(value: number) {
   return (value / 1024 ** unit).toFixed(1) + " " + ["B", "KB", "MB", "GB"][unit];
 }
 
+function ownerName(item: RequestEntry) {
+  if (item.app?.name) return item.app.name;
+  if (item.ownerPending) return t("正在识别来源…", "Identifying source…");
+  if (!item.uid) return item.source || t("未获取 UID", "UID unavailable");
+  const uid = "UID " + item.uid;
+  if (item.ownerReason === "system") return t("系统 · ", "System · ") + uid;
+  if (item.ownerReason === "shared") return t("共享 ", "Shared ") + uid;
+  return uid;
+}
+
+function ownerNote(item: RequestEntry) {
+  if (item.app) return item.app.packageName;
+  if (item.ownerPending) return;
+  if (!item.uid) return t("Android 未提供此连接的 UID。", "Android did not report a UID for this socket.");
+  switch (item.ownerReason) {
+    case "system": return item.queryType
+      ? t("系统可能代应用发起查询，无法确定具体应用。", "Android may have queried on behalf of an app. The original app is unknown.")
+      : t("Android 返回了系统 UID。", "Android reported a system UID.");
+    case "shared": return t("多个应用共享此 UID，无法确定具体应用。", "This UID is shared, so the individual app is unknown.");
+    case "unavailable": return t("无法获取此 UID 对应的应用信息。", "No app information is available for this UID.");
+  }
+}
+
 function matches(row: RequestEntry, text: string) {
-  return [row.app?.name, row.app?.packageName, row.host, row.network, row.source, row.destination, row.rule, row.status, statusText(state(row)),
+  return [ownerName(row), row.app?.packageName, row.uid ? "UID " + row.uid : undefined, row.host,
+    row.network, row.source, row.destination, row.rule, row.status, statusText(state(row)),
     row.queryType, row.fakeIp, ...(row.chains ?? []), ...(row.answers ?? []), ...(row.aliases ?? [])]
     .some(value => value?.toLowerCase().includes(text));
 }
@@ -62,10 +86,11 @@ function dnsAnswers(item: RequestEntry, separator: string) {
   const addresses = item.answers?.filter(ip => ip !== item.fakeIp);
   if (addresses?.length) return addresses.join(separator);
   switch (item.lookup) {
-    case "pending": return t("正在查询真实 IP…", "Looking up IP…");
-    case "empty": return t("未返回 IP 地址", "No IP address returned");
-    case "failed": return t("真实 IP 查询失败", "IP lookup failed");
-    default: return t("真实 IP 不可用", "IP unavailable");
+    case "pending": return t("等待补查结果…", "Supplementary lookup pending…");
+    case "empty": return t("补查未返回 IP", "No IP from supplementary lookup");
+    case "failed": return t("补查失败", "Supplementary lookup failed");
+    case "timeout": return t("补查超时", "Supplementary lookup timed out");
+    default: return t("未记录补查结果", "No supplementary result recorded");
   }
 }
 
@@ -83,6 +108,7 @@ function AppIcon({ item }: { item: RequestEntry }) {
 
 function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
   const time = date.format(item.time) + " " + clock.format(item.time) + "." + String(item.time % 1000).padStart(3, "0");
+  const note = ownerNote(item);
   return (
     <>
       <div className="request-details">
@@ -93,8 +119,8 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
         <div className="request-app">
           <AppIcon item={item} />
           <div>
-            <strong>{item.app?.name ?? t("未识别来源", "Unknown source")}</strong>
-            {item.app && <div className="text-xs text-muted">{item.app.packageName}</div>}
+            <strong>{ownerName(item)}</strong>
+            {note && <div className="text-xs text-muted">{note}</div>}
           </div>
         </div>
         <dl>
@@ -103,17 +129,14 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
             <>
               <dt>{t("查询类型", "Query type")}</dt><dd>{item.queryType}</dd>
               <dt>{item.fakeIp ? t("原返回码", "Original RCODE") : t("返回码", "Response")}</dt><dd>{item.status}</dd>
-              <dt>{item.fakeIp ? t("真实解析 IP", "Resolved IPs") : t("解析结果", "Answers")}</dt>
+              {item.fakeIp && <><dt>{t("返回给应用", "Returned to app")}</dt><dd>Fake-IP · {item.fakeIp}</dd></>}
+              <dt>{item.fakeIp ? t("同期补查 IP", "Supplementary IPs") : t("解析结果", "Answers")}</dt>
               <dd aria-live="polite">{dnsAnswers(item, "\n")}</dd>
-              {item.fakeIp && <><dt>Fake-IP</dt><dd>{item.fakeIp}</dd></>}
               {!!item.aliases?.length && <><dt>CNAME</dt><dd>{item.aliases.join("\n")}</dd></>}
             </>
           ) : (
             <>
               <dt>{t("状态", "Status")}</dt><dd>{statusText(state(item))}</dd>
-              <dt>{t("协议", "Protocol")}</dt><dd>{item.network}</dd>
-              {item.source && <><dt>{t("来源", "Source")}</dt><dd>{item.source}</dd></>}
-              {item.destination && <><dt>{t("目标", "Destination")}</dt><dd>{item.destination}</dd></>}
               {item.rule && <><dt>{t("匹配规则", "Matched rule")}</dt><dd>{item.rule}</dd></>}
               {item.chains?.length ? <><dt>{t("代理链", "Proxy chain")}</dt><dd>{item.chains.join(" → ")}</dd></> : null}
               {item.status !== "failed" && <>
@@ -125,11 +148,15 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
           {item.duration != null && (item.status !== "active" || item.duration > 0) &&
             <><dt>{item.fakeIp ? t("原响应耗时", "Original latency") : dns ? t("解析耗时", "Lookup time") : t("持续时间", "Duration")}</dt>
               <dd>{duration(item.duration)}</dd></>}
+          {item.app && item.uid != null && <><dt>UID</dt><dd>{item.uid}</dd></>}
+          {item.network && <><dt>{t("协议", "Protocol")}</dt><dd>{item.network}</dd></>}
+          {item.source && <><dt>{t("来源", "Source")}</dt><dd>{item.source}</dd></>}
+          {item.destination && <><dt>{t("目标", "Destination")}</dt><dd>{item.destination}</dd></>}
         </dl>
         {item.fakeIp && (
           <p className="mt-4 text-xs text-muted">
-            {t("补查使用当前配置的 DNS，结果可能与代理出口实际连接的 IP 不同。",
-              "This lookup uses the configured DNS servers. The proxy may connect to a different IP address.")}
+            {t("本次请求返回了虚拟地址。补查使用请求发生时的 DNS 配置，结果可能与代理实际连接的 IP 不同。",
+              "The app received a synthetic address. The supplementary lookup used the DNS settings at query time. The proxy may connect to a different IP.")}
           </p>
         )}
       </div>
@@ -163,11 +190,13 @@ const Row = memo(function Row({ item, dns, open, rowHeight }: {
         </span>
         <time>{clock.format(item.time)}</time>
         <span className="request-origin">
-          <span className="truncate">{item.app?.name ?? t("未识别来源", "Unknown source")}</span>
+          <span className="truncate">{ownerName(item)}</span>
           <span className="request-protocol">{dns ? item.queryType : item.network}</span>
         </span>
         <span className="request-state">{status}</span>
-        <span className="request-info truncate">{info}</span>
+        <span className="request-info truncate">
+          {dns && item.fakeIp && item.lookup === "resolved" && t("补查 · ", "Lookup · ")}{info}
+        </span>
       </button>
     </Item>
   );
@@ -231,7 +260,9 @@ export function Requests({ back }: { back: () => void }) {
     } else if (detail) {
       const current = items.find(item => item.id === detail.id);
       if (current && current !== detail) setDetail(current);
-      else if (!current && detail.lookup === "pending") setDetail({ ...detail, lookup: undefined });
+      else if (!current && (detail.lookup === "pending" || detail.ownerPending)) {
+        setDetail({ ...detail, ownerPending: false, lookup: detail.lookup === "pending" ? undefined : detail.lookup });
+      }
     }
   }, [snapshot?.running, items, detail]);
   const search = query.trim().toLowerCase();

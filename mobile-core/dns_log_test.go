@@ -24,8 +24,10 @@ func TestLogLookupAliases(t *testing.T) {
 	resetHistory(true)
 	defer resetHistory(false)
 	var calls atomic.Int32
+	release := make(chan struct{})
 	history.lookups = newDNSLookups(logExchange(func(_ context.Context, q dns.Question) (*dns.Msg, error) {
 		calls.Add(1)
+		<-release
 		if q.Name != "alias.invalid." || q.Qtype != dns.TypeA {
 			t.Errorf("unexpected lookup: %v", q)
 		}
@@ -48,6 +50,7 @@ func TestLogLookupAliases(t *testing.T) {
 		_, _ = service.ServeMsg(t.Context(), q)
 	}
 	first := readRequests(t, "dns", 0)
+	close(release)
 	history.lookups.workers.Wait()
 	next := readRequests(t, "dns", first.Revision)
 	if calls.Load() != 1 || next.Items == nil || len(*next.Items) != 3 || strings.Contains(RequestLog("dns", 0), "private-text") {
@@ -80,16 +83,14 @@ func TestLogLookupLifecycle(t *testing.T) {
 		for i := range 32 {
 			add(i)
 		}
-		RequestLog("dns", 0)
-		RequestLog("dns", 0)
 		synctest.Wait()
 		if active.Load() != 8 || calls.Load() != 8 {
 			t.Fatal("lookup concurrency limit was not enforced")
 		}
 		ClearRequestLog("dns")
-		add(31)
+		add(0)
 		synctest.Wait()
-		if active.Load() != 0 {
+		if active.Load() != 1 || calls.Load() != 9 {
 			t.Fatal("clearing the log did not cancel pending work")
 		}
 		s := readRequests(t, "dns", 0)
@@ -99,11 +100,27 @@ func TestLogLookupLifecycle(t *testing.T) {
 		time.Sleep(6 * time.Second)
 		synctest.Wait()
 		s = readRequests(t, "dns", 0)
-		if (*s.Items)[0].Lookup != "failed" || active.Load() != 0 {
+		if (*s.Items)[0].Lookup != "timeout" || active.Load() != 0 {
 			t.Fatal("lookup did not time out")
 		}
+		// A slow upstream must not postpone the rest of a burst until a
+		// different moment. Queued requests share the original time budget.
+		before := calls.Load()
+		for i := range 16 {
+			add(i)
+		}
+		synctest.Wait()
+		time.Sleep(6 * time.Second)
+		synctest.Wait()
+		for _, item := range *readRequests(t, "dns", 0).Items {
+			if item.Lookup != "timeout" {
+				t.Fatalf("expired request left pending: %+v", item)
+			}
+		}
+		if calls.Load()-before != 8 {
+			t.Fatal("started a new upstream lookup for an expired request")
+		}
 		add(32)
-		RequestLog("dns", 0)
 		synctest.Wait()
 		resetHistory(false)
 		if active.Load() != 0 || readRequests(t, "dns", 0).DNSCount != 0 {
@@ -123,4 +140,77 @@ func TestLogLookupNoAnswerAndIPv6(t *testing.T) {
 		!slices.Equal(ips, []string{"2001:db8::8"}) {
 		t.Fatal("expected an IPv6 address")
 	}
+}
+
+// Simulate a DNS record changing before the first visit to the log page.
+func TestDNSCapturesEachAnswerWithoutReaders(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		resetHistory(true)
+		defer resetHistory(false)
+		var calls atomic.Int32
+		history.lookups = newDNSLookups(logExchange(func(_ context.Context, _ dns.Question) (*dns.Msg, error) {
+			last := calls.Add(1)
+			return &dns.Msg{Answer: []dns.RR{&dns.A{A: net.IPv4(203, 0, 113, byte(last))}}}, nil
+		}))
+		service := requestDNS{dnsReply(func(ctx context.Context, msg *dns.Msg) (*dns.Msg, error) {
+			ctx.(*dnsTrace).MarkFakeIP()
+			reply := new(dns.Msg).SetReply(msg)
+			reply.Answer = []dns.RR{&dns.A{
+				Hdr: dns.RR_Header{Name: msg.Question[0].Name, Rrtype: dns.TypeA}, A: net.IPv4(198, 18, 0, 5),
+			}}
+			return reply, nil
+		})}
+		for range 2 {
+			reply, err := service.ServeMsg(t.Context(), new(dns.Msg).SetQuestion("changing.invalid.", dns.TypeA))
+			if err != nil || reply.Answer[0].(*dns.A).A.String() != "198.18.0.5" {
+				t.Fatal("log capture changed the wire answer")
+			}
+			synctest.Wait()
+			time.Sleep(time.Minute)
+		}
+		if calls.Load() != 2 {
+			t.Fatal("results were not captured at query time")
+		}
+		log := readRequests(t, "dns", 0)
+		rows := *log.Items
+		if len(rows) != 2 || !slices.Equal(rows[0].Answers, []string{"203.0.113.2"}) ||
+			!slices.Equal(rows[1].Answers, []string{"203.0.113.1"}) {
+			t.Fatalf("historical answers changed: %s", RequestLog("dns", 0))
+		}
+		for range 3 {
+			RequestLog("dns", 0)
+			RequestLog("normal", 0)
+		}
+		synctest.Wait()
+		if calls.Load() != 2 || readRequests(t, "dns", log.Revision).Items != nil {
+			t.Fatal("opening the log triggered a DNS query or rewrote a record")
+		}
+	})
+}
+
+func TestDNSQueueDrainsWithoutPolling(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		resetHistory(true)
+		defer resetHistory(false)
+		var calls atomic.Int32
+		history.lookups = newDNSLookups(logExchange(func(ctx context.Context, q dns.Question) (*dns.Msg, error) {
+			calls.Add(1)
+			time.Sleep(10 * time.Millisecond)
+			return new(dns.Msg), nil
+		}))
+		for i := range 32 {
+			q := dns.Question{Name: strconv.Itoa(i) + ".invalid.", Qtype: dns.TypeA, Qclass: dns.ClassINET}
+			history.dns.add(time.Now(), &requestEntry{Host: q.Name, Lookup: "pending", question: q})
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if calls.Load() != 32 {
+			t.Fatalf("only %d captured", calls.Load())
+		}
+		for _, row := range *readRequests(t, "dns", 0).Items {
+			if row.Lookup != "empty" {
+				t.Fatalf("record did not settle: %v", row)
+			}
+		}
+	})
 }

@@ -2,9 +2,11 @@ package mobilecore
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/miekg/dns"
@@ -49,8 +51,9 @@ type logResolver interface {
 	ExchangeForLog(context.Context, dns.Question) (*dns.Msg, error)
 }
 
-// Jobs are started only by reads of the DNS log. No logging lookup runs on
-// the packet path, and leaving the page stops scheduling more batches.
+// Normal answers are copied directly from the reply. Fake-IP replies contain
+// no real address, so capture a separate, contemporaneous sample through the
+// same profile. Reading a log must never cause DNS traffic.
 type dnsLookups struct {
 	resolver logResolver
 	workers  sync.WaitGroup
@@ -72,46 +75,74 @@ func (l *dnsLookups) reset() {
 	l.ctx, l.cancel = context.WithCancel(context.Background())
 }
 
-// Called with history locked. Prioritize recent rows and coalesce duplicate
-// questions, even when many different apps ask for the same host at once.
+// The ring itself is the bounded FIFO. Start on insertion and drain on
+// completion, even while the UI is closed. Do not resolve old names minutes
+// later after a burst: the time budget starts with the original question.
+// All ring and active-map accesses hold history.Lock.
 func (l *dnsLookups) schedule(r *requestRing) {
 	const concurrency = 8
 	for i := 0; i < r.size && len(l.active) < concurrency; i++ {
-		entry := r.slots[(r.next-1-i+requestLimit)%requestLimit]
+		slot := (r.next - r.size + requestLimit + i) % requestLimit
+		entry := r.slots[slot]
 		q := entry.question
 		if entry.Lookup != "pending" || l.active[q] {
 			continue
 		}
+		deadline := entry.sampleStart.Add(resolver.DefaultDNSTimeout)
+		if time.Until(deadline) <= 0 {
+			updated := *entry
+			updated.Lookup = "timeout"
+			r.slots[slot] = &updated
+			r.revision++
+			continue
+		}
 		l.active[q] = true
 		session := l.ctx
-		l.workers.Go(func() {
-			ctx, cancel := context.WithTimeout(session, resolver.DefaultDNSTimeout)
-			msg, err := l.resolver.ExchangeForLog(ctx, q)
-			cancel()
-			ips, aliases, state := lookupResult(msg, err, q.Qtype)
-			history.Lock()
-			defer history.Unlock()
-			delete(l.active, q)
-			if history.lookups != l || session.Err() != nil {
-				return
-			}
-			// A slot may now hold a new record, or a copy with a late UID.
-			// Only merge answers into still-pending rows of this question.
-			for index, e := range r.slots[:r.size] {
-				if e.Lookup != "pending" || e.question != q {
-					continue
-				}
-				updated := *e
-				updated.Answers = slices.DeleteFunc(slices.Clone(ips), func(ip string) bool { return ip == e.FakeIP })
-				updated.Aliases = append(slices.Clone(e.Aliases), aliases...)
-				updated.Lookup = state
-				if state == "resolved" && len(updated.Answers) == 0 {
-					updated.Lookup = "empty"
-				}
-				r.slots[index] = &updated
-				r.revision++
-			}
-		})
+		l.workers.Go(func() { l.capture(session, r, q, deadline) })
+	}
+}
+
+func (l *dnsLookups) capture(session context.Context, r *requestRing, q dns.Question, deadline time.Time) {
+	ctx, cancel := context.WithDeadline(session, deadline)
+	var msg *dns.Msg
+	err := ctx.Err()
+	if err == nil {
+		msg, err = l.resolver.ExchangeForLog(ctx, q)
+	}
+	finished := time.Now()
+	cancel()
+
+	ips, aliases, state := lookupResult(msg, err, q.Qtype)
+	if !finished.Before(deadline) || errors.Is(err, context.DeadlineExceeded) {
+		ips, aliases, state = nil, nil, "timeout"
+	}
+
+	history.Lock()
+	defer history.Unlock()
+	delete(l.active, q)
+	if history.lookups != l {
+		return
+	}
+	// Even after a clear, new rows may be waiting for this worker's slot.
+	defer l.schedule(r)
+	if session.Err() != nil {
+		return
+	}
+	for index, e := range r.slots[:r.size] {
+		// Only overlapping questions share this sample. A subsequent query
+		// can have a different answer, even if the Fake-IP is unchanged.
+		if e.Lookup != "pending" || e.question != q || e.sampleStart.After(finished) {
+			continue
+		}
+		updated := *e
+		updated.Answers = slices.DeleteFunc(slices.Clone(ips), func(ip string) bool { return ip == e.FakeIP })
+		updated.Aliases = append(slices.Clone(e.Aliases), aliases...)
+		updated.Lookup = state
+		if state == "resolved" && len(updated.Answers) == 0 {
+			updated.Lookup = "empty"
+		}
+		r.slots[index] = &updated
+		r.revision++
 	}
 }
 
