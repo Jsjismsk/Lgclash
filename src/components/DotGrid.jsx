@@ -3,6 +3,7 @@
 // Adapted from React Bits DotGrid (JS + CSS), see THIRD_PARTY_NOTICES.txt.
 import { useEffect, useRef, useState } from 'react';
 import { renderRatio } from './backgrounds/renderRatio';
+import { glassOutputs } from './liquid-glass/glass-output';
 
 import './DotGrid.css';
 
@@ -168,6 +169,9 @@ const createWebGLRenderer = canvas => {
   gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 24, 16);
   gl.vertexAttribDivisor(2, 1);
   gl.bindVertexArray(null);
+  // The save animation captures this canvas. The dot shader only draws
+  // instance data, so a probe would synchronize the GPU for no new information.
+  glassOutputs.add(canvas);
 
   return {
     allocate(instances) {
@@ -199,6 +203,7 @@ const createWebGLRenderer = canvas => {
       gl.bindVertexArray(null);
     },
     dispose() {
+      glassOutputs.delete(canvas);
       gl.deleteBuffer(cornerBuffer);
       gl.deleteBuffer(instanceBuffer);
       gl.deleteVertexArray(vao);

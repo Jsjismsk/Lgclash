@@ -399,6 +399,7 @@ export function GlassLens({ value, orientation, disabled = false, viewportAnchor
           // What the lens's rim mirrors while it travels (clear): the page around the options.
           reflection: {
             height: tall,
+            alwaysBlend: viewportAnchored,
             paint: (around, reach) => {
               drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: width + 2 * padX, height: height + padTop + padBottom }, reach, {
                 skip: (el) => el === canvas || el.hasAttribute('data-glass-skip'),

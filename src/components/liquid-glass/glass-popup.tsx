@@ -754,7 +754,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     // label is still there to lie on the glass. Once the label has gone and the glass is the card's,
     // the surface's canvas draws it whole and the control's rests.
     const whole = !!grown && card >= 0.999 && t >= MENU.labelTo
-    return { a, c, sc, stretch, seam, body, blob, t, card, out, sway, ride, lit, edge, morph, grow: grown, onPanel, parted: grows ? whole : morphs ? !!blob && card >= 0.999 : card > 0 && !joined }
+    // Capture scroll offsets before either canvas writes styles. Reading them in
+    // paint would force the just-written layout to be computed twice per frame.
+    return { a, c, sx: window.scrollX, sy: window.scrollY, sc, stretch, seam, body, blob, t, card, out, sway, ride, lit, edge, morph, grow: grown, onPanel, parted: grows ? whole : morphs ? !!blob && card >= 0.999 : card > 0 && !joined }
   }
   // One measurement per frame. Both canvases draw the same shape, and each writes styles as
   // it draws: a second measurement after those writes would lay the page out again.
@@ -891,6 +893,9 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       // The light may spill past the surface's edge, never past the control's.
       glow: s.lit && (s.blob && !s.parted && s.lit.blob ? { ...s.lit, halo: { around: 'blob' as const, amount: s.out * s.lit.spill } } : s.lit),
       refraction: {
+        // At full cover the shader replaces every backdrop pixel with the fill.
+        // A joining panel still needs its own translucent material.
+        opaque: cover === 1 && card === 0 && (!s.blob || s.parted),
         paint: (back) => {
           const fill = rgbCss(surface)
           const recoloured = fill !== page.fill
@@ -898,7 +903,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
           back.fillStyle = fill
           back.fillRect(0, 0, box.W, box.H)
           const target = back.canvas
-          const key = `${target.width}:${target.height}:${box.L}:${box.T}:${Math.round(scrollX)}:${Math.round(scrollY)}`
+          const key = `${target.width}:${target.height}:${box.L}:${box.T}:${Math.round(s.sx)}:${Math.round(s.sy)}`
           const now = performance.now()
           if (!page.ctx) page.ctx = page.canvas.getContext('2d')
           const region = { left: box.L, top: box.T, right: box.L + box.W, bottom: box.T + box.H }
@@ -906,10 +911,11 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
           // picture it has is still right. Not when something in it moves by itself, or is pinned to
           // the viewport (a sticky header) and touches the glass, now or when it was painted.
           const rides =
+            !page.stale && (key !== page.key || page.scrolled) &&
             page.rigid &&
             page.size === `${target.width}:${target.height}` &&
-            Math.abs(box.L - page.left + scrollX - page.sx) < 0.05 &&
-            Math.abs(box.T - page.top + scrollY - page.sy) < 0.05 &&
+            Math.abs(box.L - page.left + s.sx - page.sx) < 0.05 &&
+            Math.abs(box.T - page.top + s.sy - page.sy) < 0.05 &&
             !page.pinned.some((el) => {
               const b = el.getBoundingClientRect()
               return b.width > 0 && b.height > 0 && b.right > region.left && b.left < region.right && b.bottom > region.top && b.top < region.bottom
@@ -943,8 +949,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
             page.size = `${target.width}:${target.height}`
             page.left = box.L
             page.top = box.T
-            page.sx = scrollX
-            page.sy = scrollY
+            page.sx = s.sx
+            page.sy = s.sy
             if (page.canvas.width !== target.width || page.canvas.height !== target.height) {
               page.canvas.width = target.width
               page.canvas.height = target.height
@@ -1454,9 +1460,13 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     io.observe(el)
     const ro = new ResizeObserver(dirty)
     ro.observe(el)
+    // A change of selection can recolor the group without changing its size.
+    const fillChanges = new MutationObserver(dirty)
+    fillChanges.observe(el, { attributes: true, attributeFilter: ['class', 'data-glass-fill'] })
     // A scroll changes what lies behind, never the glass: colours and sizes are not read again.
     // (When it is the page that scrolls, the glass and what is behind it go by together.)
     const onScroll = (ev: Event) => {
+      if (cover === 1 && !content) return
       if (!(ev.target instanceof Element)) for (const p of [...pages, panelPage]) if (p) p.scrolled = true
       if (triggerView) triggerView.repaint = true
       if (panelView) panelView.repaint = true
@@ -1484,6 +1494,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
+      fillChanges.disconnect()
       removeEventListener('scroll', onScroll, { capture: true })
       for (const p of pages) clearTimeout(p.timer)
       delete el.dataset.glassReady

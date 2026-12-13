@@ -94,6 +94,8 @@ export default function App() {
   }, [clearError]);
 
   const openProfile = useCallback(() => navigate("profiles"), [navigate]);
+  const viewSource = useCallback((id: string) => navigate(`source:${id}`), [navigate]);
+  const editOverrides = useCallback((id: string) => navigate(`overrides:${id}`), [navigate]);
   const openSettings = useCallback(() => navigate("settings"), [navigate]);
   const addProfile = useCallback(() => navigate("add"), [navigate]);
   const changeTraffic = useCallback((next: boolean) => {
@@ -137,8 +139,8 @@ export default function App() {
             />
           )}
           {shown === "profiles" && (
-            <Profiles client={client} add={addProfile} view={(id) => navigate(`source:${id}`)}
-              editOverrides={(id) => navigate(`overrides:${id}`)} />
+            <Profiles client={client} add={addProfile} view={viewSource} editOverrides={editOverrides}
+              initialScrollTop={offsets.current.get("profiles") ?? 0} />
           )}
           {shown === "add" && (
             <AddProfile client={client} back={openProfile} url={url} setUrl={setUrl} />

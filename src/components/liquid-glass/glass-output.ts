@@ -1,3 +1,3 @@
-// Canvases owned by the engine since it reset their backing stores. Their only
-// pixel source is its WebGL framebuffer, which enforces texture origin checks.
+// Private canvases whose only pixel source is an app-owned WebGL framebuffer.
+// Other image, video and canvas sources still need the origin-clean probe.
 export const glassOutputs = new WeakSet<HTMLCanvasElement>()

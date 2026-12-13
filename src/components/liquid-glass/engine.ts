@@ -92,6 +92,8 @@ export type GlassLens = {
     paint: (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D) => void | boolean
     /** Identical keys identify identical source layers even while the lens geometry animates. */
     paintKey?: string
+    /** A filled popup anchor still uses the textured shader, but exposes no backdrop. */
+    opaque?: boolean
     refract: number
     magnify: number
     dispersion: number
@@ -142,7 +144,13 @@ export type GlassLens = {
    * second at most. `live` takes it again while the glass moves, too. A picture that shows
    * something new does not replace the last one at once: the rim goes over to it (MIRROR.fade).
    */
-  reflection?: { paint: (around: CanvasRenderingContext2D, reach: number) => void; height: number; live?: boolean }
+  reflection?: {
+    paint: (around: CanvasRenderingContext2D, reach: number) => void
+    height: number
+    live?: boolean
+    /** Blend successive pictures directly on the GPU while the lens is moving. */
+    alwaysBlend?: boolean
+  }
   /** Fine-tuning of the look. Every field defaults to the kit's own value, noted in brackets. */
   tune?: {
     /** × rim light [1] and × its line's thickness [1]. */
@@ -2663,7 +2671,7 @@ function createEngine(): GlassEngine | null {
     const skip = backSkipOf(m, dpr)
     /** What of the page's picture the glass reads (`refraction.part`): null = all of it. */
     const part = r?.part ? partOf(v, m, dpr, devW, devH, skip) : null
-    if (r) {
+    if (r && !r.opaque) {
       p = painted.get(v)
       if (!p) painted.set(v, (p = { back: { tex: null, w: 0, h: 0 }, front: { tex: null, w: 0, h: 0 }, w: 0, h: 0, skip: 0, at: 0, held: null, near: -Infinity }))
       const now = performance.now()
@@ -2801,8 +2809,11 @@ function createEngine(): GlassEngine | null {
         if (a.since && now - a.since >= a.over) settle(a)
         const over = Math.max(0, f.live ? Math.min(MIRROR.fade, AROUND_EVERY) : MIRROR.fade)
         const same = a.pic.tex !== null && a.w === aw && a.h === ah && a.reach === reach
-        const glanced = over > 0 ? glanceOf(around.canvas) : null
-        if (same && glanced && a.glance && unlike(glanced, a.glance) && mixerOf()) {
+        // A moving tab already redraws every frame. Mixing even identical pictures
+        // there avoids blocking the input frame on a synchronous GPU readback.
+        const glanced = over > 0 && !f.alwaysBlend ? glanceOf(around.canvas) : null
+        const changed = f.alwaysBlend || (glanced && a.glance && unlike(glanced, a.glance))
+        if (same && over > 0 && changed && mixerOf()) {
           begun = true
           a.since = now
           a.over = over
@@ -2849,7 +2860,9 @@ function createEngine(): GlassEngine | null {
     set('uFrostMix', clamp(r?.blurMix ?? 1))
     // Radial bend: a share of the viewport per axis, as the SVG card's map was.
     const radial = Math.max(0, r?.radial ?? 0)
-    set('uRadial', (radial * window.innerWidth) / unit, (radial * window.innerHeight) / unit)
+    // Viewport reads can flush layout after a popup has moved its two canvases.
+    if (radial) set('uRadial', (radial * window.innerWidth) / unit, (radial * window.innerHeight) / unit)
+    else set('uRadial', 0, 0)
     // Bezel bend: the bevel's width and the pull at the edge, in design units.
     const bezel = r?.bezel && r.bezel.depth > 0 ? r.bezel : undefined
     set('uBezel', bezel ? bezel.depth / unit : 0, bezel ? bezel.bend / unit : 0, bezel ? clamp(bezel.zoom ?? 1, 0.25, 8) : 1, bezel ? Math.max(0, bezel.split ?? 0) : 0)

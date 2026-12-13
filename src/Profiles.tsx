@@ -1,5 +1,5 @@
 import { t } from "@/locale";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
   CheckCircle2, Circle, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
@@ -26,27 +26,159 @@ const stamp = new Intl.DateTimeFormat("zh-CN", {
   month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 });
 
-// Keep the name mounted when only the timestamp changes inside a glass button.
-function ProfileLabel({ item }: { item: Profile }) {
-  return (
-    <span className="grid min-w-0 text-left">
-      <span className="truncate leading-tight">{item.name}</span>
-      <span className="truncate text-xs font-normal text-muted">
-        {item.overridden ? <span className="font-semibold text-accent">{t("已覆写", "Overrides")} · </span> : t("更新于 ", "Updated ")}
-        {stamp.format(item.updatedAt)}
-      </span>
-    </span>
-  );
-}
-
-export function Profiles({ client, add, view, editOverrides }: {
-  client: ProxyClient;
-  add: () => void;
+type ProfileActions = {
   view: (id: string) => void;
   editOverrides: (id: string) => void;
+};
+
+type RowActions = ProfileActions & {
+  run: ProxyClient["run"];
+  remove: (id: string) => void;
+  setMenu: (id: string | null) => void;
+};
+
+// Keep the text in place while a sync updates its timestamp inside GlassSwap.
+function ProfileLabel({ item }: { item: Pick<Profile, "name" | "updatedAt" | "overridden"> }) {
+  return <span className="grid min-w-0 text-left">
+    <span className="truncate leading-tight">{item.name}</span>
+    <span className="truncate text-xs font-normal text-muted">
+      {item.overridden ? <span className="font-semibold text-accent">{t("已覆写", "Overrides")} · </span> : t("更新于 ", "Updated ")}
+      {stamp.format(item.updatedAt)}
+    </span>
+  </span>;
+}
+
+// Status replies contain a new copy of every profile. Pass the visible values
+// individually so opening a menu or updating one timestamp only renders that row.
+const ProfileRow = memo(function ProfileRow({
+  id, name, updatedAt, overridden, selected, syncing, locked, open, setMenu, run, view, editOverrides, remove,
+}: Profile & RowActions & { selected: boolean; syncing: boolean; locked: boolean; open: boolean }) {
+  return (
+    <GlassDropdownMenu
+      open={open}
+      onOpenChange={show => setMenu(show ? id : null)}
+    >
+      <GlassButtonGroup
+        aria-label={name}
+        material="tinted"
+        size="lg"
+        className={selected ? "min-w-0 bg-glacier text-accent" : "min-w-0 bg-ice text-ink"}
+      >
+        <GlassButtonGroupItem
+          aria-label={`${t("使用", "Use")} ${name}${overridden ? t("，已覆写", ", overrides active") : ""}`}
+          aria-pressed={selected}
+          className="min-w-0! flex-1 justify-start! px-3!"
+          disabled={locked && !selected}
+          onClick={() => {
+            if (!selected && !locked) void run({ action: "selectProfile", id });
+          }}
+        >
+          {selected ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}
+          <ProfileLabel item={{ name, updatedAt, overridden }} />
+        </GlassButtonGroupItem>
+        <GlassButtonGroupItem
+          aria-label={`${t("同步", "Sync")} ${name}`}
+          aria-busy={syncing}
+          className="px-3! text-download"
+          disabled={locked}
+          onClick={() => void run({ action: "refreshProfile", id })}
+        >
+          {syncing ? <LatticeLoader /> : <RefreshCw />}
+        </GlassButtonGroupItem>
+        <GlassButtonGroupSeparator />
+        <GlassDropdownMenuTrigger asChild>
+          <GlassButtonGroupItem aria-label={`${t("更多操作", "More actions for")} ${name}`} className="px-3!">
+            <Ellipsis />
+          </GlassButtonGroupItem>
+        </GlassDropdownMenuTrigger>
+      </GlassButtonGroup>
+      <GlassDropdownMenuContent align="end" aria-label={name}>
+        <GlassDropdownMenuItem disabled={locked} onSelect={() => editOverrides(id)}>
+          <SlidersHorizontal />{t("配置覆写", "Overrides")}
+        </GlassDropdownMenuItem>
+        <GlassDropdownMenuItem onSelect={() => view(id)}><FileCode2 />{t("查看原文", "View source")}</GlassDropdownMenuItem>
+        <GlassDropdownMenuSeparator />
+        <GlassDropdownMenuItem destructive disabled={locked} onSelect={() => remove(id)}>
+          <Trash2 />{t("删除配置", "Delete profile")}
+        </GlassDropdownMenuItem>
+      </GlassDropdownMenuContent>
+    </GlassDropdownMenu>
+  );
+});
+
+// Each lg toolbar is 48px high with a 16px gap. Keep the full scroll range
+// in CSS, and mount the next few rows before they can enter the viewport.
+const rowHeight = 48;
+const rowGap = 16;
+const stride = rowHeight + rowGap;
+const buffer = 3;
+
+function ProfileRows({ profiles, selected, locked, syncing, updating, menu, initialScrollTop, ...actions }: RowActions & {
+  profiles: Profile[];
+  selected?: string;
+  locked: boolean;
+  syncing?: string;
+  updating: boolean;
+  menu: string | null;
+  initialScrollTop: number;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const count = profiles.length;
+  const [range, setRange] = useState(() => ({
+    start: Math.max(0, Math.floor(initialScrollTop / stride) - buffer),
+    end: Math.ceil((initialScrollTop + window.innerHeight) / stride) + 1,
+  }));
+  const [focused, setFocused] = useState<string>();
+  useLayoutEffect(() => {
+    const grid = list.current!;
+    const pane = grid.closest<HTMLElement>(".pane")!;
+    let origin = 0;
+    let height = 0;
+    const measure = () => {
+      const top = pane.scrollTop - origin;
+      const start = Math.max(0, Math.floor(top / stride) - buffer);
+      const end = Math.ceil((top + height) / stride) + buffer;
+      setRange(old => old.start === start && old.end === end ? old : { start, end });
+    };
+    // AnimatedContent restores scrollTop during the parent layout effect.
+    const observer = new ResizeObserver(() => {
+      origin = grid.offsetTop;
+      height = pane.clientHeight;
+      measure();
+    });
+    observer.observe(pane);
+    observer.observe(grid);
+    const scroll = () => { if (height) measure(); };
+    pane.addEventListener("scroll", scroll, { passive: true });
+    return () => {
+      observer.disconnect();
+      pane.removeEventListener("scroll", scroll);
+    };
+  }, []);
+
+  return <div ref={list} className="relative grid min-w-0 grid-cols-1" role="list" data-stagger=""
+    style={{ gridTemplateRows: `repeat(${count}, ${rowHeight}px)`, rowGap }}>
+    {profiles.map(({ id, name, updatedAt, overridden }, index) => {
+      // The keyboard focus and any open menu must retain their original anchor.
+      if ((index < range.start || index >= range.end) && id !== menu && id !== focused) return null;
+      return <div key={id} role="listitem" aria-setsize={count} aria-posinset={index + 1}
+        style={{ gridRow: index + 1 }} className="grid min-w-0 grid-cols-1"
+        onFocusCapture={() => setFocused(id)} onBlurCapture={() => setFocused(undefined)}>
+        <ProfileRow {...actions} id={id} name={name} updatedAt={updatedAt} overridden={overridden}
+          selected={id === selected} syncing={updating || id === syncing} locked={locked} open={id === menu} />
+      </div>;
+    })}
+  </div>;
+}
+
+export const Profiles = memo(function Profiles({ client, add, view, editOverrides, initialScrollTop }: ProfileActions & {
+  client: ProxyClient;
+  add: () => void;
+  initialScrollTop: number;
 }) {
   const { status, run, locked, busy, busyId } = client;
-  const [removing, setRemoving] = useState<Profile | null>(null);
+  const [removingId, setRemoving] = useState<string | null>(null);
+  const removing = status.profiles.find(item => item.id === removingId);
   const [menu, setMenu] = useState<string | null>(null);
   const dismiss = useCallback(() => {
     setRemoving(null);
@@ -92,64 +224,9 @@ export function Profiles({ client, add, view, editOverrides }: {
           </div>
         </div>
       ) : (
-        <div className="grid min-w-0 gap-4" data-stagger="">
-          {profiles.map((item) => {
-            const selected = status.profile?.id === item.id;
-            const syncing = updating || (busy === "refreshProfile" && busyId === item.id);
-            return (
-              <GlassDropdownMenu
-                key={item.id}
-                open={menu === item.id}
-                onOpenChange={(open) => setMenu(open ? item.id : null)}
-              >
-                <GlassButtonGroup
-                  aria-label={item.name}
-                  material="tinted"
-                  size="lg"
-                  className={selected ? "min-w-0 bg-glacier text-accent" : "min-w-0 bg-ice text-ink"}
-                >
-                  <GlassButtonGroupItem
-                    aria-label={`${t("使用", "Use")} ${item.name}${item.overridden ? t("，已覆写", ", overrides active") : ""}`}
-                    aria-pressed={selected}
-                    className="min-w-0! flex-1 justify-start! px-3!"
-                    disabled={locked && !selected}
-                    onClick={() => {
-                      if (!selected && !locked) void run({ action: "selectProfile", id: item.id });
-                    }}
-                  >
-                    {selected ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}
-                    <ProfileLabel item={item} />
-                  </GlassButtonGroupItem>
-                  <GlassButtonGroupItem
-                    aria-label={`${t("同步", "Sync")} ${item.name}`}
-                    aria-busy={syncing}
-                    className="px-3! text-download"
-                    disabled={locked}
-                    onClick={() => void run({ action: "refreshProfile", id: item.id })}
-                  >
-                    {syncing ? <LatticeLoader /> : <RefreshCw />}
-                  </GlassButtonGroupItem>
-                  <GlassButtonGroupSeparator />
-                  <GlassDropdownMenuTrigger asChild>
-                    <GlassButtonGroupItem aria-label={`${t("更多操作", "More actions for")} ${item.name}`} className="px-3!">
-                      <Ellipsis />
-                    </GlassButtonGroupItem>
-                  </GlassDropdownMenuTrigger>
-                </GlassButtonGroup>
-                <GlassDropdownMenuContent align="end" aria-label={item.name}>
-                  <GlassDropdownMenuItem disabled={locked} onSelect={() => editOverrides(item.id)}>
-                    <SlidersHorizontal />{t("配置覆写", "Overrides")}
-                  </GlassDropdownMenuItem>
-                  <GlassDropdownMenuItem onSelect={() => view(item.id)}><FileCode2 />{t("查看原文", "View source")}</GlassDropdownMenuItem>
-                  <GlassDropdownMenuSeparator />
-                  <GlassDropdownMenuItem destructive disabled={locked} onSelect={() => setRemoving(item)}>
-                    <Trash2 />{t("删除配置", "Delete profile")}
-                  </GlassDropdownMenuItem>
-                </GlassDropdownMenuContent>
-              </GlassDropdownMenu>
-            );
-          })}
-        </div>
+        <ProfileRows profiles={profiles} initialScrollTop={initialScrollTop} selected={status.profile?.id}
+          locked={locked} syncing={busy === "refreshProfile" ? busyId : undefined} updating={updating}
+          menu={menu} run={run} setMenu={setMenu} remove={setRemoving} view={view} editOverrides={editOverrides} />
       )}
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
         <GlassDialogContent>
@@ -177,7 +254,7 @@ export function Profiles({ client, add, view, editOverrides }: {
       </GlassDialog>
     </section>
   );
-}
+});
 
 export function AddProfile({ client, back, url, setUrl }: {
   client: ProxyClient;

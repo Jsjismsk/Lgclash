@@ -24,12 +24,11 @@ export function SaveFeedback() {
   const { prefs } = useAppearance();
   return <GlassToaster toaster={notifications} side="bottom" align="center" gather
     offset={86} maxVisible={3} aria-label={t("操作提示", "Notifications")}
-    optics={{ tintColor: "var(--color-ice)", borderColor: prefs.colors[0], borderAlpha: 0.28,
-      dark: { tintColor: "var(--color-ice)" } }} tint={0.77}
+    optics={{ borderColor: prefs.colors[0], borderAlpha: 0.28 }} tint={0.77}
     labels={{ less: t("收起", "Show less"), clear: t("全部清除", "Clear all") }}>
     {item => {
       const Icon = item.type === "error" ? CircleAlert : Check;
-      return <GlassToast className="font-sans"
+      return <GlassToast className="save-toast font-sans"
         icon={<span className="grid size-9 shrink-0 place-items-center rounded-full bg-graphite text-white">
           <Icon aria-hidden size={20} />
         </span>}>
