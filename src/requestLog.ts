@@ -20,6 +20,7 @@ export type RequestEntry = {
   download?: number;
   duration?: number;
   queryType?: string;
+  initiator?: "app" | "rule" | "direct";
   answers?: string[];
   fakeIp?: string;
   lookup?: "pending" | "resolved" | "empty" | "failed" | "timeout";

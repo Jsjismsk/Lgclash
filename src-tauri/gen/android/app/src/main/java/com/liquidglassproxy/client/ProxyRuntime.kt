@@ -10,7 +10,6 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
-import mobilecore.Mobilecore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -39,6 +38,7 @@ internal object ProxyRuntime {
     // The first command after process death may come from SystemUI. Keep
     // disk access on the same queue as all profile and tunnel mutations.
     private fun initialize(context: Context) {
+        ConcordEngine.initialize(context)
         if (!::profiles.isInitialized) profiles = ProfileStore(context)
         if (!::history.isInitialized) history = TrafficHistory(context)
     }
@@ -67,7 +67,7 @@ internal object ProxyRuntime {
     fun backupProfiles() = profiles.backup()
 
     fun usage(clear: Boolean): JSObject {
-        if (service != null) history.record(JSObject(Mobilecore.stats()))
+        if (service != null) history.record(JSObject(ConcordLogs.stats().toString()))
         return JSObject().put("days", history.list(clear))
     }
 
@@ -79,8 +79,8 @@ internal object ProxyRuntime {
             val online = options.optBoolean("download") || options.optString("source") == "custom"
             if (online && service == null) throw ProxyError(resourceDownloadMessage("geo:stopped"))
             applyChange { restart ->
-                ResourceFiles.update(context, options, profiles.resourceHome()) {
-                    profiles.validateCurrent(service != null)
+                ResourceFiles.update(context, options, ConcordEngine.resourceHome) {
+                    profiles.validateCurrent()
                     restart()
                 }
             }
@@ -88,7 +88,7 @@ internal object ProxyRuntime {
             if (kind != "DNS") throw ProxyError("未知资源。")
             if (service == null) throw ProxyError("请先启动代理。")
             try {
-                Mobilecore.updateResource(kind, args.optString("name"))
+                ConcordHost.request("dns.clearCache")
             } catch (_: Exception) {
                 throw ProxyError("资源更新失败，请检查网络和配置。")
             }
@@ -103,7 +103,7 @@ internal object ProxyRuntime {
     }
 
     fun stats(): JSObject {
-        val result = if (service != null) JSObject(Mobilecore.stats()).put("startedAt", startedAt)
+        val result = if (service != null) JSObject(ConcordLogs.stats().toString()).put("startedAt", startedAt)
             else JSObject().put("upTotal", 0L).put("downTotal", 0L)
         error?.let { result.put("error", it) }
         return result.put("phase", phase().name.lowercase())
@@ -116,7 +116,7 @@ internal object ProxyRuntime {
         return result.put("groups", groups())
     }
 
-    private fun groups() = if (service == null) profiles.groups() else JSONArray(Mobilecore.groups())
+    private fun groups() = if (service == null) profiles.groups() else ConcordEngine.groups()
 
     fun profileOverrides(id: String) = profiles.overrides(id)
 
@@ -132,7 +132,7 @@ internal object ProxyRuntime {
     // Both stores roll back their staged state before an exception reaches us.
     private fun <T> applyChange(action: (restart: () -> Unit) -> T): T {
         if (pending != null) throw ProxyError("代理正在启动，请稍后重试。")
-        Mobilecore.cancelDelayTest("")
+        ConcordTests.cancel("")
         val vpn = service
         var restarting = false
         try {
@@ -165,15 +165,15 @@ internal object ProxyRuntime {
         }
     }
 
-    fun beginDelayTest(group: String, name: String): String {
+    fun beginDelayTest(group: String, name: String, timeout: Int): String {
         if (pending != null) throw ProxyError("代理正在启动，请稍后重试。")
-        return if (service != null) Mobilecore.startDelayTest("", "", group, name, "")
-            else profiles.testDelay(group, name)
+        return if (service != null) ConcordTests.start(group, name, timeout)
+            else profiles.testDelay(group, name, timeout)
     }
 
     fun changeMode(mode: String) {
         if (mode !in setOf("rule", "global", "direct")) throw ProxyError("未知的代理模式。")
-        if (service != null) Mobilecore.setMode(mode)
+        if (service != null) ConcordEngine.changeMode(mode)
         profiles.updateMode(mode)
     }
 
@@ -182,7 +182,7 @@ internal object ProxyRuntime {
         // option and then parsing it again on Kotlin makes large lists stutter.
         if (service != null) {
             try {
-                Mobilecore.selectProxy(group, name)
+                ConcordEngine.select(group, name)
             } catch (_: Exception) {
                 throw ProxyError("节点不可用，请刷新配置。")
             }
@@ -237,7 +237,7 @@ internal object ProxyRuntime {
 
     fun launch(context: Context) {
         checkReady()
-        Mobilecore.cancelDelayTest("")
+        ConcordTests.cancel("")
         val id = UUID.randomUUID().toString()
         val intent = Intent(context, ProxyVpnService::class.java).putExtra("session", id)
         try {
@@ -304,21 +304,20 @@ internal object ProxyRuntime {
         startedAt = System.currentTimeMillis()
         history.start()
         sample = worker.scheduleWithFixedDelay({
-            if (service === vpn) runCatching { history.record(JSObject(Mobilecore.stats())) }
+            if (service === vpn) runCatching { history.record(JSObject(ConcordLogs.stats().toString())) }
         }, 15L, 15L, TimeUnit.SECONDS)
     }
 
     private fun closeSession(vpn: ProxyVpnService, restarting: Boolean) {
         sample?.cancel(false)
         sample = null
-        if (startedAt != 0L) runCatching { history.record(JSObject(Mobilecore.stats())) }
+        if (startedAt != 0L) runCatching { history.record(JSObject(ConcordLogs.stats().toString())) }
         startedAt = 0L
-        // Withdraw the VPN proxy before releasing its loopback port. In TUN
-        // mode the core closes its duplicate descriptor during stop as well.
+        // End Concord's packet and listener tasks before releasing the VPN.
         try {
-            vpn.closeTunnel(restarting)
+            ConcordEngine.stop()
         } finally {
-            Mobilecore.stop()
+            vpn.closeTunnel(restarting)
         }
     }
 }

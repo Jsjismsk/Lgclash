@@ -22,7 +22,6 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
-import mobilecore.Mobilecore
 import org.json.JSONArray
 
 @TauriPlugin(permissions = [
@@ -140,12 +139,12 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     @Command
     fun requestLog(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
-        invoke.resolve(JSObject(Mobilecore.requestLog(args.getString("kind"), args.getLong("revision"))))
+        invoke.resolve(JSObject(ConcordLogs.snapshot(args.getString("kind"), args.getLong("revision")).toString()))
     }
 
     @Command
     fun clearRequestLog(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        Mobilecore.clearRequestLog(invoke.getArgs().getString("kind"))
+        ConcordLogs.clear(invoke.getArgs().getString("kind"))
         invoke.resolve(JSObject())
     }
 
@@ -302,20 +301,20 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     @Command
     fun startDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
-        Mobilecore.setDelayTimeout(NetworkSettings.read(app).getInt("timeout").toLong())
-        val id = beginDelayTest(args.getString("group"), args.getString("name"))
+        val timeout = NetworkSettings.read(app).getInt("timeout")
+        val id = beginDelayTest(args.getString("group"), args.getString("name"), timeout)
         invoke.resolve(JSObject().put("id", id))
     }
 
     @Command
     fun delayResults(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        invoke.resolve(JSObject(Mobilecore.delayResults(invoke.getArgs().getString("id"))))
+        invoke.resolve(JSObject(ConcordTests.progress(invoke.getArgs().getString("id")).toString()))
     }
 
     @Command
     fun cancelDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val id = invoke.getArgs().getString("id")
-        if (id.isNotEmpty()) Mobilecore.cancelDelayTest(id)
+        if (id.isNotEmpty()) ConcordTests.cancel(id)
         invoke.resolve(JSObject())
     }
 

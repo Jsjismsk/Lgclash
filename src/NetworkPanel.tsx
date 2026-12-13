@@ -261,13 +261,10 @@ function TrafficControls({ value, update, saved, ...menu }: AdvancedEditor) {
       set={next => update({ systemProxy: next, proxyPort: !next && invalid ? saved.proxyPort : proxyPort })} />
     <p className="hint" role="status">{trafficHint(value)}</p>
     <Accordion type="multiple" className="grid gap-3">
-      {tunEnabled && <Category title={t("TUN 配置", "TUN settings")} summary={value.tunStack}>
-        <OptionList {...menu} label={t("协议栈", "Stack")} value={value.tunStack}
-          choices={[["gvisor", "gVisor"], ["mixed", "Mixed"], ["system", "System"], ["mips", "MIPS"]]}
-          set={stack => update({ tunStack: stack as NetworkSettings["tunStack"] })} />
-        {value.tunStack === "mips" && <OptionList {...menu} label={t("拥塞控制", "Congestion control")} value={value.congestionControl || "default"}
+      {tunEnabled && <Category title={t("TUN 配置", "TUN settings")} summary="Concord">
+        <OptionList {...menu} label={t("拥塞控制", "Congestion control")} value={value.congestionControl || "default"}
           choices={[["default", t("默认", "Default")], ["cubic", "CUBIC"], ["reno", "Reno"], ["bbr", "BBR"], ["bbr3", "BBR3"]]}
-          set={next => update({ congestionControl: next === "default" ? "" : next as NetworkSettings["congestionControl"] })} />}
+          set={next => update({ congestionControl: next === "default" ? "" : next as NetworkSettings["congestionControl"] })} />
         <Toggle label={t("劫持 53 端口的 DNS 请求", "Intercept DNS on port 53")} checked={value.dnsHijack}
           set={dnsHijack => update({ dnsHijack })} />
         <p className="hint" role="status">{dnsHint(value)}</p>

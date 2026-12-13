@@ -6,19 +6,13 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.net.ConnectivityManager
-import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.util.Base64
 import android.util.LruCache
 import app.tauri.plugin.JSObject
-import mobilecore.ConnectionOwner
-import mobilecore.Mobilecore
 import org.json.JSONArray
 import java.io.ByteArrayOutputStream
-import java.net.InetAddress
-import java.net.InetSocketAddress
 
 // Only the socket lookup runs in the VPN callback. Package queries, icon
 // decoding and serialization run on demand for the local UI.
@@ -29,22 +23,6 @@ internal object AppDirectory {
         override fun sizeOf(key: String, value: String) = value.length * 2
     }
 
-    fun install(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return
-        Mobilecore.setConnectionOwner(ConnectionOwner { protocol, localIP, localPort, remoteIP, remotePort ->
-            try {
-                val local = InetSocketAddress(InetAddress.getByAddress(localIP), localPort.toInt())
-                val remote = InetSocketAddress(InetAddress.getByAddress(remoteIP), remotePort.toInt())
-                // The socket can belong to Android's DNS resolver. Preserve
-                // the observed UID even when no individual app can be named.
-                connectivity.getConnectionOwnerUid(protocol.toInt(), local, remote).toLong()
-            } catch (_: Exception) {
-                // The VPN may be starting, revoked, or no longer own this socket.
-                -1L
-            }
-        })
-    }
 
     private fun ApplicationInfo.visible(context: Context): Boolean =
         enabled && packageName != context.packageName && UserHandle.getUserHandleForUid(uid) == Process.myUserHandle()

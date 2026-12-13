@@ -13,8 +13,11 @@ if [[ ! -r "$keys/release.p12" || ! -r "$keys/store.pass" ]]; then
 fi
 
 cd "$out"
-for asset in GeoIP.dat GeoSite.dat LoyalGeoSite.dat; do
+for asset in Country.mmdb GeoIP.dat GeoSite.dat LoyalGeoSite.dat; do
     unzip -p app-universal-release-unsigned.apk "assets/geo/$asset.gzip" | gzip -t
+done
+for library in libconcord.so liblgclash_concord_jni.so libgojni.so; do
+    unzip -tq app-universal-release-unsigned.apk "lib/arm64-v8a/$library"
 done
 "$tools/zipalign" -c -P 16 4 app-universal-release-unsigned.apk
 "$tools/apksigner" sign --ks "$keys/release.p12" --ks-key-alias lscla \

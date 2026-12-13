@@ -81,7 +81,9 @@ const errors: Record<string, string> = {
   "系统代理授权已失效，请重新授权。": "Grant VPN access again.",
   "系统代理授权已撤销，请重新连接。": "VPN permission was revoked. Reconnect to continue.",
   "无法建立系统代理，请检查是否有其他代理正在运行。": "Cannot start the VPN. Check for another active VPN.",
-  "内核启动失败，请检查配置、网络及设备的系统代理设置。": "Could not start Mihomo. Check the profile, network and VPN settings.",
+  "Concord 启动失败，请检查配置和系统 VPN 权限。": "Concord could not connect. Check the profile and system VPN permission.",
+  "Concord 接管失败，请检查 TUN 参数、系统代理端口和 DNS 设置。": "Concord could not start. Check TUN, the system proxy port and DNS.",
+  "内核启动失败，请检查配置、网络及设备的系统代理设置。": "Could not start Concord. Check the profile, network and VPN settings.",
   "节点不可用，请刷新配置。": "Proxy unavailable. Refresh the profile.",
   "所选应用均不可用，请检查访问控制。": "No selected apps are available. Check app access.",
   "请至少选择一个应用。": "Select at least one app.",
@@ -108,7 +110,7 @@ export function nativeMessage(message: string) {
   if (status && message.startsWith("订阅服务器")) return "Subscription server returned HTTP " + status[1] + ". Check the link and subscription.";
   if (status && message.startsWith("资源下载")) return "Resource download failed. HTTP " + status[1];
   if (status) return "Profile download failed. HTTP " + status[1];
-  if (message.includes("Mihomo 校验失败")) return "Check the Mihomo YAML, proxy nodes and routing rules.";
+  if (message.includes("Concord 校验失败") || message.includes("Mihomo 校验失败")) return "Check the configuration, proxy nodes and routing rules.";
   if (message.startsWith("已更新")) return "Some updates failed. Previous versions were kept.";
   return errors[message] ?? "Operation failed. Check the network, profile and device settings.";
 }

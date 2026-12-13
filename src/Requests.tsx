@@ -35,7 +35,6 @@ const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-dig
 const date = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" });
 const noRows: RequestEntry[] = [];
 
-// Mihomo's REJECT outbounds return a dummy connection which can close normally.
 function state(item: RequestEntry) {
   const exit = item.chains?.[item.chains.length - 1];
   if (item.status !== "failed" && (exit === "REJECT" || exit === "REJECT-DROP")) return "rejected";
@@ -65,7 +64,9 @@ function ownerName(item: RequestEntry) {
 function ownerNote(item: RequestEntry) {
   if (item.app) return item.app.packageName;
   if (item.ownerPending) return;
-  if (!item.uid) return t("Android 未提供此连接的 UID。", "Android did not report a UID for this socket.");
+  if (!item.uid) return item.queryType
+    ? t("这条 DNS 记录尚无可确认的关联应用。", "No app could be associated with this DNS record.")
+    : t("Android 未提供此连接的 UID。", "Android did not report a UID for this socket.");
   switch (item.ownerReason) {
     case "system": return item.queryType
       ? t("系统可能代应用发起查询，无法确定具体应用。", "Android may have queried on behalf of an app. The original app is unknown.")
@@ -129,6 +130,11 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
           {dns ? (
             <>
               <dt>{t("查询类型", "Query type")}</dt><dd>{item.queryType}</dd>
+              {item.initiator && <><dt>{t("查询用途", "Lookup purpose")}</dt><dd>
+                {item.initiator === "rule" ? t("规则匹配", "Rule matching")
+                  : item.initiator === "direct" ? t("直连解析", "Direct connection")
+                    : t("应用查询", "App lookup")}
+              </dd></>}
               <dt>{item.fakeIp ? t("原返回码", "Original RCODE") : t("返回码", "Response")}</dt><dd>{item.status}</dd>
               {item.fakeIp && <><dt>{t("返回给应用", "Returned to app")}</dt><dd>Fake-IP · {item.fakeIp}</dd></>}
               <dt>{item.fakeIp ? t("同期补查 IP", "Supplementary IPs") : t("解析结果", "Answers")}</dt>

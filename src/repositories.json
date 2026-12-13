@@ -7,5 +7,6 @@
   "vite": "vitejs/vite",
   "tailwind": "tailwindlabs/tailwindcss",
   "reactbits": "DavidHDev/react-bits",
-  "glass": "bilalgursen/liquid-glass"
+  "glass": "bilalgursen/liquid-glass",
+  "concord": "concord-net/concord"
 }

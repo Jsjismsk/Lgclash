@@ -38,7 +38,7 @@ internal fun secureSubscriptionUrl(value: String): URL {
 
 private class ResponseProblem(val detail: String, val retry: Boolean = false) : Exception(detail)
 internal class SubscriptionValidationError :
-    ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
+    ProxyError("Concord 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
 private data class Response(val text: String, val userInfo: String?)
 
 private fun subscriptionMillis() = TimeUnit.NANOSECONDS.toMillis(System.nanoTime())

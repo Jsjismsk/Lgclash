@@ -52,13 +52,9 @@ func DownloadGeoData(home, ipURL, siteURL string, verifyHashes bool) (err error)
 	if !filepath.IsAbs(home) {
 		return errGeoFile
 	}
-	var urls [2]*url.URL
-	for i, text := range []string{ipURL, siteURL} {
-		u, parseErr := url.Parse(text)
-		if parseErr != nil || !validResourceURL(u) {
-			return errGeoURL
-		}
-		urls[i] = u
+	urls, err := resourceURLs(ipURL, siteURL)
+	if err != nil {
+		return err
 	}
 	node, err := resourceProxy(urls[0].Hostname())
 	if err != nil {
@@ -75,10 +71,30 @@ func validResourceURL(u *url.URL) bool {
 	return u != nil && u.Scheme == "https" && u.Hostname() != "" && u.User == nil && u.Opaque == ""
 }
 
+func resourceURLs(ipURL, siteURL string) ([2]*url.URL, error) {
+	var urls [2]*url.URL
+	for i, text := range []string{ipURL, siteURL} {
+		u, err := url.Parse(text)
+		if err != nil || !validResourceURL(u) {
+			return urls, errGeoURL
+		}
+		urls[i] = u
+	}
+	return urls, nil
+}
+
 func resourceClient(node C.ProxyAdapter) *http.Client {
 	// The OS excludes this app from its own TUN. Never use DefaultTransport,
 	// system proxy settings, or a rule match that could choose DIRECT.
 	dialer := proxydialer.New(node, false)
+	return newResourceHTTPClient(nil, dialer.DialContext)
+}
+
+func newResourceHTTPClient(proxy *url.URL, dial func(context.Context, string, string) (net.Conn, error)) *http.Client {
+	var resolveProxy func(*http.Request) (*url.URL, error)
+	if proxy != nil {
+		resolveProxy = http.ProxyURL(proxy)
+	}
 	return &http.Client{
 		Timeout: 90 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -89,10 +105,11 @@ func resourceClient(node C.ProxyAdapter) *http.Client {
 			return nil
 		},
 		Transport: &http.Transport{
+			Proxy: resolveProxy,
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 				ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 				defer cancel()
-				return dialer.DialContext(ctx, network, address)
+				return dial(ctx, network, address)
 			},
 			TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
 			TLSHandshakeTimeout:    15 * time.Second,
@@ -147,7 +164,7 @@ func fetchResource(ctx context.Context, client *http.Client, u *url.URL, dst io.
 	if err != nil {
 		return errGeoURL
 	}
-	req.Header.Set("User-Agent", "mihomo/1.19.35")
+	req.Header.Set("User-Agent", "Lgclash")
 	resp, err := client.Do(req)
 	if err != nil {
 		return resourceError(err)
