@@ -18,6 +18,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import mobilecore.Mobilecore
+import org.json.JSONArray
 
 @TauriPlugin(permissions = [
     Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])
@@ -147,9 +148,13 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
 
     @Command
     fun refreshAllProfiles(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        val warning = editProfile { refreshAll() }
+        val failed = editProfile { refreshAll() }
         val result = status()
-        warning?.let { result.put("warning", it) }
+        if (failed.isNotEmpty()) {
+            val updated = result.getJSONArray("profiles").length() - failed.size
+            result.put("failedProfileIds", JSONArray(failed))
+            result.put("warning", "已更新 $updated 份配置，${failed.size} 份更新失败，已保留原配置。")
+        }
         invoke.resolve(result)
     }
 

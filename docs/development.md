@@ -56,7 +56,7 @@ mise exec -- pnpm android:release
 
 [配色映射](../src/theme/effects.tsx) 将主色、辅助色和明暗模式传入组件。支持可变色带的组件接收完整色板，固定色位的组件按顺序取样。只有一种颜色时，程序按需补充同色系的高光和阴影。DotGrid 支持 Canvas 2D。AeroShards 和 ShapeWaves 优先使用 WebGPU，不可用时切换到 [Canvas 兼容动画](../src/theme/CanvasScene.tsx)。依赖 WebGL2 的背景在缺少支持时显示静态预览帧。
 
-配置同步时，按钮使用 React Bits `LatticeLoader` 的圆点轨道动画。项目只保留图标部分，由 CSS 控制动画，按钮的 `aria-busy` 表示同步状态。
+配置导入和资源下载使用 `GlassActionButton`。配置行和顶部按钮组在原位播放相同的转圈与画勾动效，批量更新按 Android 返回的失败 ID 分别显示结果。失败原因由 GlassToast 提示。系统开启减少动态效果时，等待图标改用呼吸动画。
 
 `components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 

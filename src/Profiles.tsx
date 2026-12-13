@@ -6,9 +6,10 @@ import {
   RefreshCw, SlidersHorizontal, Trash2,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
-import LatticeLoader from "@/components/LatticeLoader";
+import { RequestIcon, type RequestState } from "@/RequestFeedback";
+import { notifySaved } from "@/feedback";
 import {
-  GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard,
+  GlassActionButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard,
 } from "@/components/liquid-glass";
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import {
@@ -51,8 +52,8 @@ function ProfileLabel({ item }: { item: Pick<Profile, "name" | "updatedAt" | "ov
 // Status replies contain a new copy of every profile. Pass the visible values
 // individually so opening a menu or updating one timestamp only renders that row.
 const ProfileRow = memo(function ProfileRow({
-  id, name, updatedAt, overridden, selected, syncing, locked, open, setMenu, run, view, editOverrides, remove,
-}: Profile & RowActions & { selected: boolean; syncing: boolean; locked: boolean; open: boolean }) {
+  id, name, updatedAt, overridden, selected, syncState, locked, open, setMenu, run, view, editOverrides, remove,
+}: Profile & RowActions & { selected: boolean; syncState: RequestState; locked: boolean; open: boolean }) {
   return (
     <GlassDropdownMenu
       open={open}
@@ -78,12 +79,13 @@ const ProfileRow = memo(function ProfileRow({
         </GlassButtonGroupItem>
         <GlassButtonGroupItem
           aria-label={`${t("同步", "Sync")} ${name}`}
-          aria-busy={syncing}
+          aria-busy={syncState === "pending"}
+          data-state={syncState}
           className="px-3! text-download"
           disabled={locked}
           onClick={() => void run({ action: "refreshProfile", id })}
         >
-          {syncing ? <LatticeLoader /> : <RefreshCw />}
+          <RequestIcon state={syncState}><RefreshCw /></RequestIcon>
         </GlassButtonGroupItem>
         <GlassButtonGroupSeparator />
         <GlassDropdownMenuTrigger asChild>
@@ -113,12 +115,13 @@ const rowGap = 16;
 const stride = rowHeight + rowGap;
 const buffer = 3;
 
-function ProfileRows({ profiles, selected, locked, syncing, updating, menu, initialScrollTop, ...actions }: RowActions & {
+function ProfileRows({ profiles, selected, locked, syncing, updating, result, menu, initialScrollTop, ...actions }: RowActions & {
   profiles: Profile[];
   selected?: string;
   locked: boolean;
   syncing?: string;
   updating: boolean;
+  result: ProxyClient["refreshResult"];
   menu: string | null;
   initialScrollTop: number;
 }) {
@@ -161,11 +164,13 @@ function ProfileRows({ profiles, selected, locked, syncing, updating, menu, init
     {profiles.map(({ id, name, updatedAt, overridden }, index) => {
       // The keyboard focus and any open menu must retain their original anchor.
       if ((index < range.start || index >= range.end) && id !== menu && id !== focused) return null;
+      const syncState = updating || id === syncing ? "pending" : result?.updated.has(id) ? "success"
+        : result?.failed.has(id) ? "error" : "idle";
       return <div key={id} role="listitem" aria-setsize={count} aria-posinset={index + 1}
         style={{ gridRow: index + 1 }} className="grid min-w-0 grid-cols-1"
         onFocusCapture={() => setFocused(id)} onBlurCapture={() => setFocused(undefined)}>
         <ProfileRow {...actions} id={id} name={name} updatedAt={updatedAt} overridden={overridden}
-          selected={id === selected} syncing={updating || id === syncing} locked={locked} open={id === menu} />
+          selected={id === selected} syncState={syncState} locked={locked} open={id === menu} />
       </div>;
     })}
   </div>;
@@ -176,7 +181,7 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
   add: () => void;
   initialScrollTop: number;
 }) {
-  const { status, run, locked, busy, busyId } = client;
+  const { status, run, locked, busy, busyId, refreshResult } = client;
   const [removingId, setRemoving] = useState<string | null>(null);
   const removing = status.profiles.find(item => item.id === removingId);
   const [menu, setMenu] = useState<string | null>(null);
@@ -187,6 +192,10 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
   useBack(menu || removing ? dismiss : undefined);
   const profiles = status.profiles;
   const updating = busy === "refreshAllProfiles";
+  const batchState = updating ? "pending" : !refreshResult?.all ? "idle" : refreshResult.failed.size ? "error" : "success";
+  const announcement = updating ? t("正在更新所有配置", "Updating all profiles")
+    : busy === "refreshProfile" ? t("正在同步配置", "Syncing profile")
+    : refreshResult && !refreshResult.failed.size ? t("配置更新完成", "Profiles updated") : "";
 
   return (
     <section className="page profiles" aria-busy={locked} data-stagger="">
@@ -197,11 +206,12 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
             <GlassButtonGroupItem
               aria-label={t("更新所有配置", "Update all profiles")}
               aria-busy={updating}
+              data-state={batchState}
               className="px-3! text-download"
               disabled={!profiles.length || locked}
               onClick={() => void run({ action: "refreshAllProfiles" })}
             >
-              {updating ? <LatticeLoader /> : <RefreshCw />}
+              <RequestIcon state={batchState}><RefreshCw /></RequestIcon>
             </GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
             <GlassDropdownMenuTrigger asChild disabled={locked}>
@@ -225,9 +235,10 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
         </div>
       ) : (
         <ProfileRows profiles={profiles} initialScrollTop={initialScrollTop} selected={status.profile?.id}
-          locked={locked} syncing={busy === "refreshProfile" ? busyId : undefined} updating={updating}
+          locked={locked} syncing={busy === "refreshProfile" ? busyId : undefined} updating={updating} result={refreshResult}
           menu={menu} run={run} setMenu={setMenu} remove={setRemoving} view={view} editOverrides={editOverrides} />
       )}
+      <span className="sr-only" role="status">{announcement}</span>
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
         <GlassDialogContent>
           <GlassDialogTitle>{t("删除配置？", "Delete profile?")}</GlassDialogTitle>
@@ -264,7 +275,16 @@ export function AddProfile({ client, back, url, setUrl }: {
 }) {
   const { run, locked, busy, clearError } = client;
   const [invalid, setInvalid] = useState(false);
+  const [added, setAdded] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (!added) return;
+    // Let the check finish before the form is replaced. Navigating away cancels the return.
+    const timer = window.setTimeout(() => {
+      if (form.current && !form.current.closest("[inert]")) back();
+    }, 950);
+    return () => window.clearTimeout(timer);
+  }, [added, back]);
 
   async function submit() {
     let parsed: URL;
@@ -273,22 +293,18 @@ export function AddProfile({ client, back, url, setUrl }: {
       if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error();
     } catch {
       setInvalid(true);
-      return;
+      throw new Error("Invalid subscription URL");
     }
-    if (await run({ action: "importProfile", url: parsed.href })) {
-      setUrl("");
-      // Import may finish after the user has already left this page.
-      if (form.current && !form.current.closest("[inert]")) back();
-    }
+    if (!await run({ action: "importProfile", url: parsed.href })) throw new Error("Import failed");
+    setUrl("");
+    if (form.current && !form.current.closest("[inert]")) setAdded(true);
+    else notifySaved(t("配置已添加。", "Profile added."));
   }
 
   return (
     <section className="page" data-stagger="">
       <DetailHeader title={t("添加配置", "Add profile")} back={back} />
-      <form ref={form} className="block-section" data-stagger="" noValidate onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}>
+      <form ref={form} className="block-section" data-stagger="" noValidate onSubmit={event => event.preventDefault()}>
         <Field name="subscription" invalid={invalid} className="grid min-w-0 gap-3">
           <FieldLabel className="font-semibold">{t("订阅链接", "Subscription URL")}</FieldLabel>
           <GlassInput
@@ -303,7 +319,7 @@ export function AddProfile({ client, back, url, setUrl }: {
             placeholder="https://"
             clearLabel={t("清空链接", "Clear link")}
             value={url}
-            disabled={locked}
+            disabled={locked || added}
             onValueChange={(next) => {
               setUrl(next);
               setInvalid(false);
@@ -315,17 +331,19 @@ export function AddProfile({ client, back, url, setUrl }: {
             <p className={invalid ? "hint invisible" : "hint"}>{t("请使用可信来源的 Mihomo YAML 订阅链接。", "Use a trusted Mihomo YAML subscription URL.")}</p>
           </div>
         </Field>
-        <GlassButton
+        <GlassActionButton
           size="lg"
           material="tinted"
           type="submit"
-          className="w-full bg-graphite text-white"
+          className="w-full justify-center bg-graphite text-white"
           icon={<CloudDownload />}
-          iconPosition="start"
-          disabled={locked}
+          onAction={submit}
+          pendingLabel={t("正在下载并校验", "Checking profile…")}
+          successLabel={t("配置已添加", "Profile added")}
+          disabled={locked && busy !== "importProfile"}
         >
-          {busy === "importProfile" ? t("正在下载并校验…", "Downloading and checking…") : t("添加配置", "Add profile")}
-        </GlassButton>
+          {t("添加配置", "Add profile")}
+        </GlassActionButton>
       </form>
     </section>
   );

@@ -1,13 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Database, Download, Globe, RotateCcw } from "lucide-react";
-import { GlassButton } from "@/components/liquid-glass";
+import { GlassActionButton } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Choices, ConfirmAction, Note } from "@/SettingControls";
 import { android, request, type ProxyClient } from "@/proxy";
 import { nativeMessage, t } from "@/locale";
-import { notifyFailure, notifySaved } from "@/feedback";
-import LatticeLoader from "@/components/LatticeLoader";
+import { notifyRequestFailure, notifySaved, withPendingFeedback } from "@/feedback";
 
 type Project = "loyal" | "meta" | "custom";
 type ResourceSettings = { source: Project; ipUrl: string; siteUrl: string };
@@ -18,6 +17,7 @@ type Inventory = ResourceSettings & {
 };
 type Day = { date: string; up: number; down: number };
 const UsageChart = lazy(() => import("@/UsageChart"));
+const resultDuration = 1600;
 
 function bytes(n: number) {
   const i = n > 0 ? Math.min(4, Math.floor(Math.log(n) / Math.log(1024))) : 0;
@@ -36,6 +36,9 @@ export function Resources({ client }: { client: ProxyClient }) {
   const [items, setItems] = useState<Inventory>();
   const [draft, setDraft] = useState<ResourceSettings>();
   const [pending, setPending] = useState<"download" | "bundled">();
+  const [showRestore, setShowRestore] = useState<boolean>();
+  const [revision, setRevision] = useState(0);
+  const panel = useRef<HTMLDivElement>(null);
   const [feedback, setFeedback] = useState("");
   const [retry, setRetry] = useState(0);
   const locked = !!pending || client.locked;
@@ -58,6 +61,14 @@ export function Resources({ client }: { client: ProxyClient }) {
     return () => { active = false; };
   }, [retry]);
 
+  // A successful update can add or remove the restore button. Keep both actions
+  // in place until the check mark and the glass rebound have finished.
+  useEffect(() => {
+    if (showRestore === undefined) return;
+    const timer = window.setTimeout(() => setShowRestore(undefined), resultDuration);
+    return () => window.clearTimeout(timer);
+  }, [showRestore]);
+
   if (!android) return <Note message={t("请在 Android 应用中管理资源。", "Manage resources on Android.")} />;
   if (!items || !draft) return <Note message={feedback || t("正在读取资源…", "Loading resources…")} retry={feedback ? () => setRetry(n => n + 1) : undefined} />;
 
@@ -69,29 +80,40 @@ export function Resources({ client }: { client: ProxyClient }) {
   const current = projects.find(p => p.value === items.source)?.label;
   const canRestore = source !== items.source || items.download;
 
+  function edit(next: ResourceSettings) {
+    setRevision(n => n + 1);
+    setShowRestore(undefined);
+    setFeedback("");
+    setDraft(next);
+  }
+
   async function apply(download: boolean) {
-    if (locked || invalid) return;
     setPending(download ? "download" : "bundled");
+    setShowRestore(undefined);
     setFeedback("");
     try {
-      const result = await request<Inventory>({
+      const result = await withPendingFeedback(request<Inventory>({
         action: "updateResource", kind: "Geo", options: { source, ipUrl, siteUrl, download },
-      });
+      }).finally(client.reload));
+      if (!panel.current || panel.current.closest("[inert]")) {
+        notifySaved(t("分流数据库已更新", "Routing databases updated"));
+        return;
+      }
+      setShowRestore(canRestore);
       setItems(result);
       setDraft(result);
-      notifySaved(t("分流数据库已更新", "Routing databases updated"));
     } catch (error) {
       const message = typeof error === "string" ? nativeMessage(error) : t("资源更新失败，请检查链接和文件格式。",
         "Update failed. Check the URLs and file formats.");
       setFeedback(message);
-      notifyFailure(message);
+      notifyRequestFailure(message);
+      throw error;
     } finally {
-      await client.reload();
       setPending(undefined);
     }
   }
 
-  return <div className="tool-fields" data-stagger="" aria-busy={!!pending}>
+  return <div ref={panel} className="tool-fields" data-stagger="" aria-busy={!!pending}>
     <section className="settings-section">
       <h2>{t("当前资源", "Active databases")}</h2>
       <ul className="settings-list">
@@ -107,8 +129,7 @@ export function Resources({ client }: { client: ProxyClient }) {
       <GlassSelect className="w-full!" label={t("资源来源", "Source")} value={source} options={projects}
         disabled={locked} onValueChange={next => {
           if (next === "custom" || next === "meta" || next === "loyal") {
-            setFeedback("");
-            setDraft({ ...draft, source: next });
+            edit({ ...draft, source: next });
           }
         }} />
       {custom && (["ipUrl", "siteUrl"] as const).map(key => {
@@ -120,24 +141,26 @@ export function Resources({ client }: { client: ProxyClient }) {
           <GlassInput id={id} aria-label={label} aria-invalid={invalidField} material="tinted"
             className="w-full bg-ice text-ink" type="url" inputMode="url" autoCapitalize="none" autoComplete="off"
             clearLabel={t("清空链接", "Clear URL")} disabled={locked} value={draft[key]} placeholder="https://"
-            onValueChange={value => { setFeedback(""); setDraft({ ...draft, [key]: value }); }} />
+            onValueChange={value => edit({ ...draft, [key]: value })} />
         </div>;
       })}
       <p className="hint">{invalid ? t("请填写两个有效的 HTTPS 直链。", "Enter two direct HTTPS URLs.")
         : t("所有配置共用这两份数据库。更新后会自动重启正在运行的代理。",
           "All profiles share these databases. Applying changes restarts an active connection.")}</p>
+      {!custom && (showRestore ?? canRestore) && <GlassActionButton material="tinted" size="lg"
+        className="w-full justify-center bg-ice text-accent" icon={<RotateCcw />}
+        disabled={client.locked || pending === "download"} onAction={() => apply(false)}
+        pendingLabel={t("正在应用", "Applying")} successLabel={t("已启用内置版本", "Bundled files active")}
+        resetKey={revision} resetAfter={resultDuration}>
+        {source === items.source ? t("恢复内置版本", "Restore bundled") : t("使用内置版本", "Use bundled files")}
+      </GlassActionButton>}
+      <GlassActionButton material="tinted" size="lg" className="w-full justify-center bg-glacier text-accent"
+        disabled={client.locked || pending === "bundled" || invalid} onAction={() => apply(true)} icon={<Download />}
+        pendingLabel={t("正在下载并校验", "Downloading")} successLabel={t("资源已更新", "Updated")}
+        resetKey={revision} resetAfter={resultDuration}>
+        {custom ? t("下载并保存", "Download and save") : t("更新到最新版本", "Download latest")}
+      </GlassActionButton>
       {feedback && <Note message={feedback} />}
-      {!custom && canRestore && <GlassButton material="tinted" className="bg-ice text-accent" size="lg"
-        disabled={locked} onClick={() => void apply(false)} iconPosition="start"
-        icon={pending === "bundled" ? <LatticeLoader /> : <RotateCcw />}>
-        {source === items.source ? t("恢复内置版本", "Restore bundled files") : t("使用内置版本", "Use bundled files")}
-      </GlassButton>}
-      <GlassButton material="tinted" className="bg-glacier text-accent" size="lg"
-        disabled={locked || invalid} onClick={() => void apply(true)} iconPosition="start"
-        icon={pending === "download" ? <LatticeLoader /> : <Download />}>
-        {pending === "download" ? t("正在下载并校验…", "Downloading and verifying…")
-          : custom ? t("下载并保存", "Download and save") : t("更新到最新版本", "Download latest")}
-      </GlassButton>
     </section>
   </div>;
 }

@@ -301,20 +301,19 @@ internal class ProfileStore(context: Context) {
         replace(secureUrl(item.source), item, current?.id == id)
     }
 
-    fun refreshAll(): String? {
+    fun refreshAll(): List<String> {
         if (entries.isEmpty()) throw ProxyError("请先导入配置。")
         val ids = entries.map { it.id }
-        var failed = 0
+        val failed = mutableListOf<String>()
         for (id in ids) {
             try {
                 refresh(id)
             } catch (_: Exception) {
-                failed++
+                failed.add(id)
             }
         }
-        if (failed == ids.size) throw ProxyError("所有配置更新失败，已保留原配置。")
-        return if (failed == 0) null
-            else "已更新 ${ids.size - failed} 份配置，$failed 份更新失败，已保留原配置。"
+        if (failed.size == ids.size) throw ProxyError("所有配置更新失败，已保留原配置。")
+        return failed
     }
 
     fun download(source: String) {

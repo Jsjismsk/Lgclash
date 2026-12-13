@@ -6,6 +6,7 @@ import { nativeMessage, t } from "@/locale";
 import { networkDefaults, OverrideFields, type EffectiveSettings } from "@/OverrideFields";
 import { request, type ProfileOverrides, type ProxyClient } from "@/proxy";
 import { Note } from "@/SettingControls";
+import { RequestIcon } from "@/RequestFeedback";
 
 type Snapshot = { options: ProfileOverrides; effective: EffectiveSettings };
 const defaults: ProfileOverrides = { ...networkDefaults, sniffer: "profile", yaml: "" };
@@ -20,6 +21,7 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
   const [retry, setRetry] = useState(0);
   const page = useRef<HTMLElement>(null);
   const disabled = locked;
+  const saving = busy === "setProfileOverrides" && client.busyId === id;
   const dirty = saved && draft && keys.some(key => draft[key] !== saved.options[key]);
   useEffect(() => {
     let active = true;
@@ -50,9 +52,10 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
 
   return <section ref={page} className="page tools-page network-page overrides" data-stagger="">
     <DetailHeader title={t("配置覆写", "Overrides")} back={back}>
-      <GlassButton material="tinted" className="ml-auto bg-glacier text-accent px-3!"
-        disabled={disabled || !dirty} aria-busy={busy === "setProfileOverrides"} onClick={save}>
-        {busy === "setProfileOverrides" ? t("保存中", "Saving") : t("保存", "Save")}
+      <GlassButton material="tinted" className="ml-auto min-w-14 bg-glacier text-accent px-3! aria-busy:opacity-100!"
+        aria-label={saving ? t("正在保存", "Saving") : t("保存", "Save")}
+        disabled={disabled || !dirty} aria-busy={saving} onClick={save}>
+        <RequestIcon state={saving ? "pending" : "idle"}>{t("保存", "Save")}</RequestIcon>
       </GlassButton>
     </DetailHeader>
     {failure ? <Note message={failure} retry={() => setRetry(n => n + 1)} />

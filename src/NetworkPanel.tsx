@@ -6,7 +6,8 @@ import { Category, Lines, MtuField, OptionList, OverrideFields, networkDefaults 
 import { DetailHeader } from "@/Detail";
 import { android, request, trafficLabel, type NetworkSettings, type ProxyClient } from "@/proxy";
 import { Choices, Note, Toggle } from "@/SettingControls";
-import { notifyFailure, notifySaved } from "@/feedback";
+import { notifyFailure, notifySaved, withPendingFeedback } from "@/feedback";
+import { RequestIcon } from "@/RequestFeedback";
 import { nativeMessage, t } from "@/locale";
 
 type AppEntry = { name: string; packageName: string; system: boolean; uid: number };
@@ -45,7 +46,7 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
     if (!value || !canSave) return;
     setBusy(true);
     try {
-      const next = await request<NetworkSettings>({ action: "setNetworkSettings", options: value });
+      const next = await withPendingFeedback(request<NetworkSettings>({ action: "setNetworkSettings", options: value }));
       setValue(next);
       setSaved(next);
       setMessage("");
@@ -62,9 +63,11 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
   }
   return <section className="page tools-page network-page" data-stagger="">
     <DetailHeader title={access ? t("访问控制", "App access") : t("高级配置", "Advanced")} back={back}>
-      <GlassButton material="tinted" className="ml-auto bg-glacier text-accent px-3!"
-        disabled={!canSave}
-        onClick={save}>{busy ? t("正在保存", "Saving") : t("保存", "Save")}</GlassButton>
+      <GlassButton material="tinted" className="ml-auto min-w-14 bg-glacier text-accent px-3! aria-busy:opacity-100!"
+        aria-label={busy ? t("正在保存", "Saving") : t("保存", "Save")} aria-busy={busy}
+        disabled={!canSave} onClick={save}>
+        <RequestIcon state={busy ? "pending" : "idle"}>{t("保存", "Save")}</RequestIcon>
+      </GlassButton>
     </DetailHeader>
     {!android ? <Note message={t("请在 Android 应用中管理网络设置。", "Manage network settings on Android.")} />
       : message ? <Note message={message} retry={!value ? () => setRetry(n => n + 1) : undefined} />

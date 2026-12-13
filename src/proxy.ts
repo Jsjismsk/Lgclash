@@ -1,5 +1,5 @@
 import { nativeMessage, t } from "@/locale";
-import { notifyFailure, notifySaved } from "@/feedback";
+import { dismissRequestFailure, notifyFailure, notifyRequestFailure, notifySaved, withPendingFeedback } from "@/feedback";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -54,6 +54,13 @@ export type Status = Stats & {
   groups: ProxyGroup[];
   network?: NetworkPlan;
   warning?: string;
+  failedProfileIds?: string[];
+};
+
+type RefreshResult = {
+  all: boolean;
+  updated: Set<string>;
+  failed: Set<string>;
 };
 
 type Command =
@@ -153,6 +160,12 @@ export function useProxy(trafficVisible: boolean) {
   const [snapshot, setStatus] = useState<Status | undefined>(android ? undefined : initial);
   const status = snapshot ?? initial;
   const [busy, setBusy] = useState<Command | null>(null);
+  const [refreshResult, setRefreshResult] = useState<RefreshResult>();
+  useEffect(() => {
+    if (!refreshResult) return;
+    const timer = window.setTimeout(() => setRefreshResult(undefined), 1700);
+    return () => clearTimeout(timer);
+  }, [refreshResult]);
   const [error, setError] = useState("");
   const pending = useRef(false);
   const revision = useRef(0);
@@ -181,6 +194,9 @@ export function useProxy(trafficVisible: boolean) {
     pending.current = true;
     setBusy(command);
     setError("");
+    const refreshing = command.action === "refreshProfile" || command.action === "refreshAllProfiles";
+    if (refreshing) setRefreshResult(undefined);
+    if (command.action === "selectProfile" || command.action === "removeProfile") dismissRequestFailure();
     try {
       if (command.action === "setMode") {
         // Changing the routing mode leaves the groups and their selections intact.
@@ -199,8 +215,24 @@ export function useProxy(trafficVisible: boolean) {
         }));
         return true;
       }
-      const next = await request<Status>(command);
+      const work = request<Status>(command);
+      const animate = refreshing || command.action === "importProfile" || command.action === "setProfileOverrides";
+      const next = await (animate ? withPendingFeedback(work) : work);
       setStatus(next);
+      if (refreshing) {
+        const all = command.action === "refreshAllProfiles";
+        const failed = new Set(next.failedProfileIds);
+        const targets = command.action === "refreshProfile" ? [command.id] : next.profiles.map(profile => profile.id);
+        // Older native builds only report a warning. Never claim that an
+        // unknown subset of a batch succeeded.
+        if (!next.warning || failed.size) {
+          setRefreshResult({ all, updated: new Set(targets.filter(id => !failed.has(id))), failed });
+        }
+        if (next.warning) notifyRequestFailure(nativeMessage(next.warning), true);
+        else if (!document.querySelector(".profiles")) notifySaved(t("配置已更新。", "Profile updated."));
+        return !next.warning;
+      }
+      if (command.action === "importProfile") return true;
       if (next.warning) setError(next.warning);
       if (command.action !== "start" && command.action !== "stop") {
         const applied = next.phase === "running" && (!("id" in command) ||
@@ -212,8 +244,13 @@ export function useProxy(trafficVisible: boolean) {
       return true;
     } catch (cause) {
       const message = typeof cause === "string" ? cause : "操作失败，请重试。";
-      if (command.action === "setProfileOverrides") notifyFailure(nativeMessage(message));
-      setError(message);
+      if (refreshing || command.action === "importProfile" || command.action === "selectProfile" || command.action === "removeProfile") {
+        notifyRequestFailure(nativeMessage(message));
+      } else if (command.action === "setProfileOverrides") {
+        notifyFailure(nativeMessage(message));
+      } else {
+        setError(message);
+      }
       if (command.action !== "setMode" && command.action !== "selectProxy") {
         // A failed restart can restore the previous connection with a fresh start time.
         const restored = await request<Status>({ action: "status" }).catch(() => undefined);
@@ -273,12 +310,13 @@ export function useProxy(trafficVisible: boolean) {
     reload,
     busy: busy?.action,
     busyId: busy && "id" in busy ? busy.id : undefined,
+    refreshResult,
     // The tab follows the tap immediately. Only a native reply commits the mode.
     pendingMode: busy?.action === "setMode" ? busy.mode : undefined,
     locked: !!busy || transitioning,
     error: error || status.error,
     clearError,
-  }), [snapshot, status, run, reload, busy, transitioning, error, clearError]);
+  }), [snapshot, status, run, reload, busy, refreshResult, transitioning, error, clearError]);
 }
 
 export type ProxyClient = ReturnType<typeof useProxy>;

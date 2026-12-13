@@ -217,6 +217,15 @@
 .profiles[aria-busy="true"] button:is(:disabled, [aria-disabled="true"]) { opacity: 1; }
 /* Swap sync icons in place without a second fade on short requests. */
 .profiles button[aria-busy] { --glass-swap-time: 0s; }
+@keyframes request-check {
+  0% { transform: scale(.9); }
+  52% { transform: scale(1.15); }
+  78% { transform: scale(.97); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .request-check { animation: request-check .4s var(--ease-glide) .34s both; }
+}
 /* Let the WebView resolve the themed mix once. The glass engine can reuse the
    computed color throughout a toast's entrance, including on profile switches. */
 @property --save-toast-fill {

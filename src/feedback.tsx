@@ -1,4 +1,5 @@
-import { Check, CircleAlert } from "lucide-react";
+import { CircleAlert } from "lucide-react";
+import { RequestIcon } from "@/RequestFeedback";
 import {
   createToaster, GlassToast, GlassToastDescription, GlassToaster, GlassToastTitle,
 } from "@/components/liquid-glass/glass-toast";
@@ -7,8 +8,28 @@ import { useAppearance } from "@/theme/appearance";
 
 const notifications = createToaster({ duration: 3300 });
 
+const failureId = "request-failure";
+
+// Dismiss only stale errors when the user retries. Keep other messages intact.
+export function dismissRequestFailure() {
+  notifications.dismiss(failureId);
+}
+
+// Start the request immediately. Keep even a cached response visible for a
+// short turn of the spinner, without adding any time to a slower operation.
+export async function withPendingFeedback<T>(work: Promise<T>): Promise<T> {
+  dismissRequestFailure();
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return work;
+  const minimum = new Promise<void>(resolve => window.setTimeout(resolve, 320));
+  try {
+    return await work;
+  } finally {
+    await minimum;
+  }
+}
+
 function notify(title: string, description: string, error = false) {
-  notifications({ title, description, type: error ? "error" : "success" });
+  notifications({ id: error ? failureId : undefined, title, description, type: error ? "error" : "success" });
 }
 
 export function notifySaved(description = "") {
@@ -16,7 +37,12 @@ export function notifySaved(description = "") {
 }
 
 export function notifyFailure(description: string) {
-  notify(t("保存失败", "Could not save"), description, true);
+  notify(t("保存失败，请重试", "Could not save. Please retry."), description, true);
+}
+
+export function notifyRequestFailure(description: string, partial = false) {
+  notify(partial ? t("部分配置更新失败，请重试", "Some updates failed. Please retry.")
+    : t("操作失败，请重试", "Request failed. Please retry."), description, true);
 }
 
 export function SaveFeedback() {
@@ -27,10 +53,9 @@ export function SaveFeedback() {
     optics={{ borderColor: prefs.colors[0], borderAlpha: 0.28 }} tint={0.77}
     labels={{ less: t("收起", "Show less"), clear: t("全部清除", "Clear all") }}>
     {item => {
-      const Icon = item.type === "error" ? CircleAlert : Check;
       return <GlassToast className="save-toast font-sans"
-        icon={<span className="grid size-9 shrink-0 place-items-center rounded-full bg-graphite text-white">
-          <Icon aria-hidden size={20} />
+        icon={<span className="grid size-9 shrink-0 place-items-center rounded-full bg-graphite text-white [&_svg]:size-5 [&_svg]:text-white!">
+          {item.type === "error" ? <CircleAlert aria-hidden /> : <RequestIcon state="success" />}
         </span>}>
         <div className="min-w-0 flex-1 text-ink">
           <GlassToastTitle className="text-base text-accent" />
