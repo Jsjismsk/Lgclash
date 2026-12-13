@@ -358,6 +358,7 @@ func mergedConfig(text string, opts networkOptions) (*config.RawConfig, bool, er
 	// Profiles without a DNS switch keep the VPN's internal resolver.
 	// Explicit false leaves DNS selection to Android.
 	raw.DNS.Enable = true
+	normalizeRealityShortIDs(root)
 	if root.Decode(raw) != nil {
 		return nil, false, errProfile
 	}
