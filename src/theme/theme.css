@@ -58,6 +58,7 @@
   color: var(--color-accent);
 }
 /* The shared renderer signals its first composite after the scene module loads. */
+.wallpaper-art:not([data-queued]) > .lattice-loader,
 .live-preview[data-ready] + .lattice-loader { display: none; }
 .live-preview {
   position: absolute;

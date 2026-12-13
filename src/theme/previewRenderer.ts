@@ -1,11 +1,52 @@
 import createRenderer, { type VirtualContext } from "virtual-webgl";
 
-// Sharing a single drawing context lets a screenful of React Bits shaders
-// coexist with the full-screen wallpaper, Strands and the glass controls.
+// One scheduler and drawing context live for exactly one visit to the gallery.
 export class PreviewRenderer {
   private gl?: WebGL2RenderingContext;
   private create?: ReturnType<typeof createRenderer>;
   private contexts = new Map<HTMLCanvasElement, VirtualContext>();
+  private observer?: IntersectionObserver;
+  private jobs = new Map<Element, () => void>();
+  private visible = new Set<Element>();
+  private frame = 0;
+
+  // Start one scene per frame. A fast fling can move several screens' worth
+  // of tiles through the observer before their modules or shaders are ready.
+  // Only work that hasn't started can be removed from the queue.
+  private startNext = () => {
+    this.frame = 0;
+    const tile = this.visible.values().next().value;
+    if (!tile) return;
+    const start = this.jobs.get(tile);
+    this.unwatch(tile);
+    start?.();
+    if (this.visible.size) this.frame = requestAnimationFrame(this.startNext);
+  };
+
+  private unwatch(tile: Element) {
+    this.observer?.unobserve(tile);
+    this.jobs.delete(tile);
+    this.visible.delete(tile);
+  }
+
+  schedule(tile: HTMLElement, start: () => void) {
+    this.observer ??= new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!this.jobs.has(target)) continue;
+        if (isIntersecting) {
+          target.setAttribute("data-queued", "");
+          this.visible.add(target);
+        } else {
+          target.removeAttribute("data-queued");
+          this.visible.delete(target);
+        }
+      }
+      if (!this.frame && this.visible.size) this.frame = requestAnimationFrame(this.startNext);
+    }, { root: tile.closest(".pane"), rootMargin: "48px 0px" });
+    this.jobs.set(tile, start);
+    this.observer.observe(tile);
+    return () => this.unwatch(tile);
+  }
 
   private lost = () => {
     this.gl = undefined;
@@ -79,6 +120,12 @@ export class PreviewRenderer {
 
   destroy() {
     if ([...this.contexts.keys()].some(canvas => canvas.isConnected)) return;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.observer?.disconnect();
+    this.observer = undefined;
+    this.visible.clear();
+    this.jobs.clear();
     this.gl?.canvas.removeEventListener("webglcontextlost", this.lost);
     this.gl?.getExtension("WEBGL_lose_context")?.loseContext();
     this.create = undefined;

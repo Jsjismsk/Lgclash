@@ -136,6 +136,7 @@ export default function ColorBends({
   bandWidth = 6
 }) {
   const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const rendererRef = useRef(null);
   const rafRef = useRef(null);
   const materialRef = useRef(null);
@@ -201,6 +202,7 @@ export default function ColorBends({
     scene.add(mesh);
 
     const renderer = new THREE.WebGLRenderer({
+      canvas: canvasRef.current,
       antialias: false,
       powerPreference: 'high-performance',
       alpha: true
@@ -211,7 +213,6 @@ export default function ColorBends({
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.display = 'block';
-    container.appendChild(renderer.domElement);
 
     const clock = new THREE.Clock();
 
@@ -293,10 +294,7 @@ export default function ColorBends({
       geometry.dispose();
       material.dispose();
       renderer.dispose();
-      renderer.forceContextLoss();
-      if (renderer.domElement && renderer.domElement.parentElement === container) {
-        container.removeChild(renderer.domElement);
-      }
+      if (!renderer.domElement.isConnected) renderer.forceContextLoss();
     };
   }, []);
 
@@ -374,5 +372,7 @@ export default function ColorBends({
     };
   }, []);
 
-  return <div ref={containerRef} className={`color-bends-container ${className}`} style={style} />;
+  return <div ref={containerRef} className={`color-bends-container ${className}`} style={style}>
+    <canvas ref={canvasRef} aria-hidden="true" />
+  </div>;
 }

@@ -472,6 +472,7 @@ const Hyperspeed = ({
   style
 }) => {
   const containerRef = useRef(null);
+  const canvasRef = useRef(null);
   const palette = THEMES[theme] ?? THEMES.dark;
   const settings = {
     dpr,
@@ -515,10 +516,9 @@ const Hyperspeed = ({
     if (!container) return undefined;
 
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+    const renderer = new THREE.WebGLRenderer({ canvas: canvasRef.current, antialias: true, alpha: true, powerPreference: 'high-performance' });
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
     renderer.autoClear = false;
-    container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(settingsRef.current.fov, 1, 0.1, 10000);
@@ -1038,12 +1038,13 @@ const Hyperspeed = ({
       window.removeEventListener('blur', onUp);
       disposables.forEach(item => item.dispose());
       renderer.dispose();
-      renderer.forceContextLoss();
-      renderer.domElement.remove();
+      if (!renderer.domElement.isConnected) renderer.forceContextLoss();
     };
   }, []);
 
-  return <div ref={containerRef} className={`hyperspeed${className ? ` ${className}` : ''}`} style={style} />;
+  return <div ref={containerRef} className={`hyperspeed${className ? ` ${className}` : ''}`} style={style}>
+    <canvas ref={canvasRef} aria-hidden="true" />
+  </div>;
 };
 
 export default Hyperspeed;

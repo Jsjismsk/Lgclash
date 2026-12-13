@@ -280,9 +280,19 @@ export default function EvilEye({
       program.uniforms.uTime.value = time * 0.001;
       renderer.render({ scene: mesh });
     }
+    const visibility = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        if (!animationFrameId) animationFrameId = requestAnimationFrame(update);
+      } else {
+        cancelAnimationFrame(animationFrameId);
+        animationFrameId = 0;
+      }
+    });
+    visibility.observe(container);
     animationFrameId = requestAnimationFrame(update);
 
     return () => {
+      visibility.disconnect();
       cancelAnimationFrame(animationFrameId);
       window.removeEventListener('resize', onResize);
       resizeObserver.disconnect();

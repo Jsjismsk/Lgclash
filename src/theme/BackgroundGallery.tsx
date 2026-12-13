@@ -66,26 +66,26 @@ function FirstFrame(props: ThumbnailProps) {
   </>;
 }
 
-const Thumbnail = memo(function Thumbnail({ animate, ...props }: ThumbnailProps & { animate: boolean }) {
+type Preview = ThumbnailProps & { animate: boolean };
+
+const Thumbnail = memo(function Thumbnail({ name, renderer, colors, full, dark, animate }: Preview) {
   const host = useRef<HTMLDivElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
-      root: host.current!.closest(".pane"), rootMargin: "48px 0px",
-    });
-    observer.observe(host.current!);
-    return () => observer.disconnect();
-  }, []);
+  // Once loaded, keep this exact scene and its canvas. The individual effects
+  // pause offscreen. Palette changes are applied as tiles come back into view.
+  const [preview, setPreview] = useState<Preview>();
+  useEffect(() => renderer.schedule(host.current!, () => {
+    setPreview({ name, renderer, colors, full, dark, animate });
+  }), [renderer, name, colors, full, dark, animate]);
 
   return (
     <div className="wallpaper-art" ref={host} aria-hidden data-glass-skip="">
-      {visible && <>
+      {preview &&
         <Suspense fallback={null}>
-          {animate ? <LivePreview {...props} /> :
-            <FirstFrame key={`${props.dark}/${props.full}/${props.colors.join()}`} {...props} />}
+          {preview.animate ? <LivePreview {...preview} /> :
+            <FirstFrame key={`${preview.dark}/${preview.full}/${preview.colors.join()}`} {...preview} />}
         </Suspense>
-        <LatticeLoader />
-      </>}
+      }
+      <LatticeLoader />
     </div>
   );
 });
@@ -93,10 +93,16 @@ const Thumbnail = memo(function Thumbnail({ animate, ...props }: ThumbnailProps 
 export function BackgroundGallery({ onPickPhoto }: { onPickPhoto: () => void }) {
   const { prefs, update, dark, pending, photo, reduceMotion } = useAppearance();
   const [renderer] = useState(() => new PreviewRenderer());
-  useEffect(() => () => queueMicrotask(() => renderer.destroy()), [renderer]);
+  const gallery = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const root = gallery.current;
+    return () => queueMicrotask(() => {
+      if (!root?.isConnected) renderer.destroy();
+    });
+  }, [renderer]);
 
   return (
-    <div className="wallpapers">
+    <div className="wallpapers" ref={gallery}>
       {tiles.map(name => (
         <button className="wallpaper" key={name} type="button" data-background={name}
           aria-pressed={name === prefs.background} disabled={name === "photo" && pending}

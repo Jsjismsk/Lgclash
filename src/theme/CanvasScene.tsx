@@ -82,24 +82,40 @@ export default function CanvasScene({ name, colors, dpr }: {
       touch.y = (e.clientY - rect.top) * height / rect.height;
       touch.time = performance.now() / 1000;
     };
-    const resize = new ResizeObserver(() => {
+    const sizeCanvas = () => {
+      const previousWidth = width, previousHeight = height;
       width = Math.max(1, canvas.clientWidth);
       height = Math.max(1, canvas.clientHeight);
+      if (width === previousWidth && height === previousHeight) return;
       const scale = renderRatio(width, height, dpr, 1.5);
       canvas.width = Math.max(1, Math.round(width * scale));
       canvas.height = Math.max(1, Math.round(height * scale));
       ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-    });
+    };
+    const resize = new ResizeObserver(sizeCanvas);
     const render = (now: number) => {
       ctx.clearRect(0, 0, width, height);
       draw(ctx, width, height, now / 1000, touch, colors);
       frame = requestAnimationFrame(render);
     };
+    const visibility = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        if (!frame) frame = requestAnimationFrame(render);
+      } else {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    });
+    visibility.observe(canvas);
     resize.observe(canvas);
     window.addEventListener("pointerdown", press, { passive: true });
-    frame = requestAnimationFrame(render);
+    // A tile can start just outside the viewport. Paint once before the
+    // visibility observer pauses it so the frozen preview has real pixels.
+    sizeCanvas();
+    render(performance.now());
     return () => {
       cancelAnimationFrame(frame);
+      visibility.disconnect();
       resize.disconnect();
       window.removeEventListener("pointerdown", press);
     };
