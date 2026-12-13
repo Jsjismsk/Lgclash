@@ -54,7 +54,6 @@ export function Profiles({ client, add, view, editOverrides }: {
   }, []);
   useBack(menu || removing ? dismiss : undefined);
   const profiles = status.profiles;
-  const frozen = locked || status.phase === "running";
   const updating = busy === "refreshAllProfiles";
 
   return (
@@ -67,13 +66,13 @@ export function Profiles({ client, add, view, editOverrides }: {
               aria-label={t("更新所有配置", "Update all profiles")}
               aria-busy={updating}
               className="px-3! text-download"
-              disabled={!profiles.length || frozen}
+              disabled={!profiles.length || locked}
               onClick={() => void run({ action: "refreshAllProfiles" })}
             >
               {updating ? <LatticeLoader /> : <RefreshCw />}
             </GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
-            <GlassDropdownMenuTrigger asChild disabled={frozen}>
+            <GlassDropdownMenuTrigger asChild disabled={locked}>
               <GlassButtonGroupItem aria-label={t("添加配置", "Add profile")} className="px-3!">
                 <Plus />
               </GlassButtonGroupItem>
@@ -113,9 +112,9 @@ export function Profiles({ client, add, view, editOverrides }: {
                     aria-label={`${t("使用", "Use")} ${item.name}${item.overridden ? t("，已覆写", ", overrides active") : ""}`}
                     aria-pressed={selected}
                     className="min-w-0! flex-1 justify-start! px-3!"
-                    disabled={frozen && !selected}
+                    disabled={locked && !selected}
                     onClick={() => {
-                      if (!selected && !frozen) void run({ action: "selectProfile", id: item.id });
+                      if (!selected && !locked) void run({ action: "selectProfile", id: item.id });
                     }}
                   >
                     {selected ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}
@@ -125,7 +124,7 @@ export function Profiles({ client, add, view, editOverrides }: {
                     aria-label={`${t("同步", "Sync")} ${item.name}`}
                     aria-busy={syncing}
                     className="px-3! text-download"
-                    disabled={frozen}
+                    disabled={locked}
                     onClick={() => void run({ action: "refreshProfile", id: item.id })}
                   >
                     {syncing ? <LatticeLoader /> : <RefreshCw />}
@@ -143,14 +142,13 @@ export function Profiles({ client, add, view, editOverrides }: {
                   </GlassDropdownMenuItem>
                   <GlassDropdownMenuItem onSelect={() => view(item.id)}><FileCode2 />{t("查看原文", "View source")}</GlassDropdownMenuItem>
                   <GlassDropdownMenuSeparator />
-                  <GlassDropdownMenuItem destructive disabled={frozen} onSelect={() => setRemoving(item)}>
+                  <GlassDropdownMenuItem destructive disabled={locked} onSelect={() => setRemoving(item)}>
                     <Trash2 />{t("删除配置", "Delete profile")}
                   </GlassDropdownMenuItem>
                 </GlassDropdownMenuContent>
               </GlassDropdownMenu>
             );
           })}
-          {status.phase === "running" && <p className="hint">{t("断开代理后即可切换或修改配置。", "Disconnect to switch or edit profiles.")}</p>}
         </div>
       )}
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
@@ -159,6 +157,10 @@ export function Profiles({ client, add, view, editOverrides }: {
           <GlassDialogDescription>
             {t(`将从本机删除「${removing?.name}」的配置原文、覆写、订阅链接和节点选择。`,
               `This removes the profile, overrides, subscription link and proxy selections for “${removing?.name}” from this device.`)}
+            {status.phase === "running" && removing?.id === status.profile?.id && (
+              profiles.length === 1 ? t(" 删除后代理将停止。", " Removing the last profile stops the proxy.")
+                : t(" 删除后将自动切换配置并重启代理。", " The proxy will restart with another profile.")
+            )}
           </GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>{t("取消", "Cancel")}</GlassDialogClose>

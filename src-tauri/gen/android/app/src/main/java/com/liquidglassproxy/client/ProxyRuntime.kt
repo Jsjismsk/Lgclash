@@ -7,6 +7,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import mobilecore.Mobilecore
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.UUID
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
@@ -53,17 +54,21 @@ internal object ProxyRuntime {
         return JSObject().put("days", history.list(clear))
     }
 
-    fun resources(): JSObject = JSObject()
-        .put("geo", ResourceFiles.list(profiles.resourceHome()))
-        .put("providers", JSONArray(Mobilecore.resources()))
+    fun resources(context: Context): JSObject = ResourceFiles.list(context)
 
-    fun updateResource(context: Context, kind: String, name: String) {
+    fun updateResource(context: Context, kind: String, args: JSONObject) {
         if (kind == "Geo") {
-            editProfile { ResourceFiles.restore(context, resourceHome(), name) }
+            applyChange { restart ->
+                ResourceFiles.update(context, args.getJSONObject("options"), profiles.resourceHome()) {
+                    profiles.validateCurrent(service != null)
+                    restart()
+                }
+            }
         } else {
+            if (kind != "DNS") throw ProxyError("未知资源。")
             if (service == null) throw ProxyError("请先启动代理。")
             try {
-                Mobilecore.updateResource(kind, name)
+                Mobilecore.updateResource(kind, args.optString("name"))
             } catch (_: Exception) {
                 throw ProxyError("资源更新失败，请检查网络和配置。")
             }
@@ -96,12 +101,43 @@ internal object ProxyRuntime {
 
     fun profileSource(id: String): String = profiles.readSource(id)
 
-    fun <T> editProfile(action: ProfileStore.() -> T): T {
-        if (service != null || pending != null) throw ProxyError("请先断开代理再修改配置。")
+    fun <T> editProfile(action: ProfileStore.() -> T): T =
+        applyChange { restart -> profiles.edit(service != null, restart, action) }
+
+    // Downloads and validation happen with the current connection intact.
+    // Reuse the foreground service and its existing Android authorization.
+    // Both stores roll back their staged state before an exception reaches us.
+    private fun <T> applyChange(action: (restart: () -> Unit) -> T): T {
+        if (pending != null) throw ProxyError("代理正在启动，请稍后重试。")
         Mobilecore.cancelDelayTest("")
-        val result = profiles.action()
-        error = null
-        return result
+        val vpn = service
+        var restarting = false
+        try {
+            val result = action {
+                if (vpn != null && profiles.profile != null) {
+                    restarting = true
+                    closeSession(vpn, restarting = true)
+                    openSession(vpn)
+                }
+            }
+            // Deleting the last profile or restoring an empty backup is final
+            // only after the index commit succeeds.
+            if (vpn != null && profiles.profile == null) disconnect()
+            error = null
+            return result
+        } catch (failure: Exception) {
+            if (!restarting || vpn == null) throw failure
+            try {
+                closeSession(vpn, restarting = true)
+                openSession(vpn)
+            } catch (_: Exception) {
+                val message = "重启失败，已恢复原配置。请检查网络或系统代理授权后重新连接。"
+                disconnect(message)
+                throw ProxyError(message)
+            }
+            if (failure is ProxyError) throw failure
+            throw ProxyError("新配置启动失败，已恢复原连接。")
+        }
     }
 
     fun beginDelayTest(group: String, name: String): String {
@@ -151,7 +187,7 @@ internal object ProxyRuntime {
         try {
             checkNotNull(ContextCompat.startForegroundService(context, intent))
         } catch (_: Exception) {
-            throw ProxyError("无法启动代理服务，请回到应用前台并检查 VPN 权限。")
+            throw ProxyError("无法启动代理服务，请回到应用前台并检查系统代理权限。")
         }
         pending = id
         error = null
@@ -172,16 +208,11 @@ internal object ProxyRuntime {
             }
             service = vpn
             try {
-                vpn.open(profiles)
-                startedAt = System.currentTimeMillis()
-                history.start()
-                sample = worker.scheduleWithFixedDelay({
-                    if (service === vpn) runCatching { history.record(JSObject(Mobilecore.stats())) }
-                }, 15L, 15L, TimeUnit.SECONDS)
+                openSession(vpn)
             } catch (e: ProxyError) {
                 disconnect(e.message)
             } catch (_: Exception) {
-                disconnect("内核启动失败，请检查配置、网络及设备的 VPN 设置。")
+                disconnect("内核启动失败，请检查配置、网络及设备的系统代理设置。")
             }
         }
     }
@@ -196,21 +227,34 @@ internal object ProxyRuntime {
         pending = null
         error = reason
         val vpn = service ?: return
+        service = null
+        try {
+            closeSession(vpn, restarting = false)
+        } catch (_: Exception) {
+            error = "内核停止异常，已关闭系统代理。请重新打开应用。"
+        }
+    }
+
+    private fun openSession(vpn: ProxyVpnService) {
+        vpn.open(profiles)
+        startedAt = System.currentTimeMillis()
+        history.start()
+        sample = worker.scheduleWithFixedDelay({
+            if (service === vpn) runCatching { history.record(JSObject(Mobilecore.stats())) }
+        }, 15L, 15L, TimeUnit.SECONDS)
+    }
+
+    private fun closeSession(vpn: ProxyVpnService, restarting: Boolean) {
         sample?.cancel(false)
         sample = null
         if (startedAt != 0L) runCatching { history.record(JSObject(Mobilecore.stats())) }
         startedAt = 0L
-        service = null
         // Withdraw the VPN proxy before releasing its loopback port. In TUN
         // mode the core closes its duplicate descriptor during stop as well.
         try {
-            vpn.closeTunnel()
+            vpn.closeTunnel(restarting)
         } finally {
-            try {
-                Mobilecore.stop()
-            } catch (_: Exception) {
-                error = "内核停止异常，已关闭 VPN。请重新打开应用。"
-            }
+            Mobilecore.stop()
         }
     }
 }

@@ -1,19 +1,25 @@
 import { useEffect, useMemo, useState } from "react";
-import { AppWindow, Check, Search } from "lucide-react";
+import { AppWindow, Search } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
-import { OverrideFields, networkDefaults } from "@/OverrideFields";
+import { Category, Lines, MtuField, OptionList, OverrideFields, networkDefaults } from "@/OverrideFields";
 import { DetailHeader } from "@/Detail";
-import { android, request, trafficLabel, type NetworkSettings } from "@/proxy";
+import { android, request, trafficLabel, type NetworkSettings, type ProxyClient } from "@/proxy";
 import { Choices, Note, Toggle } from "@/SettingControls";
+import { notifyFailure, notifySaved } from "@/feedback";
 import { nativeMessage, t } from "@/locale";
 
 type AppEntry = { name: string; packageName: string; system: boolean; uid: number };
 type Editor = { value: NetworkSettings; update: (patch: Partial<NetworkSettings>) => void };
-const trafficDefaults = { tunEnabled: true, systemProxy: false, proxyPort: 7890 };
+const trafficDefaults = {
+  tunEnabled: true, systemProxy: false, proxyPort: 7890, tunStack: "gvisor", dnsHijack: false,
+  bypassPrivateRoute: false, routeAddress: "", routeExcludeAddress: "", proxyExclusions: "",
+  allowBypass: false, metered: true, congestionControl: "",
+} as const;
 const validPort = (port: number) => Number.isInteger(port) && port >= 1024 && port <= 65535;
 
-export function NetworkPanel({ access, back, running }: { access: boolean; back: () => void; running: boolean }) {
+export function NetworkPanel({ access, back, client }: { access: boolean; back: () => void; client: ProxyClient }) {
+  const running = client.status.phase === "running";
   const [saved, setSaved] = useState<NetworkSettings>();
   const [value, setValue] = useState<NetworkSettings>();
   const [busy, setBusy] = useState(false);
@@ -34,7 +40,7 @@ export function NetworkPanel({ access, back, running }: { access: boolean; back:
   const valid = value && (value.systemProxy
     ? value.systemProxySupported && validPort(value.proxyPort)
     : value.tunEnabled);
-  const canSave = valid && !running && !busy && JSON.stringify(saved) !== JSON.stringify(value);
+  const canSave = valid && !client.locked && !busy && JSON.stringify(saved) !== JSON.stringify(value);
   async function save() {
     if (!value || !canSave) return;
     setBusy(true);
@@ -42,10 +48,17 @@ export function NetworkPanel({ access, back, running }: { access: boolean; back:
       const next = await request<NetworkSettings>({ action: "setNetworkSettings", options: value });
       setValue(next);
       setSaved(next);
-      setMessage(t("已保存。网络设置将在下次连接时生效。", "Saved. Network settings apply on reconnect."));
+      setMessage("");
+      notifySaved(running ? t("代理已按新设置重启。", "Restarted with the new settings.")
+        : t("下次连接时生效。", "Applies on the next connection."));
     } catch (e) {
-      setMessage(typeof e === "string" ? nativeMessage(e) : t("保存失败，请检查设置。", "Check your selections, MTU and DNS address."));
-    } finally { setBusy(false); }
+      const error = typeof e === "string" ? nativeMessage(e) : t("保存失败，请检查设置。", "Check your settings.");
+      setMessage(error);
+      notifyFailure(error);
+    } finally {
+      await client.reload();
+      setBusy(false);
+    }
   }
   return <section className="page tools-page network-page" data-stagger="">
     <DetailHeader title={access ? t("访问控制", "App access") : t("高级配置", "Advanced")} back={back}>
@@ -54,9 +67,9 @@ export function NetworkPanel({ access, back, running }: { access: boolean; back:
         onClick={save}>{busy ? t("正在保存", "Saving") : t("保存", "Save")}</GlassButton>
     </DetailHeader>
     {!android ? <Note message={t("请在 Android 应用中管理网络设置。", "Manage network settings on Android.")} />
-      : running ? <Note message={t("断开代理后可以修改。", "Disconnect to edit these settings.")} />
-      : message && <Note message={message} retry={!value ? () => setRetry(n => n + 1) : undefined} />}
-    {value && saved && <div className="tool-fields network-options" inert={running || busy} data-stagger="">
+      : message ? <Note message={message} retry={!value ? () => setRetry(n => n + 1) : undefined} />
+      : running && <Note message={t("保存后将自动重启代理。", "Saving will restart the proxy.")} />}
+    {value && saved && <div className="tool-fields network-options" inert={client.locked || busy} data-stagger="">
       {access ? <Access value={value} update={update} /> : <Advanced value={value} saved={saved} update={update} />}
     </div>}
   </section>;
@@ -102,10 +115,10 @@ function Access({ value, update }: Editor) {
       }).catch(() => {});
     return () => { active = false; };
   }, [enabled, rows, icons, limit]);
-  function toggle(pkg: string) {
+  function toggle(pkg: string, checked: boolean) {
     const next = new Set(picked);
-    if (picked.has(pkg)) next.delete(pkg);
-    else next.add(pkg);
+    if (checked) next.add(pkg);
+    else next.delete(pkg);
     update({ packages: [...next] });
   }
   return <>
@@ -114,8 +127,8 @@ function Access({ value, update }: Editor) {
         choices={[["all", t("全部应用", "All")], ["only", t("仅所选", "Selected")], ["except", t("排除所选", "Exclude")]]}
         onChange={access => update({ access })} />
       <p className="hint">{value.access === "all" ? t("所选接管方式适用于本机其他所有应用。", "Apply the selected mode to all other apps on this device.")
-        : value.access === "only" ? t("仅选中的应用使用 VPN。", "Only selected apps use the VPN.")
-        : t("选中的应用绕过 VPN。", "Selected apps bypass the VPN.")}</p>
+        : value.access === "only" ? t("仅选中的应用使用代理。", "Only selected apps use the VPN.")
+        : t("选中的应用绕过代理。", "Selected apps bypass the VPN.")}</p>
       {!value.tunEnabled && <p className="hint">{t("仅开启了系统代理。范围内的应用如果忽略代理设置，仍会直连。",
         "Only the system proxy is on. Included apps can still connect directly if they ignore it.")}</p>}
     </div>
@@ -135,13 +148,10 @@ function Access({ value, update }: Editor) {
         : !rows.length ? <Note message={t("没有匹配的应用。", "No matching apps.")} />
         : <ul className="settings-list">
           {rows.slice(0, limit).map(({ name, packageName: pkg }) =>
-            <li key={pkg}><button type="button" className="settings-row" aria-pressed={picked.has(pkg)} onClick={() => toggle(pkg)}>
+            <li key={pkg}><div className="settings-row access-app">
               {icons[pkg] ? <img width={36} height={36} alt="" src={icons[pkg]} /> : <AppWindow size={36} strokeWidth={1.2} />}
-              <span className="min-w-0 flex-1 text-left"><span className="block truncate">{name}</span>
-                <span className="block truncate text-xs text-muted">{pkg}</span>
-              </span>
-              {picked.has(pkg) && <Check className="text-accent!" size={19} />}
-            </button></li>)}
+              <Toggle label={name || pkg} description={pkg} checked={picked.has(pkg)} set={checked => toggle(pkg, checked)} />
+            </div></li>)}
         </ul>}
       {rows.length > limit && <GlassButton material="tinted" className="bg-ice text-accent" onClick={() => setLimit(n => n + 40)}>{t("显示更多", "Show more")}</GlassButton>}
       <p className="hint">{t("仅列出系统允许查看的应用。共享同一 UID 的应用会使用相同规则。", "Only apps visible to Android are listed. Apps with a shared UID follow the same rule.")}</p>
@@ -160,7 +170,7 @@ function trafficHint({ tunEnabled, systemProxy, systemProxySupported }: NetworkS
     "TUN routes traffic from included apps. You can also enable the system proxy.");
   if (tunEnabled) return t("支持系统代理的应用可使用本机 HTTP 代理，其余流量由 TUN 接管。",
     "Compatible apps can use the local HTTP proxy. TUN handles the remaining traffic.");
-  return t("仍需 VPN 授权。仅支持系统代理的应用会通过代理发送 HTTP 和 HTTPS 请求。其他流量和系统 DNS 直连。",
+  return t("仍需系统代理授权。仅支持系统代理的应用会通过代理发送 HTTP 和 HTTPS 请求。其他流量和系统 DNS 直连。",
     "VPN permission is still required. Only apps that honor the HTTP proxy use it. Other traffic and system DNS go directly.");
 }
 
@@ -179,17 +189,43 @@ function TrafficControls({ value, update, saved }: AdvancedEditor) {
     <Toggle label={t("系统代理", "System proxy")} disabled={!systemProxySupported} checked={systemProxy}
       set={next => update({ systemProxy: next, proxyPort: !next && invalid ? saved.proxyPort : proxyPort })} />
     <p className="hint" role="status">{trafficHint(value)}</p>
-    {systemProxy && <div className="tool-field">
-      <label htmlFor="proxy-port" className="text-sm font-medium">{portLabel}</label>
-      <GlassInput id="proxy-port" aria-label={portLabel} aria-invalid={invalid} aria-describedby="port-help"
-        material="tinted" className="w-full bg-ice text-ink" start={<span className="tabular-nums">127.0.0.1:</span>}
-        inputMode="numeric" autoComplete="off" maxLength={5} value={String(proxyPort || "")}
-        clearLabel={t("清空端口", "Clear port")} placeholder="7890"
-        onValueChange={input => { if (/^\d*$/.test(input)) update({ proxyPort: Number(input) }); }} />
-      <p className="hint" id="port-help" role="status">{invalid
-        ? t("请输入 1024 到 65535 之间的端口号。", "Enter a port between 1024 and 65535.")
-        : t("仅限本机访问，不向局域网开放。", "Only accessible on this device.")}</p>
-    </div>}
+    {tunEnabled && <Category title={t("TUN 配置", "TUN settings")} summary={value.tunStack}>
+      <OptionList label={t("协议栈", "Stack")} value={value.tunStack}
+        choices={[["gvisor", "gVisor"], ["mixed", "Mixed"], ["system", "System"], ["mips", "MIPS"]]}
+        set={stack => update({ tunStack: stack as NetworkSettings["tunStack"] })} />
+      {value.tunStack === "mips" && <OptionList label={t("拥塞控制", "Congestion control")} value={value.congestionControl}
+        choices={[["", t("默认", "Default")], ["cubic", "CUBIC"], ["reno", "Reno"], ["bbr", "BBR"], ["bbr3", "BBR3"]]}
+        set={next => update({ congestionControl: next as NetworkSettings["congestionControl"] })} />}
+      <MtuField value={value} update={update} />
+      <Toggle label={t("DNS 劫持", "DNS hijacking")} checked={value.dnsHijack} set={dnsHijack => update({ dnsHijack })} />
+      <p className="hint">{t("将 TUN 内发往 53 端口的请求交给内置 DNS。", "Send DNS on port 53 through the built-in resolver.")}</p>
+      <Toggle label={t("绕过私有网段", "Bypass private routes")} checked={value.bypassPrivateRoute}
+        set={bypassPrivateRoute => update({ bypassPrivateRoute })} />
+      <Lines label={t("路由地址", "Included routes")} value={value.routeAddress} example={"0.0.0.0/0\n::/0"}
+        set={routeAddress => update({ routeAddress })} />
+      <Lines label={t("排除路由", "Excluded routes")} value={value.routeExcludeAddress} example="192.168.1.0/24"
+        set={routeExcludeAddress => update({ routeExcludeAddress })} />
+      <p className="hint">{t("每行一个 CIDR。路由地址留空时接管全部已启用的地址族，排除项优先。",
+        "One CIDR per line. Empty includes capture all enabled address families. Exclusions take priority.")}</p>
+    </Category>}
+    <Category title={t("系统代理配置", "System proxy settings")} summary={systemProxy ? "127.0.0.1" : undefined}>
+      <Toggle label={t("允许应用绕过代理", "Allow apps to bypass")} checked={value.allowBypass} set={allowBypass => update({ allowBypass })} />
+      {systemProxySupported && <Toggle label={t("标记为按流量计费", "Metered connection")} checked={value.metered} set={metered => update({ metered })} />}
+      {systemProxy && <div className="tool-field">
+        <label htmlFor="proxy-port" className="text-sm font-medium">{portLabel}</label>
+        <GlassInput id="proxy-port" aria-label={portLabel} aria-invalid={invalid} aria-describedby="port-help"
+          material="tinted" className="w-full bg-ice text-ink" start={<span className="tabular-nums">127.0.0.1:</span>}
+          inputMode="numeric" autoComplete="off" maxLength={5} value={String(proxyPort || "")}
+          clearLabel={t("清空端口", "Clear port")} placeholder="7890"
+          onValueChange={input => { if (/^\d*$/.test(input)) update({ proxyPort: Number(input) }); }} />
+        <p className="hint" id="port-help" role="status">{invalid
+          ? t("请输入 1024 到 65535 之间的端口号。", "Enter a port between 1024 and 65535.")
+          : t("仅限本机访问，不向局域网开放。", "Only accessible on this device.")}</p>
+        <Lines label={t("绕过域名", "Bypass domains")} example={"localhost\n*.example.com"} value={value.proxyExclusions}
+          set={proxyExclusions => update({ proxyExclusions })} />
+        <p className="hint">{t("每行一个域名，支持 * 通配符。仅影响遵循系统代理的应用。", "One domain per line. Use * as a wildcard. Applies to apps using the system proxy.")}</p>
+      </div>}
+    </Category>
   </section>;
 }
 
@@ -201,7 +237,7 @@ function Advanced({ value, update, saved }: AdvancedEditor) {
       <p className="hint">{t("默认沿用订阅设置，单份配置的覆写优先。",
         "Subscription settings apply by default. Profile overrides take priority.")}</p>
     </div>
-    <OverrideFields value={value} update={update} tunEnabled={value.tunEnabled} />
+    <div className="tool-fields override-groups"><OverrideFields value={value} update={update} /></div>
     <div className="tool-field">
       <Toggle label={t("局域网直连", "Direct LAN access")} checked={value.bypassLan} set={bypassLan => update({ bypassLan })} />
       <p className="hint">{t("在规则模式下优先直连 IPv4 和 IPv6 内网地址。", "Prioritize local IPv4 and IPv6 addresses in Rule mode.")}</p>

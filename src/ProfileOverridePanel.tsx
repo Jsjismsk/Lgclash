@@ -8,7 +8,7 @@ import { request, type ProfileOverrides, type ProxyClient } from "@/proxy";
 import { Note } from "@/SettingControls";
 
 type Snapshot = { options: ProfileOverrides; effective: EffectiveSettings };
-const defaults: ProfileOverrides = { ...networkDefaults, sniffer: "profile", dnsMode: "profile", yaml: "" };
+const defaults: ProfileOverrides = { ...networkDefaults, sniffer: "profile", yaml: "" };
 const keys = Object.keys(defaults) as (keyof ProfileOverrides)[];
 
 export function ProfileOverridePanel({ id, back, client }: { id: string; back: () => void; client: ProxyClient }) {
@@ -19,16 +19,16 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
   const [failure, setFailure] = useState("");
   const [retry, setRetry] = useState(0);
   const page = useRef<HTMLElement>(null);
-  const running = status.phase === "running";
-  const disabled = locked || running;
+  const disabled = locked;
   const dirty = saved && draft && keys.some(key => draft[key] !== saved.options[key]);
   useEffect(() => {
     let active = true;
     setFailure("");
     void request<Snapshot>({ action: "profileOverrides", id }).then(data => {
       if (!active) return;
-      setSaved(data);
-      setDraft(data.options);
+      const options = { ...defaults, ...data.options };
+      setSaved({ ...data, options });
+      setDraft(options);
     }).catch(e => {
       if (active) setFailure(typeof e === "string" ? nativeMessage(e)
         : t("无法读取配置覆写。", "Could not load profile overrides."));
@@ -63,15 +63,15 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
               <FileSliders size={18} aria-hidden />
               <strong className="truncate">{name}</strong>
             </div>
-            <p className="hint">{running
-              ? t("断开代理后可编辑这份配置的覆写。", "Disconnect to edit this profile’s overrides.")
-              : t("覆写仅用于这份配置，更新订阅后仍保留。", "Overrides apply only to this profile and survive refreshes.")}
+            <p className="hint">{status.phase === "running" && id === status.profile?.id
+              ? t("保存后自动重启代理，订阅更新时保留覆写。", "Saving restarts the proxy. Overrides survive subscription updates.")
+              : t("仅用于这份配置，订阅更新时保留覆写。", "Overrides apply only to this profile and survive refreshes.")}
             </p>
           </div>
-          <div className="tool-fields" inert={disabled} data-stagger="">
-            <OverrideFields value={draft} update={update} effective={saved.effective} />
+          <div className="tool-fields override-groups" inert={disabled} data-stagger="">
+            <OverrideFields value={draft} update={update} local={{ value: draft, update, effective: saved.effective }} />
           </div>
-          <details className="override-yaml" open={!!saved.options.yaml}>
+          <details className="override-yaml">
             <summary className="flex cursor-pointer items-center justify-between gap-2">
               <span className="font-semibold">{t("高级 YAML 覆写", "YAML overrides")}</span>
               <ChevronDown size={18} aria-hidden />

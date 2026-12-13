@@ -62,9 +62,6 @@ internal object BackupFiles {
                 save(context.contentResolver, uri, password, data)
                 invoke.resolve(JSObject().put("count", profiles.getJSONArray("profiles").length()))
             } else {
-                if (stats().getString("phase") !in setOf("stopped", "error")) {
-                    throw ProxyError("请先断开代理再恢复。")
-                }
                 invoke.resolve(preview(context.contentResolver, uri, password))
             }
         }
@@ -129,13 +126,10 @@ internal object BackupFiles {
         val item = take(args.getString("token"))
         if (args.getBoolean("confirm")) {
             if (item == null) throw ProxyError("备份预览已过期，请重新选择文件。")
-            // The proxy may have started after the picker returned. Recheck on
-            // its own queue, then switch the index only after all YAML validates.
+            // Validate all profiles before replacing settings or the active tunnel.
             editProfile {
                 try {
-                    restore(item.profiles, item.network) { commit ->
-                        NetworkSettings.replaceForRestore(context, item.network, commit)
-                    }
+                    restore(item.profiles, item.network)
                 } catch (_: Exception) {
                     throw ProxyError("恢复失败，已保留原配置。请检查备份内容与可用空间。")
                 }

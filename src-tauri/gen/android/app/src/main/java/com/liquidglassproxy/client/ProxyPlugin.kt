@@ -66,7 +66,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     @Command
     fun setNetworkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val options = invoke.getArgs().getJSONObject("options")
-        editProfile { NetworkSettings.write(app, options) }
+        editProfile { setNetwork(options) }
         invoke.resolve(currentNetworkSettings())
     }
 
@@ -77,15 +77,15 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
 
     @Command
     fun resources(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        invoke.resolve(resources())
+        invoke.resolve(resources(app))
     }
 
     @Command
     fun updateResource(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
         val kind = args.getString("kind")
-        updateResource(app, kind, args.getString("name"))
-        invoke.resolve(if (kind == "DNS") JSObject() else resources())
+        updateResource(app, kind, args)
+        invoke.resolve(if (kind == "DNS") JSObject() else resources(app))
     }
 
     @Command
@@ -254,7 +254,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
                 if (consent == null) requestNotifications(invoke)
                 else startActivityForResult(invoke, consent, "onVpnConsent")
             } catch (_: Exception) {
-                invoke.reject("系统无法请求 VPN 权限，请检查设备的 VPN 设置。")
+                invoke.reject("系统无法请求代理权限，请检查设备的系统代理设置。")
             }
         }
     }
@@ -262,7 +262,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     @ActivityCallback
     private fun onVpnConsent(invoke: Invoke, result: ActivityResult) {
         if (result.resultCode != Activity.RESULT_OK) {
-            invoke.reject("未授权 VPN，请允许系统建立 VPN 连接后重试。")
+            invoke.reject("未授权系统代理，请允许系统建立代理连接后重试。")
             return
         }
         requestNotifications(invoke)

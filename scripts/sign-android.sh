@@ -13,7 +13,7 @@ if [[ ! -r "$keys/release.p12" || ! -r "$keys/store.pass" ]]; then
 fi
 
 cd "$out"
-for asset in Country.mmdb GeoSite.dat; do
+for asset in GeoIP.dat GeoSite.dat LoyalGeoSite.dat; do
     unzip -p app-universal-release-unsigned.apk "assets/geo/$asset.gzip" | gzip -t
 done
 "$tools/zipalign" -c -P 16 4 app-universal-release-unsigned.apk

@@ -357,6 +357,7 @@ export default function WarpText({ text }) {
     typography.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
     window.addEventListener('resize', stop);
     canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('glass-capture', draw);
     document.addEventListener('visibilitychange', stop);
     reduced.addEventListener('change', stop);
     container.addEventListener('click', play);
@@ -368,12 +369,13 @@ export default function WarpText({ text }) {
       document.removeEventListener('visibilitychange', stop);
       reduced.removeEventListener('change', stop);
       canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('glass-capture', draw);
       stop();
     };
   }, [text]);
 
   return (
-    <span ref={containerRef} className="warp-text" data-glass-skip="">
+    <span ref={containerRef} className="warp-text" data-glass-skip="lens">
       <span className="warp-text__label">{text}<span aria-hidden="true" className="warp-text__baseline" /></span>
     </span>
   );

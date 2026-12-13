@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "@/App";
+import { SaveFeedback } from "@/feedback";
 import { AppearanceProvider } from "@/theme/appearance";
 import { Background } from "@/theme/Background";
 import "./index.css";
@@ -10,6 +11,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     <AppearanceProvider>
       <Background />
       <App />
+      <SaveFeedback />
     </AppearanceProvider>
   </React.StrictMode>,
 );

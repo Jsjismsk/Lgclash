@@ -88,7 +88,7 @@ func (e *stagedEndpoint) Attach(dispatcher stack.NetworkDispatcher) {
 // Android owns the routes and supplies an existing TUN. Use Mihomo's packet
 // handler directly: its standalone Android listener also needs privileged
 // access to /data/system/packages.xml, which VpnService apps don't have.
-func openDevice(fd int, ipv6 bool, mtu int, dnsEnabled bool) (*vpnDevice, error) {
+func openDevice(fd int, ipv6 bool, mtu int, dnsEnabled bool, settings networkOptions) (*vpnDevice, error) {
 	handler, err := sing.NewListenerHandler(sing.ListenerConfig{
 		Tunnel:    tunnel.Tunnel,
 		Type:      C.TUN,
@@ -125,6 +125,9 @@ func openDevice(fd int, ipv6 bool, mtu int, dnsEnabled bool) (*vpnDevice, error)
 	for i, ip := range servers {
 		targets[i] = netip.AddrPortFrom(netip.MustParseAddr(ip), 53)
 	}
+	if dnsEnabled && settings.DNSHijack {
+		targets = append(targets, netip.AddrPortFrom(netip.IPv4Unspecified(), 53))
+	}
 	iface, err := tun.New(opts)
 	if err != nil {
 		_ = unix.Close(dup)
@@ -137,14 +140,23 @@ func openDevice(fd int, ipv6 bool, mtu int, dnsEnabled bool) (*vpnDevice, error)
 		return nil, errors.New("missing with_gvisor build tag")
 	}
 	staged := &stagedTun{packetTun: packet}
-	stack, err := tun.NewStack("gvisor", tun.StackOptions{
-		Context:         context.Background(),
-		Tun:             staged,
-		TunOptions:      opts,
-		UDPTimeout:      sing.UDPTimeout,
-		ICMPTimeout:     sing.ICMPTimeout,
-		Logger:          log.SingLogger,
-		InterfaceFinder: sing_tun.DefaultInterfaceFinder,
+	driver := settings.TunStack
+	if driver == "" {
+		driver = "gvisor"
+	}
+	var input tun.Tun = iface
+	if driver == "gvisor" {
+		input = staged
+	}
+	stack, err := tun.NewStack(driver, tun.StackOptions{
+		Context:              context.Background(),
+		Tun:                  input,
+		TCPCongestionControl: settings.CongestionControl,
+		TunOptions:           opts,
+		UDPTimeout:           sing.UDPTimeout,
+		ICMPTimeout:          sing.ICMPTimeout,
+		Logger:               log.SingLogger,
+		InterfaceFinder:      sing_tun.DefaultInterfaceFinder,
 		Handler: requestListener{&sing_tun.ListenerHandler{
 			ListenerHandler: handler,
 			Inet4Address:    opts.Inet4Address,
@@ -162,7 +174,9 @@ func openDevice(fd int, ipv6 bool, mtu int, dnsEnabled bool) (*vpnDevice, error)
 		return nil, err
 	}
 	resolver.AddSystemDnsBlacklist(servers...)
-	staged.endpoint.LinkEndpoint.Attach(staged.endpoint.dispatcher)
+	if staged.endpoint != nil {
+		staged.endpoint.LinkEndpoint.Attach(staged.endpoint.dispatcher)
+	}
 	return &vpnDevice{iface: iface, stack: stack, dns: servers}, nil
 }
 

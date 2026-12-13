@@ -62,6 +62,7 @@ func TestNetworkPlanDefaults(t *testing.T) {
 		"address6": "fdfe:dcba:9876::1", "prefix6": float64(126), "dns6": "fdfe:dcba:9876::2",
 		"mtu": float64(1500), "ipv6": true, "dnsIpv6": false, "dnsEnabled": true,
 		"dnsMode": "redir-host", "concurrent": false, "sniffer": false,
+		"dnsUseHosts": true, "dnsUseSystemHosts": true, "dnsRespectRules": false, "dnsPreferH3": false,
 	}
 	if got := readPlan(t, sample, defaults); !maps.Equal(got, want) {
 		t.Fatalf("unexpected defaults: %v", got)

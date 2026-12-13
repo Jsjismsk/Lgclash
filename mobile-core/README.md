@@ -13,9 +13,9 @@ mise exec -- ./build-android.sh
 
 ## 运行约定
 
-- 一个进程只运行一个 Mihomo 实例。先停止代理再校验新配置。
+- 一个进程只运行一个 Mihomo 实例。连接期间的候选配置在 Android 私有校验进程解析，通过后再重建连接。
 - 接受含节点或提供器的 Mihomo YAML。提供器支持内联数据或 HTTPS，单次下载限制为 16 MiB。应用接管监听端口、控制器、证书信任、TUN 和运行模式。没有规则时使用 `MATCH,GLOBAL`。
-- Android 使用同一条 `VpnService` 会话。`tunEnabled` 默认开启，`systemProxy` 默认关闭，至少开启一项。这两个开关和 `proxyPort` 均由应用管理。订阅或覆写无法增加监听端口。
+- Android 使用同一条 `VpnService` 会话。`tunEnabled` 默认开启，`systemProxy` 默认关闭，至少开启一项。这两个开关和 `proxyPort` 均由应用管理。订阅和 YAML 无法增加监听端口。用户可在 DNS 表单单独指定本机 TCP/UDP 监听地址和非特权端口，停止代理时同步关闭。
 - 启用 TUN 时，IPv4 使用 `172.19.0.1/30` 和虚拟 DNS `172.19.0.2`。启用 IPv6 后，同一接口增加 `fdfe:dcba:9876::1/126` 与 `::/0`，IPv6 DNS 地址为 `fdfe:dcba:9876::2`。关闭 IPv6 时不放行该地址族。MTU 默认 1500，可在 1280 到 9000 之间设置，Android 与 Go 使用同一值。Go 使用复制的文件描述符，Kotlin 保留原描述符。应用通过 `VpnService.protect` 保护外连套接字。
 - Android 10 起可通过 [setHttpProxy](https://developer.android.com/reference/android/net/VpnService.Builder#setHttpProxy%28android.net.ProxyInfo%29) 为 VPN 内应用提供系统 HTTP 代理。启动前 `ReserveProxy` 先绑定 `127.0.0.1` 上的 TCP 端口（默认 7890，允许 1024–65535）。`Start` 使用 Mihomo 的 HTTP 和 CONNECT 处理器。Kotlin 在停止或启动失败时关闭 VPN 描述符并调用 `Stop`，回收 TUN、监听端口和客户端连接。访问控制限定 VPN 适用范围，本机其他应用仍可主动连接回环端口。
 - 仅开启系统代理时，Android 用 `172.19.0.1/32` 建立会话，不添加默认路由或虚拟 DNS，允许两族流量使用原网络。Go 跳过 TUN 协议栈。应用可以忽略系统代理，系统 DNS 查询不会进入 TUN 请求日志。
@@ -30,12 +30,9 @@ mise exec -- ./build-android.sh
 
 ## 内置分流数据
 
-Android 在校验新配置前，将 `app/src/main/assets/geo/` 下的数据库解压到候选配置的私有目录。旧配置启动时只补齐缺失的文件。为了保留 gzip 文件原名，Android 资源使用 `.gzip` 扩展名。
+设置中的资源页可以选择 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 或 [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)，也可以为 GeoIP.dat 和 GeoSite.dat 填写自定义 HTTPS 直链。两套内置资源均可离线切换。本版本两份 GeoIP.dat 的 SHA-256 相同，打包时共用一个副本。Android 资源使用 `.gzip` 扩展名保留压缩内容。
 
-- [GeoSite.dat](https://github.com/MetaCubeX/meta-rules-dat/tree/7861fb5f47989d7d3b438d78cd139c5e28fd3a7b) 提供域名分类。
-- [IP Geolocation by DB-IP](https://db-ip.com/) 提供 2026 年 12 月版 [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite)，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可。国家库不含特殊分组，使用该库时顶层和子规则中的 `GEOIP,private`、`SRC-GEOIP,private` 交由 Mihomo 的 LAN 匹配器处理。其他非国家标签需要对应的专用数据。
-
-数据库随版本更新。更新文件时同步核对 `geodata_test.go` 和 Android `ResourceFiles.kt` 中的原始文件 SHA-256、来源和许可说明。显式设置 `geodata-mode: true` 的配置仍使用 Mihomo 的 GeoIP.dat 机制。
+所有配置使用同一套分流数据库。下载新版时，应用先在独立目录校验格式，项目发布文件还要核对上游 SHA-256。配置校验和代理重启成功后再提交资源版本。Mihomo 从当前配置目录读取 DAT 文件，启动时清理旧的分类缓存。更新内置数据时同步核对 `geodata_test.go` 和 Android `ResourceFiles.kt` 中的原始文件 SHA-256、来源和许可说明。
 
 ## 验证范围
 

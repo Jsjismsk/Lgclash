@@ -304,11 +304,20 @@ function play(
   running?.end()
 
   // A picture of the page, the field alone, as it is now.
-  const skip = (el: Element) => el.hasAttribute('data-glass-skip') || !!options.skip?.(el)
+  // Elements marked "lens" stay out of local reflections but belong in the
+  // full page picture. This includes the wallpaper and the page heading.
+  const skip = (el: Element) => {
+    const scope = el.getAttribute('data-glass-skip')
+    return (scope !== null && scope !== 'lens') || !!options.skip?.(el)
+  }
   /** An icon or an image was not ready when the picture was taken, and has loaded since. */
   let stale = false
   const take = () => {
     stale = false
+    // WebGL's default framebuffer can be discarded after a composite.
+    document.querySelectorAll('[data-glass-skip="lens"] canvas').forEach(canvas => {
+      canvas.dispatchEvent(new Event('glass-capture'))
+    })
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.fillStyle = surfaceColorOf(document.body)
     ctx.fillRect(0, 0, w, h)

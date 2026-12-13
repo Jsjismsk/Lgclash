@@ -693,6 +693,8 @@ const DotGrid = ({
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    const capture = () => render(performance.now());
+    canvas.addEventListener('glass-capture', capture);
 
     resize();
     wake();
@@ -716,6 +718,7 @@ const DotGrid = ({
     return () => {
       cancelAnimationFrame(raf);
       if (pulse) clearInterval(pulse);
+      canvas.removeEventListener('glass-capture', capture);
       resizeObserver.disconnect();
       visibilityObserver.disconnect();
       window.removeEventListener('pointermove', onMove);
@@ -731,7 +734,7 @@ const DotGrid = ({
   }, [fallback, autoPulse]);
 
   return (
-    <div aria-hidden="true" data-glass-skip="" className={`dot-grid ${className}`.trim()} style={style}>
+    <div aria-hidden="true" data-glass-skip="lens" className={`dot-grid ${className}`.trim()} style={style}>
       <canvas key={fallback ? "2d" : "webgl2"} ref={canvasRef} className="dot-grid__canvas" />
     </div>
   );

@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
@@ -42,6 +43,7 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 	if err != nil {
 		return nil, err
 	}
+	configureGeoData(raw, home)
 	if _, err := os.Stat(filepath.Join(home, "Country.mmdb")); err == nil && !raw.GeodataMode {
 		useLocalAddressRules(raw.Rule)
 		for _, rules := range raw.SubRules {
@@ -74,7 +76,7 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 	if err != nil {
 		return nil, errProfile
 	}
-	if cfg.DNS.Enable && !validUpstreams(cfg.DNS) {
+	if cfg.DNS.Enable && !validUpstreams(cfg.DNS, opts.listenAddress()) {
 		release(cfg)
 		return nil, errNetwork
 	}
@@ -88,7 +90,8 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 
 // Check after parsing so plain, encrypted and policy-specific DNS endpoints
 // cannot point back to either virtual TUN address.
-func validUpstreams(c *config.DNS) bool {
+func validUpstreams(c *config.DNS, listen string) bool {
+	endpoint, _ := netip.ParseAddrPort(listen)
 	sets := [][]dns.NameServer{c.NameServer, c.DefaultNameserver, c.Fallback, c.DirectNameServer, c.ProxyServerNameserver}
 	for _, policies := range [][]dns.Policy{c.NameServerPolicy, c.ProxyServerPolicy} {
 		for _, policy := range policies {
@@ -97,15 +100,21 @@ func validUpstreams(c *config.DNS) bool {
 	}
 	for _, servers := range sets {
 		for _, server := range servers {
-			host, _, err := net.SplitHostPort(server.Addr)
+			host, port, err := net.SplitHostPort(server.Addr)
 			if err != nil {
 				u, err := url.Parse(server.Addr)
 				if err != nil || u.Host == "" {
 					continue
 				}
-				host = u.Hostname()
+				host, port = u.Hostname(), u.Port()
 			}
-			if addr, err := netip.ParseAddr(host); err == nil && !validDNS(addr) {
+			addr, err := netip.ParseAddr(host)
+			if err == nil && !validDNS(addr) {
+				return false
+			}
+			portNumber, _ := strconv.Atoi(port)
+			if endpoint.IsValid() && portNumber == int(endpoint.Port()) &&
+				(addr.Unmap() == endpoint.Addr().Unmap() || strings.EqualFold(strings.TrimSuffix(host, "."), "localhost")) {
 				return false
 			}
 		}
@@ -165,6 +174,17 @@ func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
 	}
 	dst.DNS = src.DNS
 	dst.DNS.Listen, dst.DNS.ListenRoutingMark = "", 0
+	if dst.DNS.Enable && opts.listenAddress() != "" && opts.SystemProxy {
+		addr, err := netip.ParseAddrPort(opts.listenAddress())
+		if err != nil || (addr.Addr().Unmap().String() == "127.0.0.1" && int(addr.Port()) == opts.ProxyPort) {
+			return nil, errNetwork
+		}
+	}
+	if opts.TunEnabled {
+		if _, err := opts.routes(src.IPv6, src.DNS.Enable, src.DNS.IPv6); err != nil {
+			return nil, err
+		}
+	}
 	dst.IPv6 = src.IPv6
 	dst.DNS.IPv6 = src.IPv6 && src.DNS.IPv6
 	if !dst.DNS.IPv6 {
@@ -198,6 +218,9 @@ func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
 		}
 		dst.Rule = append(local, dst.Rule...)
 	}
+	// Explicit rules precede even LAN bypass and a YAML replacement of rules.
+	dst.Rule = append(lines(opts.PrependRules), dst.Rule...)
+	dst.Rule = append(lines(opts.Overrides.PrependRules), dst.Rule...)
 	return dst, nil
 }
 

@@ -84,7 +84,7 @@ export function Background() {
   const scene = background === "photo" ? null : { name: background, dark, colors, full: intensity === 100 };
 
   return (
-    <div className="app-background" data-glass-skip="" data-effect={background} aria-hidden="true" style={{ opacity }}>
+    <div className="app-background" data-glass-skip="lens" data-effect={background} aria-hidden="true" style={{ opacity }}>
       {!scene ? (photo && <img src={photo} alt="" />) :
         !motion || reduceMotion ? <Still {...scene} /> :
         <Suspense key={background} fallback={<Still {...scene} />}>

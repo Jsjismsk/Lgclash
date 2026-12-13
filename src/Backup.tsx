@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArchiveRestore, FileDown, FolderOpen, LockKeyhole, ShieldCheck } from "lucide-react";
 import { DetailHeader } from "@/Detail";
 import { t } from "@/locale";
-import { android, request, type Stats } from "@/proxy";
+import { android, request } from "@/proxy";
 import { applyPreferences, collectPreferences, parsePreferences } from "@/backupPreferences";
 import { useAppearance } from "@/theme/appearance";
 import LatticeLoader from "@/components/LatticeLoader";
@@ -74,9 +74,6 @@ export function Backup({ back }: { back: () => void }) {
         setNotice("cancelled" in result ? t("已取消保存。", "Save canceled.") :
           t(`已加密保存 ${result.count} 份配置和应用设置。`, "Encrypted backup saved."));
       } else {
-        const { phase } = await request<Stats>({ action: "stats" });
-        if (!mounted.current) return;
-        if (phase !== "stopped" && phase !== "error") return setError(t("请先断开代理再恢复。", "Disconnect before restoring."));
         const result = await request<Preview | Cancelled>({ action: "readBackup", password });
         if ("cancelled" in result) return setNotice(t("已取消选择。", "Selection canceled."));
         if (!mounted.current) return discard(result.token);
@@ -136,8 +133,8 @@ export function Backup({ back }: { back: () => void }) {
         <p>{exporting
           ? t("包含订阅链接、配置原文、节点选择、主题和应用设置。请妥善保存文件和密码，忘记密码无法找回。",
             "Includes subscription links, profiles, selected nodes, theme and settings. Keep the file and password safe. Lost passwords cannot be recovered.")
-          : t("断开代理后，输入创建备份时的密码，再选择 .lscla 文件。确认前不会覆盖本机数据。",
-            "Disconnect, enter the backup password and select your .lscla file. Review the backup before replacing local data.")}</p>
+          : t("输入备份密码并选择 .lscla 文件。确认恢复后，已连接的代理会自动重启。",
+            "Enter your password and choose a .lscla file. Restoring restarts any active connection.")}</p>
       </GlassCard>
       <form className="block-section" noValidate autoComplete="off" onSubmit={event => {
         event.preventDefault();

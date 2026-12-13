@@ -34,7 +34,12 @@ pub enum Request {
     SetNetworkSettings { options: Value },
     Usage { clear: bool },
     Resources,
-    UpdateResource { kind: String, name: String },
+    UpdateResource {
+        kind: String,
+        #[serde(default)]
+        name: String,
+        options: Option<Value>,
+    },
     ExportBackup { password: String, settings: String },
     ReadBackup { password: String },
     FinishRestore { token: String, confirm: bool },
@@ -77,7 +82,10 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
         SetNetworkSettings { options } => ("setNetworkSettings", json!({ "options": options })),
         Usage { clear } => ("usage", json!({ "clear": clear })),
         Resources => ("resources", json!({})),
-        UpdateResource { kind, name } => ("updateResource", json!({ "kind": kind, "name": name })),
+        UpdateResource { kind, name, options } => (
+            "updateResource",
+            json!({ "kind": kind, "name": name, "options": options }),
+        ),
         ExportBackup { password, settings } => (
             "exportBackup",
             json!({ "password": password, "settings": settings }),

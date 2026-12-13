@@ -30,6 +30,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Mihomo's parser changes process-wide state. Never run it in the
+             same process as an active tunnel when previewing a configuration. -->
+        <provider
+            android:name=".ProfileValidationProvider"
+            android:authorities="${applicationId}.validation"
+            android:exported="false"
+            android:process=":validator" />
+
         <service
             android:name=".ProxyVpnService"
             android:exported="false"

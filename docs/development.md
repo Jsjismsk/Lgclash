@@ -46,13 +46,13 @@ mise exec -- pnpm android:release
 
 主页和取色预览共用 React Bits [Strands](../src/components/Strands.jsx)。点按光球可触发脉冲，连接后光带起伏和速度增加。切到后台或滚出视口时暂停绘制，系统开启减少动态效果时静止，WebGL2 不可用时显示同色系静态图形。
 
-[AnimatedContent](../src/components/AnimatedContent.tsx) 改编自 React Bits 的挂载动画。四个主页面、详情页及返回列表时，GSAP 让可见组件从下方依次上移淡入。底栏和全局背景保持挂载。开启系统减少动态效果后，页面直接显示。
+[AnimatedContent](../src/components/AnimatedContent.tsx) 改编自 React Bits 的挂载动画。四个主页面、详情页及返回列表时，Web Animations API 让可见组件从下方依次上移淡入。底栏和全局背景保持挂载。开启系统减少动态效果后，页面直接显示。
 
 策略组展开时，[AnimatedList](../src/components/AnimatedList.tsx) 使用 React Bits 的 `pop` 弹入效果。列表复用策略组的玻璃背景和现有节点按钮，只渲染可见行及附近的节点。滚动时新进入的行单独弹入，大幅跳转直接显示目标。切换节点和更新延迟不会重播列表动画。
 
 主页面和详情页标题使用 React Bits 的 `WarpText-JS-CSS`，共用一个 OGL 渲染器，进入页面时播放折射动画，再恢复为原生文字。没有 WebGL2 时，标题改用 CSS 动画。
 
-[背景目录](../src/theme/catalog.ts) 收录 [React Bits 免费背景](https://github.com/DavidHDev/react-bits/tree/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/content/Backgrounds) 中无需图片素材的 67 款。GridDistortion 依赖图片，未收录。GridMotion 用主题渐变色块，GridScan 已移除摄像头与远程模型加载。组件和两套明暗预览帧随应用分发，图库按需读取缩略图，全局只运行选中的一款。
+[背景目录](../src/theme/catalog.ts) 收录 [React Bits 免费背景](https://github.com/DavidHDev/react-bits/tree/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/content/Backgrounds) 中无需图片素材的 67 款。GridDistortion 依赖图片，未收录。GridMotion 用主题渐变色块，GridScan 已移除摄像头与远程模型加载。图库只挂载可见区域附近的效果，首帧合成前显示 LatticeLoader。关闭动效后保留按当前配色绘制的第一帧。
 
 [配色映射](../src/theme/effects.tsx) 将主色、辅助色和明暗模式传入组件。支持可变色带的组件接收完整色板，固定色位的组件按顺序取样。只有一种颜色时，程序按需补充同色系的高光和阴影。DotGrid 支持 Canvas 2D。AeroShards 和 ShapeWaves 优先使用 WebGPU，不可用时切换到 [Canvas 兼容动画](../src/theme/CanvasScene.tsx)。依赖 WebGL2 的背景在缺少支持时显示静态预览帧。
 
@@ -62,7 +62,7 @@ mise exec -- pnpm android:release
 
 性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。首页滑块有提示动画，整段测试的总帧数受页面内容和空闲时间影响。
 
-回归点击闪烁时，先轻触滑块停止提示动画，再录屏并逐帧检查。切换代理模式时滑块或断开按钮应保持原亮度，选节点时观察「测试延迟」，同步一份配置时观察其他配置行。点「更多」后当前配置名应始终可见。
+启动滑块静置时只在文字上缓慢扫光。检查拖动流畅度时应分别记录短拖回弹和滑到底确认的帧间隔。切换代理模式时滑块或断开按钮应保持原亮度，选节点时观察「测试延迟」，同步一份配置时观察其他配置行。点「更多」后当前配置名应始终可见。
 
 [Mihomo 源码与许可证](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) · [Tauri Android 环境配置](https://v2.tauri.app/start/prerequisites/#android)
 
@@ -75,7 +75,7 @@ mise exec -- pnpm android:release
 - 主题色可保留 1 至 7 种。点选色样，再点右侧色值打开玻璃卡片。用色相条选色，在二维面板调整饱和度和明度，也可以直接输入六位 HEX。点「应用」保存，点「取消」或返回放弃本次编辑。减号移除当前色，加号补入一个未使用的默认色。
 - 横向拖动色样调整顺序，第一格是主色。键盘可用 Alt 加左右方向键排序。选中辅助色后点「设为主色」，它会移到最前面。升级时，旧版自定义色会保留为主色。主页光带使用整套配色，文字和按钮会根据底色调整明度。
 - 安卓桌面、启动画面和「关于」使用固定的彩色玻璃中继环，保留透明背景。桌面底色由系统启动器决定。
-- 在「全部」查看完整图库、纯色和相册选项，或按精选、光影、流体、粒子、线条、数字六类筛选。图库上方可调整背景强度或关闭动效。系统开启减少动态效果时使用静态画面。
+- 图库直接列出全部背景、纯色和相册选项。图库上方可调整背景强度或关闭动效。系统开启减少动态效果时使用静态画面。
 - 相册选图通过系统选择器完成。应用只在本机保留一份压缩副本，不上传图片。更换图片会覆盖副本，移除图片不会删除相册原图。「恢复默认」保留图片供下次选用。
 
 ### 更新内嵌字体
@@ -91,14 +91,14 @@ python3 scripts/subset-font.py kai /path/to/LXGWWenKai-Regular.ttf
 ## 管理配置
 
 - 可以保存多份订阅。新增后自动启用，重复添加同一链接会更新并启用对应配置。点配置名称切换，节点选择独立保存。升级时沿用原有单份配置。
-- 断开代理后可以修改配置。点每一行的同步按钮单独更新，点顶部同步按钮更新全部。每份配置下载和校验成功后才替换本地副本。更新失败会保留原配置。
+- 运行中通过独立校验进程检查候选配置，校验通过后以原前台服务重建连接，启动失败时恢复原配置并尝试重新连接。点每一行的同步按钮单独更新，点顶部同步按钮更新全部。每份配置下载和校验成功后才替换本地副本。更新失败会保留原配置。
 - 行尾菜单提供「配置覆写」「查看原文」和「删除配置」。删除当前配置后自动启用列表中的第一份，删完最后一份后隐藏代理页。配置和订阅链接保存在应用私有的 `noBackupFilesDir`，未额外加密。原文可能含密钥，请勿分享。
 - 策略组按 YAML 顺序显示。配置中的 HTTPS 图标会在显示相应组时按需加载，加载失败或未指定时显示组类型图标。
 
 ## 配置覆写与 TUN
 
 - [配置覆写页](../src/ProfileOverridePanel.tsx) 使用稳定的订阅 ID。覆写与订阅原文分开保存，配置摘要只返回是否覆写及版本号。更新、恢复备份时先校验订阅和覆写，校验失败会保留原记录。修改覆写后刷新离线策略组并清空前端测速缓存。
-- [合并实现](../mobile-core/overrides.go) 按订阅、全局选项、单份 YAML、单份表单的顺序处理。跟随配置的表单字段不参与覆盖。映射按键递归合并，序列和标量替换，保留域名策略顺序。局域网直连在规则模式下前置私有地址规则，单份 YAML 显式替换规则列表时以新列表为准。
+- [合并实现](../mobile-core/overrides.go) 按订阅、全局选项、单份 YAML、单份表单的顺序处理。跟随配置的表单字段不参与覆盖。映射按键递归合并，序列和标量替换，保留域名策略顺序。局域网直连在规则模式下前置私有地址规则，单份 YAML 显式替换规则列表时以新列表为准。单份和全局前置规则依次插入最终列表头部。
 - YAML 上限 128 KiB。可写 `ipv6`、`tcp-concurrent`、`tun.mtu`、`dns`、`sniffer`、`hosts`、`rules`、`sub-rules`、`proxies`、`proxy-groups`、`proxy-providers` 和 `rule-providers`。端口、控制器、DNS 监听和其他 TUN 参数由应用管理。覆写中的凭据与原文一样需要妥善保管。
 - 旧版写入的默认 MTU 1500 在升级时转为跟随配置，其他已保存的 MTU 继续作为全局覆写。未设置 `tun.mtu` 时使用 1500。
 
@@ -106,4 +106,4 @@ python3 scripts/subset-font.py kai /path/to/LXGWWenKai-Regular.ttf
 
 在「代理」展开策略组后点「测试延迟」可测试组内的可用选项，点节点右侧波形或毫秒数可单独测试。使用 Mihomo 统一延迟，测试目标为 `https://www.gstatic.com/generate_204`，单节点默认超时 5 秒，可在高级配置中改为 3、10 或 15 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
 
-VPN 使用单个 TUN，按配置决定是否同时接管 IPv6。内置 GeoSite 和国家级 GeoIP 数据库，常规规则校验无需额外访问 GitHub。显式使用 `geodata-mode: true` 的 GeoIP 规则、ASN 数据和远程提供器仍可能需要联网下载。详见 [内核说明](../mobile-core/README.md)。
+VPN 使用单个 TUN，按配置决定是否同时接管 IPv6。内置两套 GeoSite 和 GeoIP 数据库，可在资源页离线切换。ASN 数据和远程提供器仍可能需要联网下载。详见 [内核说明](../mobile-core/README.md)。

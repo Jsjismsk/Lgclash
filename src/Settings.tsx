@@ -70,7 +70,7 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
   if (detail === "theme") return <ThemePanel back={back} />;
   if (detail === "backup") return <Backup back={back} />;
   if (detail === "access" || detail === "advanced") {
-    return <NetworkPanel access={detail === "access"} back={back} running={running || client.locked} />;
+    return <NetworkPanel access={detail === "access"} back={back} client={client} />;
   }
   if (entry) return (
     <section className="page tools-page" data-stagger="">
@@ -140,7 +140,7 @@ function About() {
         <p className="hint">Android {version} · Mihomo 1.19.35</p>
       </div>
       <GlassCard material="tinted" className="bg-ice p-5 text-sm leading-relaxed">
-        {t("VPN 在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。", "The VPN runs on this device. Removing a profile also deletes its link and configuration from app storage.")}
+        {t("代理在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。", "The VPN runs on this device. Removing a profile also deletes its link and configuration from app storage.")}
       </GlassCard>
       <GlassButton
         size="lg" material="tinted" className="w-full bg-glacier text-accent"

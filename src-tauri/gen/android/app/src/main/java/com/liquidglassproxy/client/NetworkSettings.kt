@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.Build
 import java.net.InetAddress
+import mobilecore.Mobilecore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -44,10 +45,22 @@ internal object NetworkSettings {
             val timeout = data.getInt("timeout")
             require(timeout in setOf(3, 5, 10, 15))
             val modes = ProxyModes(data::opt, systemProxySupported)
-            return fields(data, mtu).put("access", access).put("packages", JSONArray(packages))
+            val exclusions = listText(data, "proxyExclusions")
+            require(exclusions.lines().all { it.isEmpty() || it.matches(Regex("[a-zA-Z0-9*.-]{1,253}")) })
+            val result = fields(data, mtu).put("access", access).put("packages", JSONArray(packages))
                 .put("timeout", timeout).put("bypassLan", data.getBoolean("bypassLan"))
                 .put("tunEnabled", modes.tunEnabled).put("systemProxy", modes.systemProxy)
                 .put("proxyPort", modes.proxyPort)
+                .put("congestionControl", (data.opt("congestionControl") ?: "") as String)
+                .put("tunStack", (data.opt("tunStack") ?: "gvisor") as String)
+                .put("proxyExclusions", exclusions)
+                .put("routeAddress", listText(data, "routeAddress"))
+                .put("routeExcludeAddress", listText(data, "routeExcludeAddress"))
+            for (key in listOf("dnsHijack", "bypassPrivateRoute", "allowBypass", "metered")) {
+                result.put(key, (data.opt(key) ?: (key == "metered")) as Boolean)
+            }
+            Mobilecore.validateOptions(result.toString())
+            return result
         } catch (e: ProxyError) {
             throw e
         } catch (_: Exception) {
@@ -59,6 +72,14 @@ internal object NetworkSettings {
         (if (data.has(key)) data.get(key) as String else "profile").also {
             require(it in setOf("profile", "on", "off"))
         }
+
+    private fun listText(data: JSONObject, key: String): String {
+        val raw = (data.opt(key) ?: "") as String
+        require(raw.toByteArray().size <= 128 * 1024)
+        val lines = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        require(lines.size <= 2048 && lines.all { it.length <= 4096 })
+        return lines.joinToString("\n")
+    }
 
     private fun fields(data: JSONObject, mtu: Int): JSONObject {
         if (mtu != 0 && mtu !in 1280..9000) throw ProxyError("MTU 需在 1280 到 9000 之间。")
@@ -78,20 +99,32 @@ internal object NetworkSettings {
             }
             if (!valid) throw ProxyError("请输入有效的 IPv4 或 IPv6 DNS 地址。")
         }
-        return JSONObject().put("mtu", mtu).put("dns", dns)
+        val result = JSONObject().put("mtu", mtu).put("dns", dns)
             .put("concurrent", choice(data, "concurrent"))
             .put("ipv6", choice(data, "ipv6")).put("dnsIpv6", choice(data, "dnsIpv6"))
             .put("dnsEnabled", choice(data, "dnsEnabled"))
+        for (key in listOf("dnsUseHosts", "dnsUseSystemHosts", "dnsRespectRules", "dnsPreferH3")) {
+            result.put(key, choice(data, key))
+        }
+        for (key in listOf("dnsListen", "fakeIpFilter", "defaultNameserver", "nameserver",
+            "fallback", "proxyServerNameserver", "directNameserver", "prependRules")) {
+            result.put(key, listText(data, key))
+        }
+        for (key in listOf("dnsMode", "dnsCacheAlgorithm", "fakeIpFilterMode")) {
+            result.put(key, (data.opt(key) ?: "profile") as String)
+        }
+        require(result.toString().toByteArray().size <= 256 * 1024)
+        return result
     }
 
     fun overrides(data: JSONObject? = null): JSONObject {
         val input = data ?: JSONObject().put("mtu", 0).put("dns", "").put("dnsMode", "profile").put("yaml", "")
-        val mode = input.get("dnsMode") as String
-        require(mode in setOf("profile", "redir-host", "fake-ip"))
         val yaml = input.get("yaml") as String
         if (yaml.toByteArray().size > 128 * 1024) throw ProxyError("覆写内容不能超过 128 KB。")
-        return fields(input, input.getInt("mtu")).put("sniffer", choice(input, "sniffer"))
-            .put("dnsMode", mode).put("yaml", yaml.ifBlank { "" })
+        val result = fields(input, input.getInt("mtu")).put("sniffer", choice(input, "sniffer"))
+            .put("yaml", yaml.ifBlank { "" })
+        Mobilecore.validateOptions(result.toString())
+        return result
     }
 
     fun write(context: Context, data: JSONObject) {
@@ -120,6 +153,10 @@ internal object NetworkSettings {
         for (i in 0 until apps.length()) {
             val name = apps.getString(i)
             try {
+                // Some Android versions accept a missing package in Builder
+                // and silently drop it while constructing the UID ranges.
+                @Suppress("DEPRECATION")
+                context.packageManager.getApplicationInfo(name, 0)
                 if (mode == "only") builder.addAllowedApplication(name)
                 else builder.addDisallowedApplication(name)
                 applied++

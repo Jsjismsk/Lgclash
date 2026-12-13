@@ -592,7 +592,9 @@ export function GlassToast({ children, icon, className = '', ...rest }: GlassToa
       // At the bottom the newest stands on the toasts behind it: under the header of a list, 10 px over each in a pile.
       const behind = Math.max(0, (Number(region.style.getPropertyValue('--toast-count')) || 1) - 1)
       const y = side === 'top' ? box.top + height / 2 : region.hasAttribute('data-listed') ? box.top + HEAD + height / 2 : box.bottom - behind * 10 - height / 2
-      gatherPage({ x: box.left + box.width / 2, y }, { skip: (el) => el === region, haze: ARRIVE.haze })
+      const x = box.left + box.width / 2
+      const span = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))
+      gatherPage({ x, y }, { span, skip: (el) => el === region, haze: ARRIVE.haze })
     }, LEAD)
     // With the page leaning in, the toast waits for it; otherwise it comes at once.
     const wait = met ? LEAD + Math.round(GATHER.in * ARRIVE.wait) : 0

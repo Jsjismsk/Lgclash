@@ -152,9 +152,12 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 			resolver.DefaultService = ipv4AnswersOnly{resolver.DefaultService}
 		}
 		resolver.DefaultService = requestDNS{resolver.DefaultService}
+		if err = startDNSListener(network.listenAddress(), resolver.DefaultService); err != nil {
+			return err
+		}
 	}
 	if network.TunEnabled {
-		device, err = openDevice(int(fd), cfg.General.IPv6, int(cfg.General.Tun.MTU), cfg.DNS.Enable)
+		device, err = openDevice(int(fd), cfg.General.IPv6, int(cfg.General.Tun.MTU), cfg.DNS.Enable, network)
 		if err != nil {
 			return errors.New("无法启动 VPN 网络接口")
 		}
@@ -173,6 +176,7 @@ func Stop() {
 }
 
 func stopLocked(keepReservation bool) {
+	stopDNSListener()
 	resetHistory(false)
 	cancelDelayLocked()
 	defer guard.Store(nil)

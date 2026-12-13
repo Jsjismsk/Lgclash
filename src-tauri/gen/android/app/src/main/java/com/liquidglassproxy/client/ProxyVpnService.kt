@@ -38,20 +38,32 @@ class ProxyVpnService : VpnService() {
     }
 
     internal fun open(profiles: ProfileStore) {
-        if (prepare(this) != null) throw ProxyError("VPN 授权已失效，请重新授权。")
+        if (prepare(this) != null) throw ProxyError("系统代理授权已失效，请重新授权。")
         if (tunnel != null) throw ProxyError("代理已启动。")
-        val network = NetworkSettings.read(this)
+        val network = profiles.networkSettings()
         AppDirectory.install(this)
         profiles.start(network, Protector { fd -> protect(fd.toInt()) }) { effective ->
             val builder = Builder().setSession("Liquid Glass Proxy")
+            if (network.optBoolean("allowBypass")) builder.allowBypass()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                builder.setMetered(network.optBoolean("metered", true))
+            }
             if (effective.getBoolean("tunEnabled")) {
                 // A disabled IPv6 family must not fall through outside the TUN.
                 builder.setMtu(effective.getInt("mtu"))
                     .addAddress(effective.getString("address"), effective.getInt("prefix"))
-                    .addRoute("0.0.0.0", 0)
                 if (effective.getBoolean("ipv6")) {
                     builder.addAddress(effective.getString("address6"), effective.getInt("prefix6"))
-                        .addRoute("::", 0)
+                }
+                val routes = effective.optJSONArray("routes")
+                if (routes == null) {
+                    builder.addRoute("0.0.0.0", 0)
+                    if (effective.getBoolean("ipv6")) builder.addRoute("::", 0)
+                } else {
+                    for (i in 0 until routes.length()) {
+                        val cidr = routes.getString(i)
+                        builder.addRoute(cidr.substringBefore('/'), cidr.substringAfter('/').toInt())
+                    }
                 }
                 if (effective.getBoolean("dnsEnabled")) {
                     builder.addDnsServer(effective.getString("dns"))
@@ -69,13 +81,15 @@ class ProxyVpnService : VpnService() {
                     throw ProxyError("系统代理需要 Android 10 或更高版本。")
                 }
                 try {
-                    builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", effective.getInt("proxyPort")))
+                    val exclusions = network.optString("proxyExclusions").lineSequence()
+                        .map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                    builder.setHttpProxy(ProxyInfo.buildDirectProxy("127.0.0.1", effective.getInt("proxyPort"), exclusions))
                 } catch (_: Exception) {
-                    throw ProxyError("无法设置系统代理，请检查设备的 VPN 设置。")
+                    throw ProxyError("无法设置系统代理，请检查设备的系统代理设置。")
                 }
             }
             NetworkSettings.applyAccess(this, builder, network)
-            val device = builder.establish() ?: throw ProxyError("无法建立 VPN，请检查是否有其他 VPN 正在运行。")
+            val device = builder.establish() ?: throw ProxyError("无法建立系统代理，请检查是否有其他代理正在运行。")
             tunnel = device
             plan = effective
             device.fd
@@ -96,7 +110,7 @@ class ProxyVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        ProxyRuntime.ended(this, "VPN 授权已撤销，请重新连接。")
+        ProxyRuntime.ended(this, "系统代理授权已撤销，请重新连接。")
     }
 
     override fun onDestroy() {
@@ -104,7 +118,7 @@ class ProxyVpnService : VpnService() {
         super.onDestroy()
     }
 
-    internal fun closeTunnel() {
+    internal fun closeTunnel(restarting: Boolean = false) {
         try {
             tunnel?.close()
         } catch (_: java.io.IOException) {
@@ -112,8 +126,10 @@ class ProxyVpnService : VpnService() {
         } finally {
             plan = null
             tunnel = null
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            if (!restarting) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
         }
     }
 

@@ -14,7 +14,6 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.UUID
-import java.util.zip.GZIPInputStream
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 
@@ -63,12 +62,15 @@ private data class Profile(
 // index commit, so a failed download or validation leaves every entry intact.
 internal class ProfileStore(context: Context) {
     private val app = context.applicationContext
-    private val assets = context.assets
     private val root = File(context.noBackupFilesDir, "profiles").apply { mkdirs() }
     private val pointer = AtomicFile(File(root, "current.json"))
     private var entries = emptyList<Profile>()
     private var current: Profile? = null
     private var legacyCache: String? = null
+    private var editing = false
+    private var liveValidation = false
+    private var stagedNetwork: JSONObject? = null
+    private var validated: Profile? = null
     var mode: String = "rule"
         private set
     val profile: JSONObject?
@@ -98,6 +100,82 @@ internal class ProfileStore(context: Context) {
         root.listFiles()?.filter { it.isDirectory && it.name !in retained }?.forEach { it.deleteRecursively() }
     }
 
+    // ProxyRuntime serializes this transaction. New directories and group
+    // caches are private until the tunnel has accepted the selected revision.
+    // On failure the old index, settings and profile files remain available.
+    fun <T> edit(live: Boolean, restart: () -> Unit, change: ProfileStore.() -> T): T {
+        check(!editing)
+        val previous = entries
+        val selected = current
+        val oldMode = mode
+        val oldCache = legacyCache
+        editing = true
+        liveValidation = live
+        try {
+            val result = change()
+            val network = stagedNetwork
+            if (network != null || current !== selected) {
+                if (current !== validated) validateCurrent(live)
+                if (live) restart()
+            }
+            val commit = {
+                if (entries !== previous || current !== selected || mode != oldMode) writeIndex(entries, current, mode)
+            }
+            if (network == null) commit() else NetworkSettings.replaceForRestore(app, network, commit)
+            discard(previous, entries)
+            return result
+        } catch (e: Exception) {
+            val failed = entries
+            entries = previous
+            current = selected
+            mode = oldMode
+            legacyCache = oldCache
+            discard(failed, previous)
+            throw e
+        } finally {
+            editing = false
+            liveValidation = false
+            stagedNetwork = null
+            validated = null
+        }
+    }
+
+    // Remove superseded files only after committing or abandoning the edit.
+    private fun discard(old: List<Profile>, retained: List<Profile>) {
+        if (old === retained) return
+        val folders = retained.associateBy { it.folder }
+        for (item in old) runCatching {
+            val kept = folders[item.folder]
+            if (kept == null) File(root, item.folder).deleteRecursively()
+            else if (kept.overrideRevision != item.overrideRevision) item.groupsFile(root).delete()
+        }
+    }
+
+    fun networkSettings(): JSONObject = stagedNetwork ?: NetworkSettings.read(app)
+
+    fun setNetwork(input: JSONObject) {
+        check(editing)
+        stagedNetwork = NetworkSettings.validate(input)
+    }
+
+    fun validateCurrent(live: Boolean) {
+        val item = current ?: return
+        val home = File(root, "${item.folder}/core")
+        installGeoData(home)
+        try {
+            validate(readSource(item.id), home, options(item), live)
+        } catch (_: Exception) {
+            throw ProxyError("当前配置与网络设置或分流资源不兼容。")
+        }
+    }
+
+    private fun validate(yaml: String, home: File, options: String? = null, live: Boolean = liveValidation): String =
+        when {
+            live -> validateWhileConnected(app, home, options)
+            options == null -> Mobilecore.validate(yaml, home.absolutePath)
+            else -> Mobilecore.validateNetwork(yaml, home.absolutePath, options)
+        }
+
     fun list(): JSONArray = JSONArray(entries.map { it.summary() })
 
     fun resourceHome(): File? = active?.let { File(it, "core") }
@@ -120,7 +198,8 @@ internal class ProfileStore(context: Context) {
 
     // Build every profile in a fresh directory. Imported metadata never supplies
     // a file path, and the old index remains authoritative until the last write.
-    fun restore(snapshot: JSONObject, network: JSONObject, transaction: (commit: () -> Unit) -> Unit) {
+    fun restore(snapshot: JSONObject, network: JSONObject) {
+        setNetwork(network)
         val list = snapshot.getJSONArray("profiles")
         val selected = snapshot.requiredString("id")
         val nextMode = snapshot.requiredString("mode")
@@ -128,7 +207,6 @@ internal class ProfileStore(context: Context) {
         require(list.length() <= MAX_BACKUP_PROFILES)
         val staged = mutableListOf<File>()
         val ids = mutableSetOf<String>()
-        val previous = entries
         try {
             val next = List(list.length()) { i ->
                 val record = list.getJSONObject(i)
@@ -153,15 +231,12 @@ internal class ProfileStore(context: Context) {
                 item
             }
             require(if (next.isEmpty()) selected.isEmpty() else selected in ids)
-            transaction { persist(next, next.find { it.id == selected }, nextMode) }
+            persist(next, next.find { it.id == selected }, nextMode)
         } catch (e: Exception) {
             staged.forEach { it.deleteRecursively() }
             throw e
         }
         legacyCache = null
-        // A cleanup failure cannot undo a committed restore. Startup also
-        // removes revisions which are no longer referenced by current.json.
-        previous.forEach { runCatching { File(root, it.folder).deleteRecursively() } }
     }
 
     private fun JSONObject.requiredString(key: String) = get(key) as String
@@ -178,7 +253,7 @@ internal class ProfileStore(context: Context) {
         return File(folder, "config.yaml").readText()
     }
 
-    private fun options(item: Profile, network: JSONObject = NetworkSettings.read(app)) =
+    private fun options(item: Profile, network: JSONObject = networkSettings()) =
         JSONObject(network.toString()).put("overrides", item.overrides).toString()
 
     // The editor never receives the merged subscription or its account data.
@@ -203,7 +278,7 @@ internal class ProfileStore(context: Context) {
         val home = File(root, "${item.folder}/core")
         installGeoData(home)
         val groups = try {
-            Mobilecore.validateNetwork(readSource(id), home.absolutePath, options(next))
+            validate(readSource(id), home, options(next))
         } catch (_: Exception) {
             throw ProxyError("覆写无效，请检查 YAML、规则、DNS 和 MTU。仅支持路由相关配置。")
         }
@@ -216,7 +291,7 @@ internal class ProfileStore(context: Context) {
             next.groupsFile(root).delete()
             throw ProxyError("无法保存配置覆写。")
         }
-        item.groupsFile(root).delete()
+        validated = next
     }
 
     fun activate(id: String) = persist(entries, find(id))
@@ -286,7 +361,6 @@ internal class ProfileStore(context: Context) {
         } finally {
             if (entries.none { it.folder == candidate.name }) candidate.deleteRecursively()
         }
-        previous?.let { File(root, it.folder).deleteRecursively() }
     }
 
     private fun saveValidated(item: Profile, yaml: String, network: JSONObject) {
@@ -294,25 +368,25 @@ internal class ProfileStore(context: Context) {
         val home = File(folder, "core")
         check(home.mkdirs())
         installGeoData(home)
-        val groups = try {
-            JSONArray(Mobilecore.validate(yaml, home.absolutePath))
+        File(folder, "config.yaml").writeText(yaml)
+        try {
+            validate(yaml, home)
         } catch (_: Exception) {
             throw ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
         }
-        val effective = if (item.overrides == null) groups else try {
-            JSONArray(Mobilecore.validateNetwork(yaml, home.absolutePath, options(item, network)))
+        val effective = try {
+            validate(yaml, home, options(item, network))
         } catch (_: Exception) {
             throw ProxyError("更新后的配置与覆写不兼容，已保留原配置。")
         }
-        File(folder, "config.yaml").writeText(yaml)
-        item.groupsFile(root).replace(effective.toString())
+        item.groupsFile(root).replace(effective)
+        validated = item
     }
 
     fun remove(id: String) {
-        val deleted = find(id)
+        find(id)
         val remaining = entries.filterNot { it.id == id }
         persist(remaining, if (current?.id == id) remaining.firstOrNull() else current)
-        File(root, deleted.folder).deleteRecursively()
     }
 
     fun updateMode(value: String) = persist(entries, current, value)
@@ -381,6 +455,7 @@ internal class ProfileStore(context: Context) {
 
     fun testDelay(group: String, name: String): String {
         val folder = active ?: throw ProxyError("请先导入配置。")
+        installGeoData(File(folder, "core"))
         Mobilecore.configureNetwork(options(checkNotNull(current)))
         return Mobilecore.startDelayTest(
             File(folder, "config.yaml").readText(),
@@ -435,40 +510,19 @@ internal class ProfileStore(context: Context) {
         }
     }
 
-    // ParseRawConfig eagerly fetches missing databases, before the VPN can
-    // connect. Seed each staged profile before validation and support upgrades.
-    private fun installGeoData(home: File) {
-        for (name in listOf("GeoSite.dat", "Country.mmdb")) {
-            val file = File(home, name)
-            if (file.isFile) continue
-            if (name == "Country.mmdb" && File(home, "geoip.metadb").isFile) continue
-            val target = AtomicFile(file)
-            try {
-                val out = target.startWrite()
-                try {
-                    // Android's resource merger strips the .gz suffix and
-                    // inflates the data. The .gzip assets stay byte-for-byte intact.
-                    assets.open("geo/$name.gzip").use { source ->
-                        GZIPInputStream(source).use { it.copyTo(out) }
-                    }
-                    target.finishWrite(out)
-                } catch (error: Exception) {
-                    target.failWrite(out)
-                    throw error
-                }
-            } catch (_: IOException) {
-                throw ProxyError("无法写入内置分流数据库，请检查可用存储空间。")
-            }
-        }
-    }
+    private fun installGeoData(home: File) = ResourceFiles.install(app, home)
 
     private fun persist(next: List<Profile>, selected: Profile?, nextMode: String = mode) {
-        val index = JSONObject().put("mode", nextMode).put("id", selected?.id)
-            .put("profiles", JSONArray(next.map { it.record() }))
-        pointer.replace(index.toString())
+        if (!editing) writeIndex(next, selected, nextMode)
         entries = next
         current = selected
         mode = nextMode
+    }
+
+    private fun writeIndex(next: List<Profile>, selected: Profile?, nextMode: String) {
+        val index = JSONObject().put("mode", nextMode).put("id", selected?.id)
+            .put("profiles", JSONArray(next.map { it.record() }))
+        pointer.replace(index.toString())
     }
 
     private fun AtomicFile.replace(data: String) {

@@ -1,4 +1,5 @@
-import { t } from "@/locale";
+import { nativeMessage, t } from "@/locale";
+import { notifyFailure, notifySaved } from "@/feedback";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -87,10 +88,24 @@ export type NetworkOverrides = {
   concurrent: OverrideChoice;
   mtu: number;
   dns: string;
+  dnsMode: "profile" | "fake-ip" | "redir-host";
+  dnsListen: string;
+  dnsUseHosts: OverrideChoice;
+  dnsUseSystemHosts: OverrideChoice;
+  dnsRespectRules: OverrideChoice;
+  dnsPreferH3: OverrideChoice;
+  dnsCacheAlgorithm: "profile" | "arc" | "lru";
+  fakeIpFilter: string;
+  fakeIpFilterMode: "profile" | "blacklist" | "whitelist" | "rule";
+  defaultNameserver: string;
+  nameserver: string;
+  fallback: string;
+  proxyServerNameserver: string;
+  directNameserver: string;
+  prependRules: string;
 };
 export type ProfileOverrides = NetworkOverrides & {
   sniffer: OverrideChoice;
-  dnsMode: "profile" | "fake-ip" | "redir-host";
   yaml: string;
 };
 export type NetworkSettings = NetworkOverrides & TrafficSettings & {
@@ -99,6 +114,15 @@ export type NetworkSettings = NetworkOverrides & TrafficSettings & {
   packages: string[];
   bypassLan: boolean;
   timeout: number;
+  congestionControl: "" | "cubic" | "reno" | "bbr" | "bbr3";
+  tunStack: "gvisor" | "system" | "mixed" | "mips";
+  dnsHijack: boolean;
+  bypassPrivateRoute: boolean;
+  routeAddress: string;
+  routeExcludeAddress: string;
+  allowBypass: boolean;
+  metered: boolean;
+  proxyExclusions: string;
 };
 
 type Query =
@@ -108,7 +132,10 @@ type Query =
   | { action: "requestApps"; uids: number[] }
   | { action: "usage"; clear: boolean }
   | { action: "setNetworkSettings"; options: NetworkSettings }
-  | { action: "updateResource"; kind: "Geo" | "DNS" | "Proxy" | "Rule"; name: string }
+  | { action: "updateResource"; kind: "DNS"; name: string }
+  | { action: "updateResource"; kind: "Geo"; options: {
+      source: "meta" | "loyal" | "custom"; ipUrl: string; siteUrl: string; download: boolean;
+    } }
   | { action: "exportBackup"; password: string; settings: string }
   | { action: "readBackup"; password: string }
   | { action: "finishRestore"; token: string; confirm: boolean }
@@ -175,9 +202,23 @@ export function useProxy(trafficVisible: boolean) {
       const next = await request<Status>(command);
       setStatus(next);
       if (next.warning) setError(next.warning);
+      if (command.action !== "start" && command.action !== "stop") {
+        const applied = next.phase === "running" && (!("id" in command) ||
+          command.id === next.profile?.id || command.action === "removeProfile");
+        notifySaved(next.warning ? nativeMessage(next.warning) : applied
+          ? t("当前连接已应用新配置。", "The active connection is using the updated settings.")
+          : t("配置已更新。", "Profile updated."));
+      }
       return true;
     } catch (cause) {
-      setError(typeof cause === "string" ? cause : "操作失败，请重试。");
+      const message = typeof cause === "string" ? cause : "操作失败，请重试。";
+      if (command.action === "setProfileOverrides") notifyFailure(nativeMessage(message));
+      setError(message);
+      if (command.action !== "setMode" && command.action !== "selectProxy") {
+        // A failed restart can restore the previous connection with a fresh start time.
+        const restored = await request<Status>({ action: "status" }).catch(() => undefined);
+        if (restored) setStatus(restored);
+      }
       return false;
     } finally {
       pending.current = false;

@@ -13,16 +13,23 @@ import (
 )
 
 type overrideFields struct {
-	IPv6, DNSIPv6, DNSEnabled, Concurrent, Sniffer string
-	DNSMode, DNS                                   string
-	MTU                                            int
+	IPv6, DNSIPv6, DNSEnabled, Concurrent, Sniffer                string
+	DNSMode, DNS                                                  string
+	DNSListen, DNSUseHosts, DNSUseSystemHosts                     string
+	DNSRespectRules, DNSPreferH3, DNSCacheAlgorithm               string
+	FakeIPFilter, FakeIPFilterMode, DefaultNameserver             string
+	Nameserver, Fallback, ProxyServerNameserver, DirectNameserver string
+	PrependRules                                                  string
+	MTU                                                           int
 }
 
 type networkOptions struct {
 	overrideFields
-	BypassLAN, TunEnabled, SystemProxy bool
-	ProxyPort                          int
-	Overrides                          struct {
+	BypassLAN, TunEnabled, SystemProxy                             bool
+	ProxyPort                                                      int
+	TunStack, CongestionControl, RouteAddress, RouteExcludeAddress string
+	DNSHijack, BypassPrivateRoute                                  bool
+	Overrides                                                      struct {
 		overrideFields
 		YAML string
 	}
@@ -35,7 +42,8 @@ var errNetwork = errors.New("无效的网络设置")
 var errPatch = errors.New("覆写内容无效或包含不支持的配置项")
 
 func (f overrideFields) valid() bool {
-	for _, mode := range []string{f.IPv6, f.DNSIPv6, f.DNSEnabled, f.Concurrent, f.Sniffer} {
+	for _, mode := range []string{f.IPv6, f.DNSIPv6, f.DNSEnabled, f.Concurrent, f.Sniffer,
+		f.DNSUseHosts, f.DNSUseSystemHosts, f.DNSRespectRules, f.DNSPreferH3} {
 		switch mode {
 		case "", "profile", "on", "off":
 		default:
@@ -56,7 +64,7 @@ func (f overrideFields) valid() bool {
 			return false
 		}
 	}
-	return true
+	return f.validDNSFields()
 }
 
 func validDNS(addr netip.Addr) bool {
@@ -72,6 +80,19 @@ func readOptions(options string) (networkOptions, error) {
 		(!o.TunEnabled && !o.SystemProxy) || o.ProxyPort < 1024 || o.ProxyPort > 65535 ||
 		!o.Overrides.valid() || len(o.Overrides.YAML) > 128<<10 {
 		return networkOptions{}, errNetwork
+	}
+	switch o.CongestionControl {
+	case "", "cubic", "reno", "bbr", "bbr3":
+	default:
+		return networkOptions{}, errNetwork
+	}
+	switch o.TunStack {
+	case "", "gvisor", "mixed", "system", "mips":
+	default:
+		return networkOptions{}, errNetwork
+	}
+	if _, err := o.routes(true, false, false); err != nil {
+		return networkOptions{}, err
 	}
 	return o, nil
 }
@@ -107,14 +128,22 @@ func NetworkPlan(text, options string) (result string, err error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := json.Marshal(map[string]any{
+	plan := map[string]any{
 		"tunEnabled": o.TunEnabled, "systemProxy": o.SystemProxy, "proxyPort": o.ProxyPort,
 		"ipv6": raw.IPv6, "dnsIpv6": raw.DNS.Enable && raw.DNS.IPv6,
 		"dnsEnabled": raw.DNS.Enable, "dnsMode": raw.DNS.EnhancedMode.String(),
+		"dnsUseHosts": raw.DNS.UseHosts, "dnsUseSystemHosts": raw.DNS.UseSystemHosts,
+		"dnsRespectRules": raw.DNS.RespectRules, "dnsPreferH3": raw.DNS.PreferH3,
 		"mtu": raw.Tun.MTU, "sniffer": raw.Sniffer.Enable, "concurrent": raw.TCPConcurrent,
 		"address": vpnAddr, "prefix": vpnPrefix, "dns": vpnDNS,
 		"address6": vpnAddr6, "prefix6": vpnPrefix6, "dns6": vpnDNS6,
-	})
+	}
+	if routes, err := o.routes(raw.IPv6, raw.DNS.Enable, raw.DNS.IPv6); err != nil {
+		return "", err
+	} else if o.TunEnabled && routes != nil {
+		plan["routes"] = routes
+	}
+	data, err := json.Marshal(plan)
 	return string(data), err
 }
 
@@ -174,6 +203,28 @@ func (f overrideFields) overlay(root *yaml.Node) error {
 		dns["fallback"] = []string{}
 	}
 	put(dns, "enable", f.DNSEnabled)
+	put(dns, "use-hosts", f.DNSUseHosts)
+	put(dns, "use-system-hosts", f.DNSUseSystemHosts)
+	put(dns, "respect-rules", f.DNSRespectRules)
+	put(dns, "prefer-h3", f.DNSPreferH3)
+	for key, value := range map[string]string{
+		"cache-algorithm": f.DNSCacheAlgorithm, "fake-ip-filter-mode": f.FakeIPFilterMode,
+	} {
+		if value != "" && value != "profile" {
+			dns[key] = value
+		}
+	}
+	for key, value := range map[string]string{
+		"fake-ip-filter": f.FakeIPFilter, "default-nameserver": f.DefaultNameserver,
+		"nameserver": f.Nameserver, "fallback": f.Fallback, "proxy-server-nameserver": f.ProxyServerNameserver,
+		"direct-nameserver": f.DirectNameserver,
+	} {
+		if value == "[]" {
+			dns[key] = []string{}
+		} else if items := lines(value); len(items) > 0 {
+			dns[key] = items
+		}
+	}
 	if len(dns) > 0 {
 		values["dns"] = dns
 	}

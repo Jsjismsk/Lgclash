@@ -76,3 +76,59 @@
 :lang(en) .network-page header h1 { font-size: min(var(--text-xl), 7vw); }
 .network-page [role="radio"] { font-size: min(var(--text-md), 5vw); }
 :lang(en) .overrides [role="radio"] { font-size: min(var(--text-sm), 3.8vw); }
+
+.override-groups { gap: 10px; }
+.override-section {
+  min-width: 0;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--color-list) 74%, transparent);
+}
+.override-summary {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  min-height: 54px;
+}
+.override-summary svg { color: var(--color-chevron); }
+.override-summary[aria-expanded="true"] svg { transform: rotate(180deg); }
+.override-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 17px;
+  padding: 14px 16px 20px;
+  border-top: 1px solid var(--color-rule);
+}
+.override-content h2 { padding-top: 4px; color: var(--color-accent); }
+.override-content [data-theme] label span { color: var(--color-ink); font-size: var(--text-15); }
+.override-switch { display: grid; gap: 3px; }
+.override-switch + .override-switch { border-top: 1px solid var(--color-rule); padding-top: 12px; }
+.override-switch button, .override-lines button { min-height: 34px; }
+.override-lines { display: grid; min-width: 0; gap: 6px; }
+.override-lines textarea, .override-rule input {
+  width: 100%;
+  min-width: 0;
+  color: var(--color-ink);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--color-paper) 72%, transparent);
+  border: 1px solid var(--color-rule);
+  padding: 10px 12px;
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  resize: vertical;
+  user-select: text;
+}
+.override-rule {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 36px 36px;
+}
+.override-rule button { min-height: 44px; display: grid; place-items: center; color: var(--color-accent); }
+.override-rule button:disabled { opacity: .3; }
+.access-app > div, .access-app label { flex: 1; min-width: 0; }
+.access-app [data-theme] { min-width: 0; }
+.access-app label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.access-app label > span:first-child { color: var(--color-ink); font-size: var(--text-sm); }
+.access-app label > span:last-child { color: var(--color-muted); }
