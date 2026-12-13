@@ -355,14 +355,13 @@ function setup(gl) {
   return { program, loc };
 }
 
-// Keep one compiled shader across quick tab switches. Detached orbs have
-// no animation frames or DOM listeners and expire after ten seconds.
+// Reuse the drawing buffer and program across tab switches while the app is visible.
 let spare;
 function acquire() {
   if (spare) {
     const surface = spare;
     spare = undefined;
-    clearTimeout(surface.timeout);
+    document.removeEventListener('visibilitychange', releaseHiddenSurface);
     if (!surface.gl.isContextLost()) return surface;
   }
   const canvas = document.createElement('canvas');
@@ -385,13 +384,19 @@ function dispose(surface) {
   gl.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
+function releaseHiddenSurface() {
+  if (document.hidden && spare) {
+    document.removeEventListener('visibilitychange', releaseHiddenSurface);
+    dispose(spare);
+  }
+}
+
 function release(surface) {
   surface.canvas.remove();
   if (surface.gl.isContextLost()) return;
-  if (spare || !surface.pipeline) return dispose(surface);
-  surface.canvas.width = 1;
+  if (spare || !surface.pipeline || document.hidden) return dispose(surface);
   spare = surface;
-  surface.timeout = setTimeout(() => dispose(surface), 10000);
+  document.addEventListener('visibilitychange', releaseHiddenSurface);
 }
 
 function configure(gl, loc, p) {

@@ -61,7 +61,7 @@ type Command =
   | { action: "setProfileOverrides"; id: string; options: ProfileOverrides }
   | { action: "importProfile"; url: string }
   | { action: "selectProxy"; group: string; name: string }
-  | { action: "setMode"; mode: Mode };
+  | { action: "setMode"; mode: Mode; compact?: boolean };
 
 const initial: Status = {
   phase: "stopped",
@@ -155,6 +155,12 @@ export function useProxy(trafficVisible: boolean) {
     setBusy(command);
     setError("");
     try {
+      if (command.action === "setMode") {
+        // Changing the routing mode leaves the groups and their selections intact.
+        const { mode } = await request<Pick<Status, "mode">>({ ...command, compact: true });
+        setStatus(old => old && ({ ...old, mode }));
+        return true;
+      }
       if (command.action === "selectProxy") {
         // The native selector validates and persists the change. Keep untouched
         // groups referentially stable, even for profiles with thousands of nodes.

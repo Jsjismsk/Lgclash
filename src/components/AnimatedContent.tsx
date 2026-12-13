@@ -1,15 +1,19 @@
 // React Bits AnimatedContent, adapted for route mounts in a scrolling WebView.
-// See THIRD_PARTY_NOTICES.txt. No ScrollTrigger or idle scroll listeners needed.
+// See THIRD_PARTY_NOTICES.txt.
 import { useLayoutEffect, useRef, type HTMLAttributes } from "react";
-import { gsap } from "gsap";
 
 type Props = HTMLAttributes<HTMLDivElement> & {
   initialScrollTop?: number;
   distance?: number;
   duration?: number;
-  ease?: string;
   stagger?: number;
 };
+
+// GSAP's power3.out is a quartic ease-out. Sample the same curve for the
+// compositor, including on older WebViews without CSS linear() easing.
+const curve = Array.from({ length: 49 }, (_, i) => 1 - (1 - i / 48) ** 4);
+const easing = `linear(${curve.map(n => n.toFixed(6)).join(",")})`;
+const nativeEasing = CSS.supports("animation-timing-function", easing);
 
 // Only split layout groups. A control and its glass, text and icons move together.
 function items(container: Element): Element[] {
@@ -19,7 +23,7 @@ function items(container: Element): Element[] {
 }
 
 export default function AnimatedContent({
-  initialScrollTop = 0, distance = 100, duration = 0.8, ease = "power3.out", stagger = 0.08,
+  initialScrollTop = 0, distance = 100, duration = 0.8, stagger = 0.08,
   ...props
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -40,22 +44,29 @@ export default function AnimatedContent({
     });
     if (!targets.length) return;
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo(targets, { y: distance, autoAlpha: 0 }, {
-        y: 0, autoAlpha: 1, duration, ease,
-        stagger: { amount: Math.min(0.4, stagger * (targets.length - 1)) },
-        clearProps: "transform,opacity,visibility",
-      });
-    }, el);
-    const finish = () => ctx.revert();
+    const keyframes = (nativeEasing ? [0, 1] : curve).map(progress => ({
+      transform: `translateY(${distance * (1 - progress)}px)`,
+      opacity: progress,
+    }));
+    const gap = Math.min(stagger * 1000, 400 / Math.max(1, targets.length - 1));
+    const animations: Animation[] = [];
+    targets.forEach((target, i) => {
+      const delay = gap * i;
+      animations.push(target.animate(keyframes, {
+        duration: duration * 1000, easing: nativeEasing ? easing : "linear", delay, fill: "backwards",
+      }));
+      // Keep controls waiting for their entrance out of hit testing and focus.
+      if (delay) animations.push(target.animate([{ visibility: "hidden" }, { visibility: "hidden" }], delay));
+    });
+    const finish = () => animations.forEach(animation => animation.cancel());
     reduced.addEventListener("change", finish, { once: true });
     document.addEventListener("visibilitychange", finish, { once: true });
     return () => {
       reduced.removeEventListener("change", finish);
       document.removeEventListener("visibilitychange", finish);
-      ctx.revert();
+      finish();
     };
-  }, [distance, duration, ease, stagger]);
+  }, [distance, duration, stagger]);
 
   return <div ref={ref} {...props} />;
 }

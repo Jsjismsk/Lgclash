@@ -1,3 +1,5 @@
+import { glassOutputs } from './glass-output'
+
 type Box = { x: number; y: number; w: number; h: number }
 type Drawable = HTMLImageElement | HTMLCanvasElement | HTMLVideoElement
 /** A box's corners: one length when the four are alike, else each corner's two radii, clockwise from the top left. */
@@ -81,6 +83,7 @@ const verdicts = new WeakMap<Drawable, { key: string; ok: boolean }>()
  * tried once on a 1×1 canvas first. `key` is whatever makes it a different picture.
  */
 function isClean(source: Drawable, key = '') {
+  if (source instanceof HTMLCanvasElement && glassOutputs.has(source)) return true
   const known = verdicts.get(source)
   if (known && known.key === key) return known.ok
   let ok = false
@@ -200,8 +203,10 @@ function drawSvg(ctx: CanvasRenderingContext2D, svg: SVGSVGElement, color: strin
     clone.setAttribute('width', String(box.w))
     clone.setAttribute('height', String(box.h))
     clone.style.color = color
-    const image = new Image()
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`
+    const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(clone))}`
+    // Remounting a tab creates new SVG elements for the same icons. Reuse
+    // the decoded pixels and their readback verdict when the full SVG matches.
+    const image = imageCopy(src)
     entry = { key, image }
     svgCache.set(svg, entry)
   }
@@ -486,6 +491,7 @@ function drawText(
   lang: string | undefined,
   isVisible: (rect: DOMRect) => boolean,
   range: Range,
+  metricsByFont: Map<string, TextMetrics>,
 ) {
   const raw = node.textContent ?? ''
   let text = raw.replace(/\s+/g, ' ').trim()
@@ -507,10 +513,14 @@ function drawText(
   ctx.textAlign = 'left'
   ctx.fillStyle = style.color
   ctx.textBaseline = 'alphabetic'
-  const metrics = ctx.measureText('Hgİş')
+  const fontKey = ctx.font + '/' + ctx.direction + '/' + ctx.letterSpacing
+  let metrics = metricsByFont.get(fontKey)
+  if (!metrics) {
+    metrics = ctx.measureText('Hgİş')
+    metricsByFont.set(fontKey, metrics)
+  }
   const ascent = metrics.fontBoundingBoxAscent
   const descent = metrics.fontBoundingBoxDescent
-  const space = ctx.measureText(' ').width
   // Fill each line with as many words as fit (a single line takes them all).
   const words = text.split(' ')
   let next = 0
@@ -528,7 +538,11 @@ function drawText(
     if (!line || !isVisible(rect)) return
     // A leading space takes room only after an inline neighbour (not at the start of a
     // block): then the line box is wider than its words, and the text starts further in.
-    const lead = i === 0 && !rtl && /^\s/.test(raw) && rect.width - ctx.measureText(line).width > space * 0.5 ? space : 0
+    let lead = 0
+    if (i === 0 && !rtl && /^\s/.test(raw)) {
+      const space = ctx.measureText(' ').width
+      if (rect.width - ctx.measureText(line).width > space * 0.5) lead = space
+    }
     const baseline = rect.top - originY + (rect.height - (ascent + descent)) / 2 + ascent
     ctx.fillText(line, rect.left - originX + lead, baseline)
   })
@@ -773,9 +787,9 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
     !region || (rect.right > region.left && rect.left < region.right && rect.bottom > region.top && rect.top < region.bottom)
   const lang = localeOf(document.documentElement.lang)
   const range = document.createRange()
+  const metricsByFont = new Map<string, TextMetrics>()
 
   const walk = (element: Element, parentOpacity: number, isDeferred = false, style = getComputedStyle(element), measured?: DOMRect) => {
-    if (skip?.(element)) return
     // (Each of these is read once: a computed value is worked out again on every read.)
     const display = style.display
     if (display === 'none' || style.visibility === 'hidden') return
@@ -800,6 +814,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
           children.push({ node, childStyle: null, layer: 1, z: 0 })
           continue
         }
+        if (skip?.(node)) continue
         const childStyle = getComputedStyle(node)
         // Most siblings on the way down to the region lie outside it, and nothing of such a box is
         // painted (see `walk`): it is left out here, before its place among its siblings is worked
@@ -821,7 +836,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         if (childStyle) walk(node as Element, opacity, false, childStyle, rect)
         else if (node.nodeType === Node.TEXT_NODE) {
           ctx.globalAlpha = opacity
-          drawText(ctx, node as Text, style, originX, originY, lang, intersects, range)
+          drawText(ctx, node as Text, style, originX, originY, lang, intersects, range, metricsByFont)
         }
       }
     }
@@ -969,7 +984,7 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
     drawChildren()
     if (clips) ctx.restore()
   }
-  walk(root, 1)
+  if (!skip?.(root)) walk(root, 1)
   for (let i = 0; i < deferred.length; i++) {
     if (pinnedIn) {
       const rect = deferred[i].element.getBoundingClientRect()

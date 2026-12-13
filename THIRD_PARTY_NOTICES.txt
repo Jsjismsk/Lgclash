@@ -70,7 +70,7 @@ https://github.com/bilalgursen/liquid-glass
 
 The home orb, page transitions, proxy lists, titles, backgrounds and profile
 sync indicators use React Bits components by David Haz (notice 256).
-AnimatedContent uses GSAP 3.15.1 for its entrance animation.
+AnimatedContent uses the Web Animations API with the original GSAP easing curve.
 Copyright 2008-2026, GreenSock. All rights reserved.
 https://gsap.com/standard-license
 

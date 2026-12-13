@@ -54,7 +54,11 @@ pub enum Request {
     SetAppearance { mode: String },
     Start,
     Stop,
-    SetMode { mode: String },
+    SetMode {
+        mode: String,
+        #[serde(default)]
+        compact: bool,
+    },
     SelectProxy { group: String, name: String },
     StartDelayTest { group: String, name: String },
     DelayResults { id: String },
@@ -104,7 +108,7 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
         SetAppearance { mode } => ("setAppearance", json!({ "mode": mode })),
         Start => ("start", json!({})),
         Stop => ("stop", json!({})),
-        SetMode { mode } => ("setMode", json!({ "mode": mode })),
+        SetMode { mode, compact } => ("setMode", json!({ "mode": mode, "compact": compact })),
         SelectProxy { group, name } => ("selectProxy", json!({ "group": group, "name": name })),
         StartDelayTest { group, name } => {
             ("startDelayTest", json!({ "group": group, "name": name }))

@@ -171,7 +171,7 @@ const createSurface = () => {
   canvas.setAttribute('aria-hidden', 'true');
   const options = { alpha: true, premultipliedAlpha: true, depth: false, antialias: false };
   if (!canvas.getContext('webgl2', options)) return null;
-  const renderer = new Renderer({ canvas, ...options });
+  const renderer = new Renderer({ canvas, width: 1, height: 1, ...options });
   const gl = renderer.gl;
   const texture = new Texture(gl, {
     generateMipmaps: false,
@@ -220,11 +220,20 @@ const createSurface = () => {
     const height = rect.height + 2 * pad;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const baseline = label.lastElementChild.getBoundingClientRect().top - rect.top;
-    renderer.dpr = dpr;
-    renderer.setSize(width, height);
+    const pixelsWide = Math.max(1, Math.floor(width * dpr));
+    const pixelsHigh = Math.max(1, Math.floor(height * dpr));
+    // Keep the default framebuffer between pages. Resizing it for every title
+    // synchronizes the Android GPU even when the previous title was the same size.
+    if (canvas.width < pixelsWide) canvas.width = pixelsWide;
+    if (canvas.height < pixelsHigh) canvas.height = pixelsHigh;
+    canvas.style.width = (canvas.width * width / pixelsWide) + 'px';
+    canvas.style.height = (canvas.height * height / pixelsHigh) + 'px';
+    gl.viewport(0, canvas.height - pixelsHigh, pixelsWide, pixelsHigh);
     canvas.style.left = canvas.style.top = -pad + 'px';
-    image.width = canvas.width;
-    image.height = canvas.height;
+    if (image.width !== pixelsWide) image.width = pixelsWide;
+    if (image.height !== pixelsHigh) image.height = pixelsHigh;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, pixelsWide, pixelsHigh);
     ctx.fillStyle = style.color;
     ctx.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
     ctx.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing;
@@ -239,7 +248,11 @@ const createSurface = () => {
     uniforms.uResolution.value.set([image.width, image.height]);
   }
 
-  return { canvas, uniforms, rasterize, draw: () => renderer.render({ scene: mesh }) };
+  function draw() {
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    mesh.draw();
+  }
+  return { canvas, uniforms, rasterize, draw };
 };
 
 export default function WarpText({ text }) {
@@ -324,8 +337,10 @@ export default function WarpText({ text }) {
         const click = clicks[slot];
         clickedAt[slot] = now;
         slot = (slot + 1) % clicks.length;
-        click[0] = (event.clientX - rect.left) / rect.width;
-        click[1] = 1 - (event.clientY - rect.top) / rect.height;
+        // Only the top-left viewport contains this title.
+        const [width, height] = uniforms.uResolution.value;
+        click[0] = (event.clientX - rect.left) / rect.width * canvas.width / width;
+        click[1] = 1 - (event.clientY - rect.top) / rect.height * canvas.height / height;
         click[2] = 0;
         click[3] = 1;
       }

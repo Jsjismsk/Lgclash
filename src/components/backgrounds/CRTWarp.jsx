@@ -406,7 +406,7 @@ export default function CRTWarp({
   mouseStrength = 0.5,
   changeOnClick = true,
   dpr = 2,
-  fps = 60,
+  fps = Infinity,
   paused = false,
   className = '',
   style

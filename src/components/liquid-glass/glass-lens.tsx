@@ -130,9 +130,11 @@ export type GlassLensProps = {
   /** Drag axis. Omit to follow `aria-orientation` / `data-orientation` on the container, or the options' layout. */
   orientation?: 'horizontal' | 'vertical'
   disabled?: boolean
+  /** The track stays in one place in the viewport between resize and scroll events. */
+  viewportAnchored?: boolean
 }
 
-export function GlassLens({ value, orientation, disabled = false }: GlassLensProps) {
+export function GlassLens({ value, orientation, disabled = false, viewportAnchored = false }: GlassLensProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const syncRef = useRef<((slide: boolean) => void) | null>(null)
 
@@ -145,6 +147,9 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     let target: Box | null = null
+    let trackBox: { rect: DOMRect; width: number; height: number } | undefined
+    const forgetBox = () => { trackBox = undefined }
+    let paintRevision = 0
     let active = false
     let vertical = false
     let pressed = false
@@ -199,12 +204,13 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       mr.x = b.r ?? Math.min(b.w, b.h) / 2
       mx.v = my.v = mw.v = mh.v = mr.v = 0
     }
-    const options = () =>
-      [...root.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"]')].map((el) => {
-        const a = root.getBoundingClientRect()
+    const options = () => {
+      const a = root.getBoundingClientRect()
+      return [...root.querySelectorAll<HTMLElement>('[role="radio"], [role="tab"]')].map((el) => {
         const b = el.getBoundingClientRect()
         return { el, x: b.left - a.left + b.width / 2, y: b.top - a.top + b.height / 2, w: b.width, h: b.height }
       })
+    }
     const isColumn = (list: ReturnType<typeof options>) =>
       list.length >= 2 &&
       Math.min(...list.map((o) => o.x + o.w / 2)) > Math.max(...list.map((o) => o.x - o.w / 2)) &&
@@ -297,8 +303,15 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         wasTraveling = traveling
         // Glass apart from the selection stays clear, on its way out too.
         const open = pressed || traveling || apart
-        if (!open || leaving) delete root.dataset.glassTraveling
-        else if ('glassMoving' in root.dataset) root.dataset.glassTraveling = ''
+        if (open && !leaving && 'glassMoving' in root.dataset) {
+          if (!('glassTraveling' in root.dataset)) {
+            root.dataset.glassTraveling = ''
+            paintRevision++
+          }
+        } else if ('glassTraveling' in root.dataset) {
+          delete root.dataset.glassTraveling
+          paintRevision++
+        }
         const e = stepSpring(press, open ? 1 : 0, SPRINGS.press, dt)
         const g = stepSpring(bud, leaving ? 0 : 1, SPRINGS.press, dt)
         if (leaving && bud.x < 0.02) {
@@ -311,7 +324,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         if (!moving && !pressed && !apart && !engine.lit(view)) stop()
         return moving
       },
-      lens: () => {
+      lens: (refresh) => {
         if (!active || !target) return null
         // Glass that appears apart from the selection grows out of the press, whole and already
         // clear: the open lens, scaled about its centre.
@@ -325,7 +338,16 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         const tall = Math.max(target.h, mh.x)
         const padTop = Math.round(tall * 0.3 + 6)
         const padBottom = Math.round(tall * 1.1 + 8)
-        const box = root.getBoundingClientRect()
+        // The bottom navigation sits outside the animated pane. Its screen position
+        // can be reused while the lens moves, without flushing layout on every frame.
+        if (!viewportAnchored || refresh || !trackBox) {
+          trackBox = { rect: root.getBoundingClientRect(), width: root.offsetWidth, height: root.offsetHeight }
+        }
+        const { rect: box, width, height } = trackBox
+        if (refresh) paintRevision++
+        // Spring motion changes shader uniforms. The label and icon textures stay in track
+        // coordinates. Keep repainting while a descendant's own appearance is animated.
+        const animating = root.getAnimations?.({ subtree: true }).some(animation => animation.playState === 'running') ?? true
         // The optics follow the lens's own height, so they scale as it changes size.
         const unit = (mh.x / OPTION_UNITS) * s
         const swell = 1 + TRAVEL_H * p
@@ -338,8 +360,8 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         return {
           left: -padX,
           top: -padTop,
-          width: root.offsetWidth + 2 * padX,
-          height: root.offsetHeight + padTop + padBottom,
+          width: width + 2 * padX,
+          height: height + padTop + padBottom,
           unit,
           cx: padX + mx.x,
           cy: padTop + my.x,
@@ -359,13 +381,11 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           surface,
           edgeClear: 0,
           refraction: {
+            paintKey: animating ? undefined : `${paintRevision}/${padTop}/${box.width}/${box.height}`,
             paint: (back, front) => {
               back.translate(padX, padTop)
               front.translate(padX, padTop)
-              paintOptions(back, front, root, selectedColor, through, () => {
-                view.dirty = true
-                engine.wake()
-              })
+              paintOptions(back, front, root, selectedColor, through, invalidateOptions)
             },
             refract: lerp(6, 37, pc) * OPTICS * lerp(0.06, 1, pc),
             magnify: 0.12 * pc,
@@ -380,7 +400,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           reflection: {
             height: tall,
             paint: (around, reach) => {
-              drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: root.offsetWidth + 2 * padX, height: root.offsetHeight + padTop + padBottom }, reach, {
+              drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: width + 2 * padX, height: height + padTop + padBottom }, reach, {
                 skip: (el) => el === canvas || el.hasAttribute('data-glass-skip'),
                 onStale: () => {
                   view.dirty = true
@@ -409,6 +429,14 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       },
     }
 
+    function invalidateOptions() {
+      paintRevision++
+      if (active) {
+        view.repaint = true
+        engine!.wake()
+      }
+    }
+
     const measure = (): Box | null => {
       const hl = root.querySelector<HTMLElement>('[data-glass-highlight]')
       const el = hl?.parentElement
@@ -432,6 +460,8 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       return { x: b.left - a.left + w / 2, y: b.top - a.top + h / 2, w, h, r: r >= Math.min(w, h) / 2 - 0.5 ? null : r }
     }
     const sync = (slide: boolean) => {
+      forgetBox()
+      invalidateOptions()
       const keepColor = selectedColor
       const old = target
       const next = measure()
@@ -578,17 +608,32 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     root.addEventListener('dragstart', onDragStart)
     const touchAction = root.style.touchAction
     syncOrientation()
-    const mo = new MutationObserver(() => syncOrientation())
-    mo.observe(root, { attributes: true, attributeFilter: ['aria-orientation', 'data-orientation'] })
+    const mo = new MutationObserver(records => {
+      if (records.some(change => change.target === root &&
+        (change.attributeName === 'aria-orientation' || change.attributeName === 'data-orientation'))) syncOrientation()
+      if (records.some(change => change.target !== canvas)) invalidateOptions()
+    })
+    mo.observe(root, { attributes: true, childList: true, characterData: true, subtree: true })
+    const appearanceEvents = ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'focusin', 'focusout']
+    for (const event of appearanceEvents) root.addEventListener(event, invalidateOptions)
+    document.fonts.addEventListener('loadingdone', invalidateOptions)
     const io = new IntersectionObserver(([entry]) => {
       view.visible = entry.isIntersecting
     })
     io.observe(root)
     const ro = new ResizeObserver(() => {
+      forgetBox()
       syncOrientation()
       if (!active) sync(false)
+      else invalidateOptions()
     })
     ro.observe(root)
+    if (viewportAnchored) {
+      window.addEventListener('resize', forgetBox)
+      window.addEventListener('scroll', forgetBox, { capture: true, passive: true })
+      window.visualViewport?.addEventListener('resize', forgetBox)
+      window.visualViewport?.addEventListener('scroll', forgetBox)
+    }
     engine.add(view)
 
     return () => {
@@ -596,7 +641,15 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
       ro.disconnect()
+      if (viewportAnchored) {
+        window.removeEventListener('resize', forgetBox)
+        window.removeEventListener('scroll', forgetBox, true)
+        window.visualViewport?.removeEventListener('resize', forgetBox)
+        window.visualViewport?.removeEventListener('scroll', forgetBox)
+      }
       mo.disconnect()
+      for (const event of appearanceEvents) root.removeEventListener(event, invalidateOptions)
+      document.fonts.removeEventListener('loadingdone', invalidateOptions)
       root.removeEventListener('pointerdown', onDown)
       root.removeEventListener('keydown', onKey, { capture: true })
       root.removeEventListener('dragstart', onDragStart)
@@ -611,7 +664,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
     }
-  }, [disabled, orientation])
+  }, [disabled, orientation, viewportAnchored])
 
   useEffect(() => {
     syncRef.current?.(true)

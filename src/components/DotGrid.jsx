@@ -315,14 +315,14 @@ const DotGrid = ({
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
     let reduced = motionPreference.matches;
     const view = { width: 0, height: 0, ratio: 1 };
-    const grid = { count: 0, cols: 1, rows: 1, cell: 1, centerX: 0, centerY: 0, reach: 1 };
+    const grid = { count: 0, cols: 1, rows: 1, cell: 1, reach: 1 };
     let rest = new Float32Array(0);
     let offset = new Float32Array(0);
     let velocity = new Float32Array(0);
     let force = new Float32Array(0);
     let next = new Float32Array(0);
     let wave = new Float32Array(0);
-    let energy = new Float32Array(0);
+    let introDistance = new Float32Array(0);
     let instances = new Float32Array(0);
     const pointer = { x: 0, y: 0, vx: 0, vy: 0, time: 0, inside: false, presence: 0 };
     const shocks = [];
@@ -345,13 +345,14 @@ const DotGrid = ({
       force = new Float32Array(count * 2);
       next = new Float32Array(count * 2);
       wave = new Float32Array(count * 4);
-      energy = new Float32Array(count);
+      introDistance = new Float32Array(count);
       instances = new Float32Array(count * 6);
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           const index = (row * cols + col) * 2;
           rest[index] = startX + col * cell;
           rest[index + 1] = startY + row * cell;
+          introDistance[index / 2] = Math.hypot(rest[index] - view.width / 2, rest[index + 1] - view.height / 2);
         }
       }
       Object.assign(grid, {
@@ -359,8 +360,6 @@ const DotGrid = ({
         cols,
         rows,
         cell,
-        centerX: view.width / 2,
-        centerY: view.height / 2,
         reach: Math.hypot(view.width, view.height) / 2
       });
       renderer.allocate?.(instances);
@@ -392,11 +391,12 @@ const DotGrid = ({
       const dirY = speed > 0.001 ? pointer.vy / speed : 0;
       const width = grid.cell * 1.4;
       const travel = 650;
-      const active = shocks.map(shock => {
+      for (const shock of shocks) {
         const front = ((now - shock.start) / 1000) * travel;
         const power = smootherstep(1 - front / Math.max(1, s.shockRadius));
-        return { ...shock, front, amplitude: power * s.shockStrength * grid.cell * 0.24 * motion };
-      });
+        shock.front = front;
+        shock.amplitude = power * s.shockStrength * grid.cell * 0.24 * motion;
+      }
       const coupling = (Math.max(0, s.tension) * 900) ** 2 / (grid.cell * grid.cell);
       const viscosity = Math.sqrt(coupling) * 0.06;
       const limit = Math.sqrt(stiffness + 8 * coupling) + damping + 8 * viscosity;
@@ -411,7 +411,7 @@ const DotGrid = ({
         if (drive > 0) {
           const ex = rx + offset[index] - pointer.x;
           const ey = ry + offset[index + 1] - pointer.y;
-          const distance = Math.hypot(ex, ey);
+          const distance = Math.sqrt(ex * ex + ey * ey);
           if (distance < radius) {
             const weight = smootherstep(1 - distance / radius) * drive;
             const nx = distance > 0.001 ? ex / distance : 0;
@@ -424,11 +424,11 @@ const DotGrid = ({
         let wy = 0;
         let wvx = 0;
         let wvy = 0;
-        for (const shock of active) {
+        for (const shock of shocks) {
           if (shock.amplitude <= 0) continue;
           const ex = rx - shock.x;
           const ey = ry - shock.y;
-          const distance = Math.hypot(ex, ey);
+          const distance = Math.sqrt(ex * ex + ey * ey);
           const u = (distance - shock.front) / width;
           if (Math.abs(u) < 3 && distance > 0.001) {
             const nx = ex / distance;
@@ -496,22 +496,14 @@ const DotGrid = ({
             next[index + 1] = velocity[index + 1] + ay * h;
           }
         }
-        for (let i = 0; i < offset.length; i++) {
-          velocity[i] = next[i];
-          offset[i] += velocity[i] * h;
-        }
-      }
-      for (let i = 0; i < grid.count; i++) {
-        const index = i * 2;
-        const target = i * 4;
-        energy[i] = Math.min(
-          1,
-          (Math.hypot(velocity[index] + wave[target + 2], velocity[index + 1] + wave[target + 3]) / 380) * 0.85 +
-            (Math.hypot(offset[index] + wave[target], offset[index + 1] + wave[target + 1]) / (grid.cell * 2.2)) * 0.35
-        );
+        // The completed velocity buffer is also the next substep's input.
+        const previous = velocity;
+        velocity = next;
+        next = previous;
+        for (let i = 0; i < offset.length; i++) offset[i] += velocity[i] * h;
       }
       for (let i = shocks.length - 1; i >= 0; i--) {
-        if (active[i].front > s.shockRadius + width * 3) shocks.splice(i, 1);
+        if (shocks[i].front > s.shockRadius + width * 3) shocks.splice(i, 1);
       }
       const decay = 1 - Math.exp(-dt / 0.08);
       pointer.vx -= pointer.vx * decay;
@@ -529,9 +521,16 @@ const DotGrid = ({
       for (let i = 0; i < grid.count; i++) {
         const index = i * 2;
         const source = i * 4;
-        const x = rest[index] + offset[index] + wave[source];
-        const y = rest[index + 1] + offset[index + 1] + wave[source + 1];
-        let glowing = energy[i];
+        const dx = offset[index] + wave[source];
+        const dy = offset[index + 1] + wave[source + 1];
+        const vx = velocity[index] + wave[source + 2];
+        const vy = velocity[index + 1] + wave[source + 3];
+        const x = rest[index] + dx;
+        const y = rest[index + 1] + dy;
+        let glowing = Math.min(1,
+          Math.sqrt(vx * vx + vy * vy) * (0.85 / 380) +
+          Math.sqrt(dx * dx + dy * dy) * (0.35 / (grid.cell * 2.2))
+        );
         if (pointer.presence > 0.001) {
           const distance = Math.hypot(x - pointer.x, y - pointer.y);
           if (distance < radius)
@@ -539,7 +538,7 @@ const DotGrid = ({
         }
         let scale = 1;
         if (introStart !== null) {
-          const distance = Math.hypot(rest[index] - grid.centerX, rest[index + 1] - grid.centerY);
+          const distance = introDistance[i];
           const appear = Math.min(1, Math.max(0, (introFront - distance) / introBand));
           scale = appear >= 1 ? 1 : Math.max(0, backOut(appear));
           glowing = Math.max(glowing, Math.sin(appear * Math.PI) * 0.6);
@@ -547,8 +546,8 @@ const DotGrid = ({
         const target = i * 6;
         instances[target] = x;
         instances[target + 1] = y;
-        instances[target + 2] = velocity[index] + wave[source + 2];
-        instances[target + 3] = velocity[index + 1] + wave[source + 3];
+        instances[target + 2] = vx;
+        instances[target + 3] = vy;
         instances[target + 4] = glowing;
         instances[target + 5] = scale;
       }

@@ -206,8 +206,11 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
-    fun setMode(invoke: Invoke) = command(invoke) {
-        changeMode(invoke.getArgs().getString("mode"))
+    fun setMode(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val args = invoke.getArgs()
+        val mode = args.getString("mode")
+        changeMode(mode)
+        invoke.resolve(if (args.optBoolean("compact")) JSObject().put("mode", mode) else status())
     }
 
     @Command

@@ -471,13 +471,13 @@ const Lightfall = ({
     let raf = 0;
     let last = 0;
     let visible = true;
+    let cssWidth = 1;
+    let cssHeight = 1;
 
     const render = () => {
       const s = settingsRef.current;
       const width = canvas.width;
       const height = canvas.height;
-      const cssWidth = Math.max(1, container.clientWidth);
-      const cssHeight = Math.max(1, container.clientHeight);
       gl.bindVertexArray(vao);
       allocate(scene, width, height);
       levels.forEach((pair, index) => {
@@ -601,9 +601,9 @@ const Lightfall = ({
       const running = !s.paused && !reduce;
       if (running) state.travel += dt * 0.1 * s.speed * (1 + rush);
 
-      const ratio = canvas.width / Math.max(1, container.clientWidth);
+      const ratio = canvas.width / cssWidth;
       const targetX = pointer.x * ratio;
-      const targetY = (container.clientHeight - pointer.y) * ratio;
+      const targetY = (cssHeight - pointer.y) * ratio;
       const engaged = s.mouseInteraction && pointer.inside && !reduce;
       if (engaged && state.touch < 0.01) {
         state.mouseX = targetX;
@@ -632,11 +632,13 @@ const Lightfall = ({
 
     const resize = () => {
       const s = settingsRef.current;
-      const width = Math.max(1, container.clientWidth);
-      const height = Math.max(1, container.clientHeight);
+      cssWidth = Math.max(1, container.clientWidth);
+      cssHeight = Math.max(1, container.clientHeight);
       const ratio = s.dpr || Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.round(width * ratio));
-      canvas.height = Math.max(1, Math.round(height * ratio));
+      const width = Math.max(1, Math.round(cssWidth * ratio));
+      const height = Math.max(1, Math.round(cssHeight * ratio));
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       render();
       wake();
     };

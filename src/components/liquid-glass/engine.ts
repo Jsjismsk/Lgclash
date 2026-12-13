@@ -1,3 +1,5 @@
+import { glassOutputs } from './glass-output'
+
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
@@ -88,6 +90,8 @@ export type GlassLens = {
      * A painter that declares only `back` has no front layer (none is cleared or uploaded).
      */
     paint: (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D) => void | boolean
+    /** Identical keys identify identical source layers even while the lens geometry animates. */
+    paintKey?: string
     refract: number
     magnify: number
     dispersion: number
@@ -293,6 +297,8 @@ export type GlassEngine = {
 /** Damped spring. `omega` = speed (rad/s), `zeta` = damping ratio (< 1 bounces). Returns true while moving. */
 export type Spring = { x: number; v: number }
 export function stepSpring(s: Spring, target: number, { omega, zeta }: { omega: number; zeta: number }, dt: number) {
+  // One active control wakes the shared engine. Settled springs stay exactly at rest.
+  if (s.x === target && s.v === 0) return false
   const d = s.x - target
   if (zeta > 0.9995) {
     const b = s.v + omega * d
@@ -1827,7 +1833,7 @@ function createEngine(): GlassEngine | null {
     return soft > 0 ? clamp(Math.floor(Math.log2(soft * 0.8) - 0.5), 0, BACK_SKIP.most) : 0
   }
   /** `held`: what of the page's picture its texture holds (refraction.part), null = all of it. */
-  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number }
+  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number; key?: string }
   const painted = new Map<GlassView, Painted>()
   // A third, small one for what surrounds a lens (its reflection), and each view's own texture of it:
   // where the picture was taken (the canvas's box then, CSS px) and how far past it it reaches.
@@ -2636,7 +2642,8 @@ function createEngine(): GlassEngine | null {
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     const devW = Math.max(2, Math.round(m.width * dpr))
     const devH = Math.max(2, Math.round(m.height * dpr))
-    if (v.canvas.width !== devW || v.canvas.height !== devH) {
+    const resized = v.canvas.width !== devW || v.canvas.height !== devH
+    if (resized) {
       v.canvas.width = devW
       v.canvas.height = devH
       on.sent.length = 0
@@ -2665,7 +2672,9 @@ function createEngine(): GlassEngine | null {
       const held = holds(p.held, part)
       if (pointer.active && Math.abs(pointer.x - m.screenX) <= m.width / 2 + POINTER_NEAR.reach && Math.abs(pointer.y - m.screenY) <= m.height / 2 + POINTER_NEAR.reach) p.near = now
       const away = lightOnly && now - p.near > POINTER_NEAR.after
-      fresh = !repaint && sized && held && (kept || away || now - p.at < REPAINT_EVERY)
+      fresh = sized && held && (r.paintKey !== undefined
+        ? r.paintKey === p.key
+        : !repaint && p.key === undefined && (kept || away || now - p.at < REPAINT_EVERY))
       if (!fresh) {
         // The page's picture, smaller where the frost never reads it at full size (BACK_SKIP),
         // and fitted to its canvas, so that it covers the glass's canvas exactly as before.
@@ -2683,6 +2692,7 @@ function createEngine(): GlassEngine | null {
         }
         // A painter that says nothing changed keeps the textures it already has.
         fresh = r.paint(l.back.ctx!, (l.front ?? front).ctx!) === false && sized && held
+        p.key = r.paintKey
         if (!fresh) {
           layers = l
           p.w = devW
@@ -3045,6 +3055,7 @@ function createEngine(): GlassEngine | null {
       gl.disable(gl.SCISSOR_TEST)
       v.ctx.drawImage(glCanvas, only.x, glCanvas.height - devH + only.y, only.w, only.h, only.x, only.y, only.w, only.h)
     } else v.ctx.drawImage(glCanvas, 0, glCanvas.height - devH, devW, devH, 0, 0, devW, devH)
+    if (resized) glassOutputs.add(v.canvas)
     v.drawn?.()
   }
 
@@ -3475,6 +3486,7 @@ function createEngine(): GlassEngine | null {
   glCanvas.addEventListener('webglcontextlost', () => {
     dead = true
     for (const v of views) {
+      glassOutputs.delete(v.canvas)
       v.lost()
       v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
     }
@@ -3497,6 +3509,7 @@ function createEngine(): GlassEngine | null {
       wake()
     },
     remove: (v) => {
+      glassOutputs.delete(v.canvas)
       views.delete(v)
       lights.delete(v)
       flashes.delete(v)

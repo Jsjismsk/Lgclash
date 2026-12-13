@@ -174,6 +174,7 @@ export default function App() {
       <nav aria-label={t("页面导航", "Navigation")} data-glass-skip={shown === "proxy" ? "" : undefined}>
         <GlassTabs
           aria-label={t("页面", "Pages")}
+          viewportAnchored
           size="lg"
           options={tabs}
           value={tab(page)}
