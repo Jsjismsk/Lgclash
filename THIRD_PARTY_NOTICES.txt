@@ -16836,8 +16836,10 @@ SOFTWARE.
 
 ========================================================================
 NOTICE 273
-shadcn/ui — Accordion, Button, Card, Chart, Checkbox, Dropdown Menu, Field,
-Input, Label, Select, Separator, Switch and Textarea
+shadcn/ui — Accordion, Alert Dialog, Badge, Button, Button Group, Card,
+Chart, Checkbox, Dialog, Dropdown Menu, Empty, Field, Input, Input Group,
+Item, Label, Popover, Radio Group, Select, Separator, Slider, Switch, Tabs,
+Textarea, Toggle and Toggle Group
 
 MIT License
 
