@@ -15,13 +15,13 @@ export function Choices<T extends string>({ label, value, onChange, choices }: {
     value={value} className={tabStyles} highlightClassName="bg-paper shadow-sm" onValueChange={onChange} />;
 }
 
-export function Toggle({ label, checked, set }: {
-  label: string; checked: boolean; set: (next: boolean) => void;
+export function Toggle({ label, checked, set, disabled }: {
+  label: string; checked: boolean; set: (next: boolean) => void; disabled?: boolean;
 }) {
   const { ink, dark } = useAppearance();
   return <div className="grid [&_[data-theme]]:justify-between">
     <Switch theme={dark ? "dark" : "light"} color={ink} label={label}
-      labelSide="left" size="lg" checked={checked} onChange={set} />
+      labelSide="left" size="lg" checked={checked} onChange={set} disabled={disabled} />
   </div>;
 }
 

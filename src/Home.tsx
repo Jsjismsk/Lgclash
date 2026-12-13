@@ -16,7 +16,7 @@ import {
   GlassDialogTitle,
   GlassDialogTrigger,
 } from "@/components/liquid-glass/glass-dialog";
-import { modes, useTraffic, type ProxyClient, type Status } from "@/proxy";
+import { modes, trafficLabel, useTraffic, type ProxyClient, type Status } from "@/proxy";
 
 const phases = {
   get stopped() { return t("未连接", "Disconnected"); },
@@ -128,6 +128,7 @@ function TrafficCard({
 
 function ConnectionDetails({ status }: { status: Status }) {
   const mode = modes.find((m) => m.value === status.mode)?.label;
+  const network = status.phase === "running" ? status.network : undefined;
   return (
     <GlassDialog>
       <GlassDialogTrigger
@@ -143,11 +144,15 @@ function ConnectionDetails({ status }: { status: Status }) {
           <dt>{t("分流策略", "Routing")}</dt><dd>{mode}</dd>
           <dt>{t("当前配置", "Profile")}</dt><dd>{status.profile?.name ?? t("尚未导入", "None")}</dd>
           <dt>{t("内核", "Core")}</dt><dd>Mihomo</dd>
-          <dt>{t("网络接口", "Interface")}</dt><dd>TUN</dd>
-          {status.phase === "running" && status.network && <>
-            <dt>{t("流量接管", "Traffic")}</dt><dd>{status.network.ipv6 ? "IPv4 + IPv6" : "IPv4"}</dd>
-            <dt>DNS</dt><dd>{!status.network.dnsEnabled ? t("系统 DNS", "System DNS") : status.network.dnsIpv6 ? "A + AAAA" : "A"}</dd>
-            <dt>MTU</dt><dd>{status.network.mtu}</dd>
+          {network && <>
+            <dt>{t("流量接管", "Traffic capture")}</dt><dd>{trafficLabel(network)}</dd>
+            {network.systemProxy && <>
+              <dt>{t("本机代理", "Local proxy")}</dt><dd>127.0.0.1:{network.proxyPort}</dd>
+            </>}
+            <dt>{network.tunEnabled ? t("TUN 地址族", "TUN families") : t("内核地址族", "Core families")}</dt>
+            <dd>{network.ipv6 ? "IPv4 + IPv6" : "IPv4"}</dd>
+            <dt>{t("内核 DNS", "Core DNS")}</dt><dd>{!network.dnsEnabled ? t("系统 DNS", "System DNS") : network.dnsIpv6 ? "A + AAAA" : "A"}</dd>
+            {network.tunEnabled && <><dt>MTU</dt><dd>{network.mtu}</dd></>}
           </>}
         </dl>
         <GlassDialogFooter>

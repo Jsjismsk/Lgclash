@@ -29,7 +29,13 @@ export type Profile = {
   overridden?: boolean;
   overrideRevision?: number;
 };
-export type TunSettings = { ipv6: boolean; dnsEnabled: boolean; dnsIpv6: boolean; mtu: number };
+type TrafficSettings = { tunEnabled: boolean; systemProxy: boolean; proxyPort: number };
+export type NetworkPlan = TrafficSettings & { ipv6: boolean; dnsEnabled: boolean; dnsIpv6: boolean; mtu: number };
+
+export function trafficLabel({ tunEnabled, systemProxy }: TrafficSettings) {
+  if (!systemProxy) return tunEnabled ? "TUN" : t("未选择", "None");
+  return tunEnabled ? t("TUN + 系统代理", "TUN + system proxy") : t("系统代理", "System proxy");
+}
 export type ProxyGroup = {
   name: string;
   selected: string;
@@ -45,7 +51,7 @@ export type Status = Stats & {
   profiles: Profile[];
   mode: Mode;
   groups: ProxyGroup[];
-  network?: TunSettings;
+  network?: NetworkPlan;
   warning?: string;
 };
 
@@ -87,7 +93,8 @@ export type ProfileOverrides = NetworkOverrides & {
   dnsMode: "profile" | "fake-ip" | "redir-host";
   yaml: string;
 };
-export type NetworkSettings = NetworkOverrides & {
+export type NetworkSettings = NetworkOverrides & TrafficSettings & {
+  systemProxySupported: boolean;
   access: "all" | "only" | "except";
   packages: string[];
   bypassLan: boolean;

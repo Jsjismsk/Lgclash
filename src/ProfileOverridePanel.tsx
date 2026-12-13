@@ -65,7 +65,7 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
             </div>
             <p className="hint">{running
               ? t("断开代理后可编辑这份配置的覆写。", "Disconnect to edit this profile’s overrides.")
-              : t("单个 TUN 接管流量。覆写仅用于这份配置，更新订阅后仍保留。", "One TUN handles traffic. These overrides apply only to this profile and survive refreshes.")}
+              : t("覆写仅用于这份配置，更新订阅后仍保留。", "Overrides apply only to this profile and survive refreshes.")}
             </p>
           </div>
           <div className="tool-fields" inert={disabled} data-stagger="">

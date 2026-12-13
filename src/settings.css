@@ -55,6 +55,14 @@
   grid-auto-rows: max-content;
 }
 
+.traffic-controls {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.traffic-controls [data-theme] label span {
+  color: var(--color-ink);
+  font-size: var(--text-md);
+}
 .override-yaml {
   border-radius: 18px;
   background: var(--color-list);

@@ -1,14 +1,14 @@
 import { type ReactNode } from "react";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { t } from "@/locale";
-import type { NetworkOverrides, OverrideChoice, ProfileOverrides, TunSettings } from "@/proxy";
+import type { NetworkOverrides, NetworkPlan, OverrideChoice, ProfileOverrides } from "@/proxy";
 import { Choices } from "@/SettingControls";
 
 export const networkDefaults: NetworkOverrides = {
   ipv6: "profile", dnsIpv6: "profile", dnsEnabled: "profile", concurrent: "profile", mtu: 0, dns: "",
 };
 
-export type EffectiveSettings = TunSettings & {
+export type EffectiveSettings = NetworkPlan & {
   concurrent: boolean;
   sniffer: boolean;
   dnsMode: string;
@@ -39,7 +39,7 @@ function OverrideSwitch({ label, value, effective, set, children }: {
   </Field>;
 }
 
-type Common = { value: NetworkOverrides; update: (patch: Partial<NetworkOverrides>) => void };
+type Common = { value: NetworkOverrides; update: (patch: Partial<NetworkOverrides>) => void; tunEnabled: boolean };
 type Local = {
   value: ProfileOverrides;
   update: (patch: Partial<ProfileOverrides>) => void;
@@ -50,6 +50,7 @@ export function OverrideFields(props: Common | Local) {
   const { value, update } = props;
   const local = "effective" in props ? props : undefined;
   const saved = local?.effective;
+  const tunEnabled = "effective" in props ? props.effective.tunEnabled : props.tunEnabled;
   const systemDNS = saved && !saved.dnsEnabled ? t("系统 DNS", "System DNS") : undefined;
   const mode = t("DNS 模式", "DNS mode");
   const server = t("上游 DNS", "DNS server");
@@ -87,13 +88,13 @@ export function OverrideFields(props: Common | Local) {
       value={value.concurrent} set={concurrent => update({ concurrent })} />
     {local && <OverrideSwitch label={t("域名嗅探", "Domain sniffing")} effective={local.effective.sniffer}
       value={local.value.sniffer} set={sniffer => local.update({ sniffer })} />}
-    <Field label="TUN MTU" effective={saved?.mtu}>
+    {tunEnabled && <Field label="TUN MTU" effective={saved?.mtu}>
       <GlassInput aria-label="TUN MTU" material="tinted" className="w-full bg-ice text-ink"
         inputMode="numeric" value={String(value.mtu || "")} placeholder={t("跟随配置", "Inherit")}
         clearLabel={t("清空 MTU", "Clear MTU")} maxLength={4}
         onValueChange={text => { if (/^\d*$/.test(text)) update({ mtu: Number(text) }); }} />
       <p className="hint">{t("范围 1280–9000 字节。留空沿用配置，未指定时使用 1500。",
         "1280–9000 bytes. Leave blank to inherit. Defaults to 1500 if unspecified.")}</p>
-    </Field>
+    </Field>}
   </>;
 }
