@@ -3,7 +3,7 @@ import {
   ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined,
   CloudDownload, LoaderCircle, Shield, ShieldCheck, Waypoints,
 } from "lucide-react";
-import { PageTitle } from "@/PageTitle";
+import { MetallicPaint } from "@/components/MetallicPaint";
 import { useEffect, useState } from "react";
 import { Orb } from "@/theme/Orb";
 import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
@@ -182,7 +182,7 @@ export function Home({
   return (
     <section className="home" data-active={active} data-stagger="">
       <header className="topbar">
-        <PageTitle>Liquid Glass</PageTitle>
+        <h1 className="relative -my-0.5 -ml-0.5 size-11"><MetallicPaint /></h1>
         {status.profile && (
           <GlassButton
             material="tinted"
