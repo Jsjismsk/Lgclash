@@ -6,7 +6,7 @@
   <strong>基于 Concord 的 Android 代理客户端</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/Jsjismsk/Lscla/releases/latest"><strong>下载 APK</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 APK</strong></a> ·
   <a href="#动效演示">动效</a> ·
   <a href="#软件特色">特色</a> ·
   <a href="#使用方法">用法</a> ·
@@ -16,6 +16,10 @@
 ## 目标
 
 让你在手机上快速连上代理，也能看清流量去了哪里。日常使用时，滑动一下就能按配置分流。遇到网站打不开时，可以查域名解析结果、命中的规则和实际经过的节点。
+
+### 项目与反馈
+
+本项目全部由 AI 生成。维护精力有限，使用中可能遇到 bug。项目承诺不植入任何后门，源代码和构建步骤公开，欢迎审阅和体验。当前暂不接收 Pull Request。遇到问题可提 Issue，使用心得和建议欢迎发到 Discussions。 [Issues](https://github.com/Jsjismsk/Lgclash/issues) · [Discussions](https://github.com/Jsjismsk/Lgclash/discussions)
 
 ## 动效演示
 
@@ -69,12 +73,18 @@
 
 ### 首次连接
 
-1. **安装应用**　从 [GitHub Releases](https://github.com/Jsjismsk/Lscla/releases/latest) 下载以 `android-arm64-v8a.apk` 结尾的安装包。适用于 Android 7.0 及以上的 ARM64 设备。请自备可信的 HTTPS 订阅链接。
+1. **安装应用**　从 [GitHub Releases](https://github.com/Jsjismsk/Lgclash/releases/latest) 下载以 `android-arm64-v8a.apk` 结尾的安装包。适用于 Android 7.0 及以上的 ARM64 设备。请自备可信的 HTTPS 订阅链接。
 2. **导入订阅**　在「配置」点右上角的「＋」→「从链接添加」，粘贴或输入 HTTPS 订阅链接。可填写配置名称，留空则使用订阅域名。链接支持 Clash／Mihomo 配置、节点提供器、节点数组和常见的纯文本或 Base64 节点列表，解压后的文件上限为 4 MiB。节点协议和规则以 Concord 支持的范围为准。导入成功后，底栏会出现「代理」。
 3. **选择模式和节点**　第一次使用建议在主页选「规则」，按配置分流。「全局」使用 GLOBAL 策略组，「直连」直接访问目标。进入「代理」展开手动策略组即可选节点，自动组由内核选择。
 4. **启动代理**　回到主页，向右滑动「滑动启动代理」，按系统提示允许建立 VPN。看到「已连接」后即可使用。要停止时，点主页的「断开代理」或使用通知栏操作。
 
 部分远程节点需要连接后才会加载。主页的「规则」「全局」「直连」决定 Concord 如何转发已收到的流量。
+
+规则模式下，代理页显示配置里的策略组。切到全局模式时会额外显示 `GLOBAL` 策略组。直连模式下无需选择节点。
+
+### 应用更新
+
+打开「设置 → 关于」，点「检查更新」可从 GitHub Releases 检查和下载新版本。「自动检查并下载更新」默认开启，应用打开时会定期检查。安装包下载并通过校验后，点 Toast 或关于页里的「安装」，再按 Android 提示确认。首次安装更新可能需要在系统设置中允许 Lgclash 安装应用。 [GitHub Releases](https://github.com/Jsjismsk/Lgclash/releases)
 
 ### 从控制中心连接
 

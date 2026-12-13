@@ -154,6 +154,8 @@ type Query =
   | { action: "clearRequestLog"; kind: RequestKind }
   | { action: "stats" | "status" | "readClipboard" | "addProxyTile" }
   | { action: "openRepository"; repository?: string }
+  | { action: "updateCheck" }
+  | { action: "updateDownload" | "updateInstall"; version: string }
   | { action: "profileSource" | "profileOverrides"; id: string }
   | { action: "setAppearance"; mode: "system" | "light" | "dark" };
 

@@ -35,7 +35,7 @@ Android network options and routing database validation. The original
 module version and checksums are in mobile-core/go.mod and go.sum.
 
 The Android integration, build scripts and changes accompany the matching
-release tag at https://github.com/Jsjismsk/Lscla/releases
+release tag at https://github.com/Jsjismsk/Lgclash/releases
 
 ROUTING DATA
 

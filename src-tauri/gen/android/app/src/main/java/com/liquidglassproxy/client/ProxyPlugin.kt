@@ -121,6 +121,46 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     @Command
     fun finishRestore(invoke: Invoke) = BackupFiles.finish(app, invoke)
 
+    private fun updateRequest(invoke: Invoke, task: () -> Unit) {
+        try {
+            AndroidUpdates.execute {
+                try {
+                    task()
+                } catch (error: ProxyError) {
+                    invoke.reject(error.message ?: "更新失败，请重试。")
+                } catch (_: java.net.SocketTimeoutException) {
+                    invoke.reject("更新请求超时，请检查网络后重试。")
+                } catch (_: Exception) {
+                    invoke.reject("更新失败，请检查网络和存储空间后重试。")
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            invoke.reject("已有更新操作在进行，请稍后重试。")
+        }
+    }
+
+    @Command
+    fun updateCheck(invoke: Invoke) = updateRequest(invoke) {
+        invoke.resolve(AndroidUpdates.check(app))
+    }
+
+    @Command
+    fun updateDownload(invoke: Invoke) = updateRequest(invoke) {
+        invoke.resolve(AndroidUpdates.download(app, invoke.getArgs().getString("version")))
+    }
+
+    @Command
+    fun updateInstall(invoke: Invoke) = updateRequest(invoke) {
+        val file = AndroidUpdates.readyToInstall(app, invoke.getArgs().getString("version"))
+        withHost(invoke) { host ->
+            try {
+                invoke.resolve(AndroidUpdates.install(host, file))
+            } catch (_: Exception) {
+                invoke.reject("无法打开系统安装界面，请检查设备的安装权限。")
+            }
+        }
+    }
+
     private fun command(invoke: Invoke, operation: ProxyRuntime.() -> Unit = {}) {
         ProxyRuntime.execute(app, invoke) {
             operation()

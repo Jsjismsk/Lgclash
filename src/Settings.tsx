@@ -10,6 +10,7 @@ import { Field, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from "@/c
 import { ItemGroup } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { About } from "@/About";
+import type { AppUpdates } from "@/appUpdates";
 import { DetailHeader } from "@/Detail";
 import { android, intervals, request, type ProxyClient } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
@@ -59,11 +60,12 @@ type Preferences = {
   setInterval: (value: string) => void;
 };
 
-export function Settings({ detail, client, open, back, ...preferences }: Preferences & {
+export function Settings({ detail, client, open, back, updates, ...preferences }: Preferences & {
   detail?: SettingKey;
   client: ProxyClient;
   open: (item: SettingKey) => void;
   back: () => void;
+  updates: AppUpdates;
 }) {
   const [overlay, setOverlay] = useState(false);
   const sections = menu();
@@ -79,7 +81,7 @@ export function Settings({ detail, client, open, back, ...preferences }: Prefere
   if (entry && detail === "about") return (
     <section className="page tools-page" data-stagger="">
       <DetailHeader title={entry.label} back={back} />
-      <About />
+      <About updates={updates} />
     </section>
   );
   if (entry) return (

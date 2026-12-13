@@ -10,6 +10,7 @@ import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
 import { nativeMessage, t, useLocale } from "@/locale";
 import { android, intervals, request, useProxy } from "@/proxy";
+import { useAppUpdates } from "@/appUpdates";
 
 setGlassTempo("quick");
 
@@ -55,6 +56,7 @@ export default function App() {
     () => intervals.find((item) => item.value === localStorage.getItem("interval"))?.value ?? "1000",
   );
   const client = useProxy(page === "home" && traffic);
+  const updates = useAppUpdates();
   const delay = useDelayTest(client.status);
   const { profile } = client.status;
   const currentTab = tab(shown);
@@ -162,6 +164,7 @@ export default function App() {
               interval={interval}
               setTraffic={changeTraffic}
               setInterval={changeInterval}
+              updates={updates}
             />
           )}
         </AnimatedContent>

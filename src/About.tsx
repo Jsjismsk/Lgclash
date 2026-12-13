@@ -1,11 +1,14 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import { version } from "../package.json";
 import appIcon from "@/assets/icon.webp";
 import { GlassButton, GlassCard } from "@/components/liquid-glass";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { LogoLoop } from "@/components/LogoLoop";
+import type { AppUpdates } from "@/appUpdates";
 import { t } from "@/locale";
 import { android, request } from "@/proxy";
+import { useAppearance } from "@/theme/appearance";
 import repositories from "@/repositories.json";
 
 // Local, single-ink marks share a 32-unit grid in the loop and the link cards.
@@ -88,8 +91,13 @@ function Address({ repository }: { repository: string }) {
   </span>;
 }
 
-export function About() {
+export function About({ updates }: { updates: AppUpdates }) {
   const [failed, setFailed] = useState("");
+  const { prefs } = useAppearance();
+  const updating = updates.phase === "checking" || updates.phase === "downloading";
+  const updateLabel = updates.phase === "downloading" ? t("正在下载更新…", "Downloading update…")
+    : updates.phase === "checking" ? t("正在检查更新…", "Checking for updates…")
+      : t("检查更新", "Check for updates");
   const related = t("相关项目与技术", "Projects & technologies");
   const link = (repository: string) => ({
     href: url(repository),
@@ -112,13 +120,36 @@ export function About() {
       <img src={appIcon} width="88" height="88" alt="" />
       <h2 className="text-xl">Lgclash</h2>
       <p className="hint">Android {version} · Concord · b7828ab</p>
-      <GlassButton asChild material="tinted" className="mt-1 bg-glacier text-accent" icon={<ArrowUpRight />}>
-        <a {...link(repositories.lscla)} aria-label={t("在 GitHub 上查看项目", "Open project on GitHub")}>
-          <span><span className="hidden @min-[20em]:inline">github.com/</span>{repositories.lscla}</span>
-        </a>
-      </GlassButton>
+      <div className="mt-1 flex flex-wrap justify-center gap-2">
+        <GlassButton asChild material="tinted" className="bg-glacier text-accent" icon={<ArrowUpRight />}>
+          <a {...link(repositories.lscla)} aria-label={t("在 GitHub 上查看项目", "Open project on GitHub")}>
+            <span><span className="hidden @min-[20em]:inline">github.com/</span>{repositories.lscla}</span>
+          </a>
+        </GlassButton>
+        {android && <GlassButton material="tinted" className="bg-glacier text-accent"
+          icon={updating ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}
+          disabled={updating || updates.installing} onClick={() => void updates.check(true)}>
+          {updateLabel}
+        </GlassButton>}
+      </div>
       {error(repositories.lscla)}
+      {android && updates.phase === "latest" &&
+        <p className="hint" role="status">{t("当前已是最新版本", "You’re up to date")}</p>}
     </div>
+    {android && <GlassCard material="tinted" optics={cardOptics} className={`${card} grid gap-3 p-4`}>
+      <Switch label={t("自动检查并下载更新", "Automatically check for and download updates")}
+        description={t("应用运行时检查 GitHub 发布，下载后提示安装。", "Check GitHub while the app is open and prompt after downloading.")}
+        labelSide="left" color={prefs.colors[0]} checked={updates.automatic} onChange={updates.changeAutomatic} />
+      {updates.ready && <div className="grid justify-items-start gap-2">
+        <GlassButton material="tinted" className="bg-glacier text-accent" icon={<Download />}
+          disabled={updates.installing} onClick={() => void updates.install(updates.ready)}>
+          {t(`安装 v${updates.ready}`, `Install v${updates.ready}`)}
+        </GlassButton>
+        {updates.needsPermission && <p className="hint" role="status">
+          {t("请先允许 Lgclash 安装应用，返回后再点安装。", "Allow Lgclash to install apps, then come back and tap Install again.")}
+        </p>}
+      </div>}
+    </GlassCard>}
     <GlassCard material="tinted" optics={cardOptics} className={`${card} p-4 text-sm leading-relaxed`}>
       {t("代理在本机运行。订阅链接和配置保存在应用私有目录，删除配置时一并清除。", "The VPN runs on this device. Removing a profile also deletes its link and configuration from app storage.")}
     </GlassCard>

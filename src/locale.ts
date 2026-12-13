@@ -101,6 +101,17 @@ const errors: Record<string, string> = {
   "无法读取网络配置，请检查配置覆写。": "Could not read network settings. Check profile overrides.",
   "无法保存配置覆写。": "Could not save profile overrides.",
   "更新后的配置与覆写不兼容，已保留原配置。": "The update conflicts with your overrides. The previous profile was kept.",
+  "发布页没有有效的 ARM64 安装包。": "No valid ARM64 APK is available for this release.",
+  "发布版本已变化，请重新检查更新。": "The latest release changed. Check for updates again.",
+  "安装包缓存已清理，请重新下载。": "The cached APK was cleared. Download the update again.",
+  "安装包完整性校验失败，请重新下载。": "The APK failed its integrity check. Download it again.",
+  "安装包的应用标识或版本不匹配。": "The APK package or version does not match this update.",
+  "安装包签名与当前应用不一致。": "The APK signature differs from the installed app.",
+  "更新请求超时，请检查网络后重试。": "The update request timed out. Check your connection and retry.",
+  "检查更新过于频繁，请稍后重试。": "Too many update checks. Try again later.",
+  "无法访问 GitHub 更新，请检查网络后重试。": "Could not reach GitHub. Check your connection and retry.",
+  "更新失败，请检查网络和存储空间后重试。": "Update failed. Check your connection and available storage, then retry.",
+  "无法打开系统安装界面，请检查设备的安装权限。": "Could not open the Android installer. Check your installation permissions.",
   "MTU 需在 1280 到 9000 之间。": "MTU must be between 1280 and 9000.",
 };
 
@@ -109,6 +120,7 @@ export function nativeMessage(message: string) {
   const status = message.match(/HTTP (\d+)/);
   if (status && message.startsWith("订阅服务器")) return "Subscription server returned HTTP " + status[1] + ". Check the link and subscription.";
   if (status && message.startsWith("资源下载")) return "Resource download failed. HTTP " + status[1];
+  if (status && message.startsWith("GitHub 更新请求")) return "GitHub update request failed. HTTP " + status[1];
   if (status) return "Profile download failed. HTTP " + status[1];
   if (message.includes("Concord 校验失败") || message.includes("Mihomo 校验失败")) return "Check the configuration, proxy nodes and routing rules.";
   if (message.startsWith("已更新")) return "Some updates failed. Previous versions were kept.";

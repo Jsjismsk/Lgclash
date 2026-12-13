@@ -1,6 +1,6 @@
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, Download } from "lucide-react";
 import {
-  createToaster, GlassToast, GlassToastDescription, GlassToaster, GlassToastTitle,
+  createToaster, GlassToast, GlassToastAction, GlassToastDescription, GlassToaster, GlassToastTitle,
 } from "@/components/liquid-glass/glass-toast";
 import { t, useLocale } from "@/locale";
 import { useAppearance } from "@/theme/appearance";
@@ -44,6 +44,16 @@ export function notifyRequestFailure(description: string, partial = false) {
     : t("操作失败，请重试", "Request failed. Please retry."), description);
 }
 
+export function notifyUpdateReady(version: string, install: () => Promise<void>) {
+  notifications.success({
+    id: "app-update",
+    title: t("更新已下载", "Update downloaded"),
+    description: t(`Lgclash v${version} 可以安装了`, `Lgclash v${version} is ready to install`),
+    duration: 10_000,
+    action: { label: t("安装", "Install"), onAction: install },
+  });
+}
+
 export function SaveFeedback() {
   useLocale();
   const { prefs } = useAppearance();
@@ -54,12 +64,13 @@ export function SaveFeedback() {
     {item => {
       return <GlassToast className="save-toast font-sans"
         icon={<span className="grid size-9 shrink-0 place-items-center rounded-full bg-graphite text-white [&_svg]:size-5 [&_svg]:text-white!">
-          <CircleAlert aria-hidden />
+          {item.action ? <Download aria-hidden /> : <CircleAlert aria-hidden />}
         </span>}>
         <div className="min-w-0 flex-1 text-ink">
           <GlassToastTitle className="text-base text-accent" />
           {item.description && <GlassToastDescription className="mt-0.5 text-sm opacity-100!" />}
         </div>
+        {item.action && <GlassToastAction className="text-accent" />}
       </GlassToast>;
     }}
   </GlassToaster>;

@@ -61,15 +61,15 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
 }) {
   const { groups, mode, profile } = client.status;
   const actions = useMemo(() => ({ client, offsets, delay }), [client, offsets, delay]);
-  // GLOBAL is a synthetic selector unless it was declared in the YAML.
-  const visible = groups.filter(item => !item.implicit || mode === "global" || groups.length === 1);
+  const visible = mode === "direct" ? [] : groups.filter(group => mode === "global" || group.name !== "GLOBAL");
   const { progress } = delay;
+  const testingExpanded = progress && expanded.includes(progress.group) && visible.some(group => group.name === progress.group);
 
   return (
     <section className="page proxy" data-stagger="">
       <header className="page-header">
         <PageTitle>{t("代理", "Proxies")}</PageTitle>
-        {progress && !expanded.includes(progress.group) ? (
+        {progress && !testingExpanded ? (
           <div className="page-header-actions">
             <HeaderButton icon={<Square aria-hidden />} iconPosition="start"
               className="text-accent" onClick={delay.stop}>
@@ -79,7 +79,9 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
         ) : <span className="ml-auto min-w-0 truncate text-sm text-muted">{profile?.name}</span>}
       </header>
       {delay.error && <p className="text-sm text-rose-700 dark:text-rose-300" role="alert">{delay.error}</p>}
-      {visible.length === 0 ? <p className="hint">{t("当前配置没有可用的策略组。", "This profile has no available proxy groups.")}</p> : (
+      {visible.length === 0 ? <p className="hint">{mode === "direct"
+        ? t("直连模式无需选择代理节点。", "Direct mode does not require a proxy selection.")
+        : t("当前配置没有可用的策略组。", "This profile has no available proxy groups.")}</p> : (
         <GroupActions.Provider value={actions}>
           <Accordion multiple value={expanded} onValueChange={onExpand} className="proxy-groups" data-stagger="">
             {visible.map(group => (
