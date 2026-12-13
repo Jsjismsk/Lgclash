@@ -2,6 +2,7 @@ package com.liquidglassproxy.client
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -133,8 +134,27 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun readClipboard(invoke: Invoke) {
+        // Called only from the paste button. Avoid coercing URIs, reading a
+        // content provider or returning clipboard details in errors.
+        host.runOnUiThread {
+            try {
+                check(host.hasWindowFocus())
+                val clip = host.getSystemService(ClipboardManager::class.java)?.primaryClip
+                val item = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
+                val text = item?.text ?: item?.uri?.takeIf { it.scheme == "https" }?.toString().orEmpty()
+                require(text.length <= 16_384)
+                invoke.resolve(JSObject().put("text", text.toString()))
+            } catch (_: Exception) {
+                invoke.reject("无法读取剪贴板，请手动粘贴。")
+            }
+        }
+    }
+
+    @Command
     fun importProfile(invoke: Invoke) = command(invoke) {
-        editProfile { download(invoke.getArgs().getString("url")) }
+        val args = invoke.getArgs()
+        editProfile { download(args.getString("url"), args.optString("name")) }
     }
 
     @Command

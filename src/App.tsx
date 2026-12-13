@@ -46,7 +46,7 @@ export default function App() {
   const [{ page, shown }, setRoute] = useState<{ page: Route; shown: Route }>({
     page: "home", shown: "home",
   });
-  const [url, setUrl] = useState("");
+  const [profileDraft, setProfileDraft] = useState({ name: "", url: "" });
   const [expanded, setExpanded] = useState<string[]>([]);
   const offsets = useRef(new Map<Route, number>());
   const nodeOffsets = useRef(new Map<string, number>());
@@ -143,7 +143,7 @@ export default function App() {
               initialScrollTop={offsets.current.get("profiles") ?? 0} />
           )}
           {shown === "add" && (
-            <AddProfile client={client} back={openProfile} url={url} setUrl={setUrl} />
+            <AddProfile client={client} back={openProfile} draft={profileDraft} setDraft={setProfileDraft} />
           )}
           {shown.startsWith("source:") && (
             <ProfileSource id={shown.slice("source:".length)} back={openProfile} />

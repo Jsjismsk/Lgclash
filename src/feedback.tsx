@@ -35,6 +35,10 @@ export function notifyFailure(description: string) {
   notify(t("保存失败，请重试", "Could not save. Please retry."), description);
 }
 
+export function notifyImportFailure(description: string) {
+  notify(t("配置导入失败", "Import failed"), description);
+}
+
 export function notifyRequestFailure(description: string, partial = false) {
   notify(partial ? t("部分配置更新失败，请重试", "Some updates failed. Please retry.")
     : t("操作失败，请重试", "Request failed. Please retry."), description);

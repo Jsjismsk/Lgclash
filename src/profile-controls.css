@@ -1,4 +1,48 @@
 .profile-caption { container-type: inline-size; }
+.add-profile [data-slot="field"] { min-width: 0; gap: 9px; }
+.add-profile [data-slot="field-label"] { font-size: var(--text-15); }
+.add-profile [data-slot="input-group"] {
+  max-width: 100%;
+  min-height: 50px;
+  border-radius: 16px;
+  background-color: color-mix(in srgb, var(--color-list) 90%, transparent);
+  border-color: var(--glass-line);
+  color: var(--color-ink);
+  box-shadow: none;
+}
+.add-profile [data-slot="input-group"]:focus-within { border-color: var(--color-focus); }
+.add-profile [data-invalid="true"] [data-slot="input-group"] { border-color: var(--danger-ink); }
+.add-profile [data-slot="input-group-control"] {
+  width: 0;
+  min-width: 0;
+  font-size: var(--text-15);
+  user-select: text;
+}
+.add-profile [data-slot="input-group-addon"] { flex: none; gap: 2px; padding-block: 0; }
+.add-profile [data-align="inline-end"] { margin-right: 0; padding-right: 5px; }
+.add-profile [data-slot="button"] { min-height: 38px; border-radius: 11px; }
+.add-profile [data-slot="button"][data-variant="outline"] {
+  color: var(--color-accent);
+  background-color: var(--color-paper);
+  border-color: var(--glass-line);
+  font-size: var(--text-sm);
+}
+.add-profile :is([data-slot="field-description"], [data-slot="field-error"]) {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+@media (max-height: 640px) {
+  .page.add-profile { gap: 12px; }
+  .add-profile [data-slot="field-group"] { gap: 12px; }
+  .add-profile [data-slot="input-group"] { min-height: 46px; }
+  .add-profile [data-slot="field"] { gap: 6px; }
+  .add-profile [data-slot="field-description"] { font-size: var(--text-13); line-height: 1.35; }
+  /* Leave the retry button reachable on compact screens with large text. */
+  body:has(.add-profile) .save-toast .text-base { font-size: min(var(--text-md), 15px); line-height: 1.3; }
+  body:has(.add-profile) .save-toast .text-sm { font-size: min(var(--text-sm), 14px); line-height: 1.3; }
+}
+
 /* Narrow rows keep the full date. The clock fits on the same line when
    there is room, even when a different typeface changes the digit widths. */
 .profile-expiry {

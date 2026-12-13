@@ -328,9 +328,13 @@ internal class ProfileStore(context: Context) {
         return failed
     }
 
-    fun download(source: String) {
+    fun download(source: String, name: String) {
         val url = secureUrl(source)
-        replace(url, entries.find { it.source == url.toString() }, true)
+        val custom = name.trim().ifBlank { null }
+        if (custom != null && (custom.length > 128 || custom.any { it.isISOControl() })) {
+            throw ProxyError("配置名称不能包含控制字符，长度不能超过 128 个字符。")
+        }
+        replace(url, entries.find { it.source == url.toString() }, true, custom)
     }
 
     private fun nextName(host: String): String {
@@ -341,7 +345,7 @@ internal class ProfileStore(context: Context) {
         return name
     }
 
-    private fun replace(url: URL, previous: Profile?, activate: Boolean) {
+    private fun replace(url: URL, previous: Profile?, activate: Boolean, name: String? = null) {
         val (yaml, subscription) = try {
             fetchYaml(url)
         } catch (error: ProxyError) {
@@ -361,7 +365,7 @@ internal class ProfileStore(context: Context) {
         try {
             val replacement = Profile(
                 previous?.id ?: candidate.name, candidate.name,
-                previous?.name ?: nextName(url.host), System.currentTimeMillis(),
+                name ?: previous?.name ?: nextName(url.host), System.currentTimeMillis(),
                 url.toString(), previous?.selections ?: JSONObject(), previous?.overrides,
                 previous?.overrideRevision ?: 0, subscription
             )

@@ -1,5 +1,5 @@
 import { nativeMessage, t } from "@/locale";
-import { dismissRequestFailure, notifyFailure, notifyRequestFailure, withPendingFeedback } from "@/feedback";
+import { dismissRequestFailure, notifyFailure, notifyImportFailure, notifyRequestFailure, withPendingFeedback } from "@/feedback";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -69,7 +69,7 @@ type Command =
   | { action: "start" | "stop" | "refreshAllProfiles" }
   | { action: "refreshProfile" | "removeProfile" | "selectProfile"; id: string }
   | { action: "setProfileOverrides"; id: string; options: ProfileOverrides }
-  | { action: "importProfile"; url: string }
+  | { action: "importProfile"; url: string; name?: string }
   | { action: "selectProxy"; group: string; name: string }
   | { action: "setMode"; mode: Mode; compact?: boolean };
 
@@ -152,7 +152,7 @@ type Query =
   | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
-  | { action: "stats" | "status" }
+  | { action: "stats" | "status" | "readClipboard" }
   | { action: "openRepository"; repository?: string }
   | { action: "profileSource" | "profileOverrides"; id: string }
   | { action: "setAppearance"; mode: "system" | "light" | "dark" };
@@ -240,7 +240,9 @@ export function useProxy(trafficVisible: boolean) {
       return true;
     } catch (cause) {
       const message = typeof cause === "string" ? cause : "操作失败，请重试。";
-      if (refreshing || command.action === "importProfile" || command.action === "selectProfile" || command.action === "removeProfile") {
+      if (command.action === "importProfile") {
+        notifyImportFailure(nativeMessage(message));
+      } else if (refreshing || command.action === "selectProfile" || command.action === "removeProfile") {
         notifyRequestFailure(nativeMessage(message));
       } else if (command.action === "setProfileOverrides") {
         notifyFailure(nativeMessage(message));

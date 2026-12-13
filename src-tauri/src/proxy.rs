@@ -47,7 +47,12 @@ pub enum Request {
     Stats,
     RequestLog { kind: LogKind, revision: i64 },
     ClearRequestLog { kind: LogKind },
-    ImportProfile { url: String },
+    ReadClipboard,
+    ImportProfile {
+        url: String,
+        #[serde(default)]
+        name: String,
+    },
     SelectProfile { id: String },
     RefreshProfile { id: String },
     RefreshAllProfiles,
@@ -101,7 +106,8 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
             ("requestLog", json!({ "kind": kind, "revision": revision }))
         }
         ClearRequestLog { kind } => ("clearRequestLog", json!({ "kind": kind })),
-        ImportProfile { url } => ("importProfile", json!({ "url": url })),
+        ReadClipboard => ("readClipboard", json!({})),
+        ImportProfile { url, name } => ("importProfile", json!({ "url": url, "name": name })),
         SelectProfile { id } => ("selectProfile", json!({ "id": id })),
         RefreshProfile { id } => ("refreshProfile", json!({ "id": id })),
         RefreshAllProfiles => ("refreshAllProfiles", json!({})),

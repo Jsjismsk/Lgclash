@@ -51,6 +51,7 @@ const errors: Record<string, string> = {
   "资源 SHA-256 校验失败，已保留原有资源。": "SHA-256 verification failed. The existing databases are unchanged.",
   "资源文件格式无效，请检查 GeoIP 和 GeoSite 的 DAT 文件。": "Check that both links provide valid GeoIP and GeoSite DAT files.",
   "资源文件为空或超过大小限制。": "A resource is empty or exceeds the size limit.",
+  "配置名称不能包含控制字符，长度不能超过 128 个字符。": "Use at most 128 characters without control characters for the profile name.",
   "无法写入分流数据库。": "Could not write the routing databases.",
   "无法启动本机 DNS 监听，请检查地址和端口占用。": "Could not bind the DNS listener. Check the address and port.",
   "系统无法请求代理权限，请检查设备的系统代理设置。": "Check the VPN permissions in Android settings.",

@@ -39,7 +39,7 @@
 
 - 优先使用项目中的 Liquid Glass UI，通过组件属性和 className 定制内容与配色。设置菜单、设置子页面、配置行菜单和配置覆写使用 shadcn/ui，沿用主题字体和配色。设置里的保存按钮和整个关于页保留 Liquid Glass。
 - 主要操作用 48px 的 GlassButton，顶栏用 40px 的 GlassButton 和 GlassDialogTrigger。同一行控件保持相同规格。白底上的按钮和信息卡采用 tinted 材质。
-- 订阅输入使用 GlassInput。GlassInputError 与说明文字共享预留空间，错误提示出现时隐藏说明。
+- 添加配置使用 shadcn InputGroup。链接框右侧保留粘贴和清空按钮，长链接在输入框中水平滚动。下方是可选的配置名称。提交沿用玻璃保存按钮。
 - 代理页用 GlassAccordion 的 tiles 样式按配置顺序展示策略组，支持同时展开多个组。节点与策略组共用一层玻璃，行间以细线分隔。每组列表独立滚动，只渲染视口内和附近的节点。行内两个 GlassButtonGroupItem 分别用于选择和测试延迟。
 - 主页上传和下载共用一张透明 GlassCard。仅玻璃底层使用 25% 不透明度，速率和累计值保持清晰。流量卡和设置菜单的轮廓与分隔线采用 12% 不透明度的主题文字色。
 - 流量开关使用 shadcn Switch，刷新频率使用 ToggleGroup。主页的代理模式使用 GlassTabs，计时使用 GlassCounter。连接详情和删除确认采用 GlassDialog。

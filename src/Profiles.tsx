@@ -1,10 +1,11 @@
 import { t } from "@/locale";
 import "@/profile-controls.css";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import {
-  CheckCircle2, Circle, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
-  RefreshCw, SlidersHorizontal, Trash2,
+  CheckCircle2, Circle, ClipboardPaste, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
+  RefreshCw, SlidersHorizontal, Tag, Trash2, X,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
 import { CometDial } from "@/components/CometDial";
@@ -13,7 +14,6 @@ import { SaveActionButton, successDuration } from "@/SaveButton";
 import {
   GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButtonGroupText, GlassCard,
 } from "@/components/liquid-glass";
-import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import {
   GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem,
   GlassDropdownMenuTrigger,
@@ -27,7 +27,7 @@ import {
   DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { DetailHeader, useBack } from "@/Detail";
-import { request, type Profile, type ProxyClient } from "@/proxy";
+import { android, request, type Profile, type ProxyClient } from "@/proxy";
 
 const date = new Intl.DateTimeFormat("zh-CN", {
   year: "numeric", month: "2-digit", day: "2-digit",
@@ -269,7 +269,7 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
         <GlassDialogContent>
           <GlassDialogTitle>{t("删除配置？", "Delete profile?")}</GlassDialogTitle>
-          <GlassDialogDescription>
+          <GlassDialogDescription className="wrap-anywhere">
             {t(`将从本机删除「${removing?.name}」的配置原文、覆写、订阅链接和节点选择。`,
               `This removes the profile, overrides, subscription link and proxy selections for “${removing?.name}” from this device.`)}
             {status.phase === "running" && removing?.id === status.profile?.id && (
@@ -294,15 +294,30 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
   );
 });
 
-export function AddProfile({ client, back, url, setUrl }: {
+type ProfileDraft = { name: string; url: string };
+
+function subscriptionUrl(text: string) {
+  try {
+    const value = text.trim();
+    if (/[\r\n]/.test(value)) return;
+    const parsed = new URL(value);
+    if (parsed.protocol === "https:" && !parsed.username && !parsed.password) return parsed.href;
+  } catch { /* Only pass valid HTTPS URLs to the native downloader. */ }
+}
+
+export function AddProfile({ client, back, draft, setDraft }: {
   client: ProxyClient;
   back: () => void;
-  url: string;
-  setUrl: (value: string) => void;
+  draft: ProfileDraft;
+  setDraft: (draft: ProfileDraft) => void;
 }) {
   const { run, locked, busy, clearError } = client;
-  const [invalid, setInvalid] = useState(false);
+  const [issue, setIssue] = useState<"invalid" | "clipboard" | "content">();
+  const [pasting, setPasting] = useState(false);
   const [added, setAdded] = useState(false);
+  const disabled = locked || added || pasting;
+  const link = useRef<HTMLInputElement>(null);
+  const name = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (!added) return;
@@ -313,63 +328,98 @@ export function AddProfile({ client, back, url, setUrl }: {
     return () => window.clearTimeout(timer);
   }, [added, back]);
 
-  async function submit() {
-    let parsed: URL;
+  function edit(next: Partial<ProfileDraft>) {
+    if (next.url !== undefined) setIssue(undefined);
+    setDraft({ ...draft, ...next });
+    clearError();
+  }
+
+  async function paste() {
+    setPasting(true);
     try {
-      parsed = new URL(url.trim());
-      if (parsed.protocol !== "https:" || parsed.username || parsed.password) throw new Error();
+      const text = android
+        ? (await request<{ text: string }>({ action: "readClipboard" })).text
+        : await navigator.clipboard.readText();
+      if (!form.current || form.current.closest("[inert]")) return;
+      if (subscriptionUrl(text)) edit({ url: text.trim() });
+      else setIssue("content");
     } catch {
-      setInvalid(true);
+      setIssue("clipboard");
+    } finally {
+      setPasting(false);
+    }
+  }
+
+  async function submit() {
+    const url = subscriptionUrl(draft.url);
+    if (!url) {
+      setIssue("invalid");
+      link.current?.focus();
       throw new Error("Invalid subscription URL");
     }
-    if (!await run({ action: "importProfile", url: parsed.href })) throw new Error("Import failed");
-    setUrl("");
+    setIssue(undefined);
+    if (!await run({ action: "importProfile", url, name: draft.name.trim() })) throw new Error("Import failed");
+    setDraft({ name: "", url: "" });
     if (form.current && !form.current.closest("[inert]")) setAdded(true);
   }
 
   return (
-    <section className="page" data-stagger="">
+    <section className="page add-profile" data-stagger="">
       <DetailHeader glass title={t("添加配置", "Add profile")} back={back} />
-      <form ref={form} className="block-section" data-stagger="" noValidate onSubmit={event => event.preventDefault()}>
-        <Field name="subscription" invalid={invalid} className="grid min-w-0 gap-3">
-          <FieldLabel className="font-semibold">{t("订阅链接", "Subscription URL")}</FieldLabel>
-          <GlassInput
-            material="tinted"
-            className="w-full bg-glacier text-ink"
+      <form ref={form} className="min-w-0" data-stagger="" noValidate onSubmit={event => event.preventDefault()}>
+        <FieldGroup data-stagger="">
+          <Field data-invalid={issue === "invalid"} data-disabled={disabled}>
+            <FieldLabel htmlFor="profile-url">{t("订阅链接", "Subscription URL")}</FieldLabel>
+            <InputGroup>
+              <InputGroupInput ref={link} id="profile-url" type="url" inputMode="url" autoComplete="off"
+                autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="https://" dir="ltr"
+                value={draft.url} disabled={disabled} aria-invalid={issue === "invalid"} aria-describedby="profile-url-hint"
+                onChange={event => edit({ url: event.currentTarget.value })} />
+              <InputGroupAddon><Link2 aria-hidden /></InputGroupAddon>
+              <InputGroupAddon align="inline-end">
+                {draft.url && <InputGroupButton size="icon-sm" disabled={disabled} aria-label={t("清空链接", "Clear link")}
+                  onClick={() => { edit({ url: "" }); link.current?.focus(); }}><X aria-hidden /></InputGroupButton>}
+                <InputGroupButton size="sm" variant="outline" disabled={disabled} aria-busy={pasting}
+                  aria-label={t("粘贴链接", "Paste URL")} onClick={paste}>
+                  <ClipboardPaste data-icon="inline-start" aria-hidden />{t("粘贴", "Paste")}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            {issue ? <FieldError id="profile-url-hint">
+              {issue === "clipboard" ? t("无法读取剪贴板，请长按输入框手动粘贴。", "Clipboard unavailable. Press and hold the field to paste.")
+                : issue === "content" ? t("剪贴板中没有有效的 HTTPS 链接。", "No valid HTTPS URL in the clipboard.")
+                  : t("请输入有效的 HTTPS 链接。", "Enter a valid HTTPS URL.")}
+            </FieldError> : <FieldDescription id="profile-url-hint">
+              {t("请使用可信来源的 Mihomo YAML 订阅链接。", "Use a trusted Mihomo YAML URL.")}
+            </FieldDescription>}
+          </Field>
+          <Field data-disabled={disabled}>
+            <FieldLabel htmlFor="profile-name">{t("配置名称（可选）", "Profile name (optional)")}</FieldLabel>
+            <InputGroup>
+              <InputGroupInput ref={name} id="profile-name" maxLength={128} autoComplete="off" spellCheck={false}
+                placeholder={t("留空沿用原名或订阅域名", "Use default name")} disabled={disabled}
+                value={draft.name} onChange={event => edit({ name: event.currentTarget.value })} />
+              <InputGroupAddon><Tag aria-hidden /></InputGroupAddon>
+              {draft.name && <InputGroupAddon align="inline-end">
+                <InputGroupButton size="icon-sm" aria-label={t("清空名称", "Clear name")} disabled={disabled}
+                  onClick={() => { edit({ name: "" }); name.current?.focus(); }}><X aria-hidden /></InputGroupButton>
+              </InputGroupAddon>}
+            </InputGroup>
+          </Field>
+          <SaveActionButton
             size="lg"
-            start={<Link2 />}
-            type="url"
-            autoComplete="off"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder="https://"
-            clearLabel={t("清空链接", "Clear link")}
-            value={url}
-            disabled={locked || added}
-            onValueChange={(next) => {
-              setUrl(next);
-              setInvalid(false);
-              clearError();
-            }}
-          />
-          <div className="min-h-10">
-            <GlassInputError match={invalid} hideAfter={0}>{t("请输入有效的 HTTPS 链接。", "Enter a valid HTTPS URL.")}</GlassInputError>
-            <p className={invalid ? "hint invisible" : "hint"}>{t("请使用可信来源的 Mihomo YAML 订阅链接。", "Use a trusted Mihomo YAML subscription URL.")}</p>
-          </div>
-        </Field>
-        <SaveActionButton
-          size="lg"
-          material="tinted"
-          type="submit"
-          className="w-full justify-center bg-graphite text-white"
-          icon={<CloudDownload />}
-          onAction={submit}
-          pendingLabel={t("正在下载并校验", "Checking profile…")}
-          successLabel={t("配置已添加", "Profile added")}
-          disabled={locked && busy !== "importProfile"}
-        >
-          {t("添加配置", "Add profile")}
-        </SaveActionButton>
+            material="tinted"
+            type="submit"
+            className="w-full justify-center bg-graphite text-white"
+            icon={<CloudDownload />}
+            onAction={submit}
+            pendingLabel={t("正在下载并校验", "Checking profile…")}
+            successLabel={t("配置已添加", "Profile added")}
+            disabled={pasting || (locked && busy !== "importProfile")}
+          >
+            {t("添加配置", "Add profile")}
+          </SaveActionButton>
+        </FieldGroup>
       </form>
     </section>
   );
