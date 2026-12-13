@@ -1,16 +1,17 @@
 import { t } from "@/locale";
 import "@/profile-controls.css";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
   CheckCircle2, Circle, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
   RefreshCw, SlidersHorizontal, Trash2,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
+import { CometDial } from "@/components/CometDial";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
 import { SaveActionButton, successDuration } from "@/SaveButton";
 import {
-  GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard,
+  GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButtonGroupText, GlassCard,
 } from "@/components/liquid-glass";
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import {
@@ -28,9 +29,10 @@ import {
 import { DetailHeader, useBack } from "@/Detail";
 import { request, type Profile, type ProxyClient } from "@/proxy";
 
-const stamp = new Intl.DateTimeFormat("zh-CN", {
-  month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+const date = new Intl.DateTimeFormat("zh-CN", {
+  year: "numeric", month: "2-digit", day: "2-digit",
 });
+const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 type ProfileActions = {
   view: (id: string) => void;
@@ -43,22 +45,31 @@ type RowActions = ProfileActions & {
   setMenu: (id: string | null) => void;
 };
 
-// Keep the text in place while a sync updates its timestamp inside GlassSwap.
-function ProfileLabel({ item }: { item: Pick<Profile, "name" | "updatedAt" | "overridden"> }) {
-  return <span className="grid min-w-0 text-left">
-    <span className="truncate leading-tight">{item.name}</span>
-    <span className="truncate text-xs font-normal text-muted">
-      {item.overridden ? <span className="font-semibold text-accent">{t("已覆写", "Overrides")} · </span> : t("更新于 ", "Updated ")}
-      {stamp.format(item.updatedAt)}
+// Keep the label inside GlassSwap stable when a sync changes the expiry date.
+function ProfileLabel({ item }: { item: Pick<Profile, "name" | "expiresAt" | "overridden"> & { timeId: string } }) {
+  const { name, expiresAt, overridden, timeId } = item;
+  return <span className="profile-caption min-w-0 flex-1 text-left">
+    <span className="flex items-center gap-1 leading-tight">
+      <span className="truncate">{name}</span>
+      {overridden && expiresAt && <SlidersHorizontal aria-hidden className="size-3! text-accent" />}
     </span>
+    {expiresAt ? (
+      <time id={timeId} className="profile-expiry" dateTime={new Date(expiresAt).toISOString()}
+        aria-label={`${t("到期", "Expires")} ${date.format(expiresAt)} ${clock.format(expiresAt)}`}>
+        <span>{t("到期 ", "Exp. ")}{date.format(expiresAt)}</span>
+        <span>{clock.format(expiresAt)}</span>
+      </time>
+    ) : overridden && <span className="block text-xs font-semibold text-accent">{t("已覆写", "Overrides")}</span>}
   </span>;
 }
 
 // Status replies contain a new copy of every profile. Pass the visible values
-// individually so opening a menu or updating one timestamp only renders that row.
+// individually so opening a menu or refreshing a subscription only renders that row.
 const ProfileRow = memo(function ProfileRow({
-  id, name, updatedAt, overridden, selected, syncState, locked, open, setMenu, run, view, editOverrides, remove,
-}: Profile & RowActions & { selected: boolean; syncState: RequestState; locked: boolean; open: boolean }) {
+  id, name, expiresAt, remainingPercent, overridden, selected, syncState, locked, open, setMenu, run, view, editOverrides, remove,
+}: Omit<Profile, "updatedAt"> & RowActions & { selected: boolean; syncState: RequestState; locked: boolean; open: boolean }) {
+  const timeId = useId();
+  const expiry = expiresAt && expiresAt >= Date.UTC(2000, 0) && expiresAt < Date.UTC(2100, 0) ? expiresAt : undefined;
   return (
     <DropdownMenu modal={false}
       open={open}
@@ -72,16 +83,22 @@ const ProfileRow = memo(function ProfileRow({
       >
         <GlassButtonGroupItem
           aria-label={`${t("使用", "Use")} ${name}${overridden ? t("，已覆写", ", overrides active") : ""}`}
+          aria-describedby={expiry ? timeId : undefined}
           aria-pressed={selected}
-          className="min-w-0! flex-1 justify-start! px-3!"
+          className="min-w-0! flex-1 justify-start! pl-3! pr-1!"
           disabled={locked && !selected}
           onClick={() => {
             if (!selected && !locked) void run({ action: "selectProfile", id });
           }}
         >
           {selected ? <CheckCircle2 aria-hidden /> : <Circle aria-hidden />}
-          <ProfileLabel item={{ name, updatedAt, overridden }} />
+          <ProfileLabel item={{ name, expiresAt: expiry, overridden, timeId }} />
         </GlassButtonGroupItem>
+        {typeof remainingPercent === "number" && remainingPercent >= 0 && remainingPercent <= 100 && (
+          <GlassButtonGroupText className="px-0! opacity-100!">
+            <CometDial value={remainingPercent} />
+          </GlassButtonGroupText>
+        )}
         <GlassButtonGroupItem
           aria-label={`${t("同步", "Sync")} ${name}`}
           aria-busy={syncState === "pending"}
@@ -171,7 +188,7 @@ function ProfileRows({ profiles, selected, locked, syncing, updating, result, me
 
   return <div ref={list} className="relative grid min-w-0 grid-cols-1" role="list" data-stagger=""
     style={{ gridTemplateRows: `repeat(${count}, ${rowHeight}px)`, rowGap }}>
-    {profiles.map(({ id, name, updatedAt, overridden }, index) => {
+    {profiles.map(({ id, name, expiresAt, remainingPercent, overridden }, index) => {
       // The keyboard focus and any open menu must retain their original anchor.
       if ((index < range.start || index >= range.end) && id !== menu && id !== focused) return null;
       const syncState = updating || id === syncing ? "pending" : result?.updated.has(id) ? "success"
@@ -179,7 +196,7 @@ function ProfileRows({ profiles, selected, locked, syncing, updating, result, me
       return <div key={id} role="listitem" aria-setsize={count} aria-posinset={index + 1}
         style={{ gridRow: index + 1 }} className="grid min-w-0 grid-cols-1"
         onFocusCapture={() => setFocused(id)} onBlurCapture={() => setFocused(undefined)}>
-        <ProfileRow {...actions} id={id} name={name} updatedAt={updatedAt} overridden={overridden}
+        <ProfileRow {...actions} id={id} name={name} expiresAt={expiresAt} remainingPercent={remainingPercent} overridden={overridden}
           selected={id === selected} syncState={syncState} locked={locked} open={id === menu} />
       </div>;
     })}

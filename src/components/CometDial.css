@@ -1,0 +1,26 @@
+.comet-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: var(--color-accent);
+  pointer-events: none;
+  contain: paint;
+}
+.comet-dial > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.comet-dial g { transform-origin: center; }
+.comet-dial__value {
+  color: var(--color-ink);
+  font-size: clamp(10px, var(--text-11), 11px);
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.04em;
+}
+.comet-dial__value span { font-size: .7em; }

@@ -1,3 +1,22 @@
+.profile-caption { container-type: inline-size; }
+/* Narrow rows keep the full date. The clock fits on the same line when
+   there is room, even when a different typeface changes the digit widths. */
+.profile-expiry {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: .35em;
+  height: 1.35em;
+  overflow: clip;
+  font-size: min(var(--text-xs), 12px);
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 125px) {
+  .profile-expiry { font-size: clamp(10px, 10cqi, 11px); }
+}
+
 /* Radix portals are attached to body, outside the scrolling pane. Only their
    surface fades with the theme. Text and hit targets stay fully opaque. */
 .profile-popup,

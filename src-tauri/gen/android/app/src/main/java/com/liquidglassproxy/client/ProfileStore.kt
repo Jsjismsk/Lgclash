@@ -28,12 +28,14 @@ private data class Profile(
     val source: String,
     val selections: JSONObject,
     val overrides: JSONObject? = null,
-    val overrideRevision: Long = 0
+    val overrideRevision: Long = 0,
+    val subscription: SubscriptionInfo = SubscriptionInfo()
 ) {
     // Keep credentials and private storage paths out of all status responses.
     fun summary(): JSONObject = JSONObject().put("id", id)
         .put("name", name).put("updatedAt", updatedAt)
         .put("overridden", overrides?.optBoolean("enabled") == true).put("overrideRevision", overrideRevision)
+        .putOpt("remainingPercent", subscription.remainingPercent).putOpt("expiresAt", subscription.expiresAt)
 
     fun groupsFile(root: File) = AtomicFile(File(File(root, folder),
         if (overrideRevision == 0L) "groups.json" else "groups-$overrideRevision.json"))
@@ -52,7 +54,7 @@ private data class Profile(
                 id, folder, info.getString("name"), info.getLong("updatedAt"),
                 item.optString("source"), item.optJSONObject("selections") ?: JSONObject(),
                 item.optJSONObject("overrides")?.let { NetworkSettings.overrides(it) },
-                item.optLong("overrideRevision", 0L)
+                item.optLong("overrideRevision", 0L), SubscriptionInfo.read(info::opt)
             )
         }
     }
@@ -226,7 +228,8 @@ internal class ProfileStore(context: Context) {
                 check(folder.mkdir())
                 staged += folder
                 val overrides = if (record.has("overrides")) NetworkSettings.overrides(record.getJSONObject("overrides")) else null
-                val item = Profile(id, folder.name, name, record.getLong("updatedAt"), source, choices, overrides)
+                val item = Profile(id, folder.name, name, record.getLong("updatedAt"), source, choices, overrides,
+                    subscription = SubscriptionInfo.read(record::opt))
                 saveValidated(item, yaml, network)
                 item
             }
@@ -339,7 +342,7 @@ internal class ProfileStore(context: Context) {
     }
 
     private fun replace(url: URL, previous: Profile?, activate: Boolean) {
-        val yaml = try {
+        val (yaml, subscription) = try {
             fetchYaml(url)
         } catch (error: ProxyError) {
             throw error
@@ -360,7 +363,7 @@ internal class ProfileStore(context: Context) {
                 previous?.id ?: candidate.name, candidate.name,
                 previous?.name ?: nextName(url.host), System.currentTimeMillis(),
                 url.toString(), previous?.selections ?: JSONObject(), previous?.overrides,
-                previous?.overrideRevision ?: 0
+                previous?.overrideRevision ?: 0, subscription
             )
             saveValidated(replacement, yaml, NetworkSettings.read(app))
             val next = if (previous == null) entries + replacement
@@ -554,8 +557,11 @@ internal class ProfileStore(context: Context) {
         return url
     }
 
-    private fun fetchYaml(source: URL): String {
+    private fun fetchYaml(source: URL): Pair<String, SubscriptionInfo> {
         var url = source
+        // Some subscription endpoints attach the quota to a redirect to a
+        // file host. Use the last supplied header in this request chain only.
+        var userInfo: String? = null
         val deadline = SystemClock.elapsedRealtime() + 30_000
         val limit = 4 * 1024 * 1024
         repeat(5) {
@@ -568,6 +574,7 @@ internal class ProfileStore(context: Context) {
                 connection.useCaches = false
                 connection.setRequestProperty("User-Agent", "mihomo/1.19.35")
                 val status = connection.responseCode
+                connection.getHeaderField("Subscription-Userinfo")?.let { userInfo = it }
                 if (status in setOf(301, 302, 303, 307, 308)) {
                     val location = connection.getHeaderField("Location") ?: throw ProxyError("重定向地址无效。")
                     url = secureUrl(URL(url, location).toString())
@@ -591,7 +598,7 @@ internal class ProfileStore(context: Context) {
                 if (yaml.trimStart().startsWith("<")) {
                     throw ProxyError("服务器返回了网页，请检查订阅链接是否有效。")
                 }
-                return yaml
+                return yaml to SubscriptionInfo.parse(userInfo)
             } finally {
                 connection.disconnect()
             }

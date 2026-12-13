@@ -27,6 +27,8 @@ export type Profile = {
   id: string;
   name: string;
   updatedAt: number;
+  expiresAt?: number;
+  remainingPercent?: number;
   overridden?: boolean;
   overrideRevision?: number;
 };
