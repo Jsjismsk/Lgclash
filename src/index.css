@@ -86,12 +86,11 @@
 }
 /* Translated controls and glass canvases must not extend the pane's scroll range. */
 .home, .page { overflow: clip; }
-.topbar, .direction {
+.direction {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.topbar { justify-content: space-between; }
 .mode-picker { margin-bottom: 24px; }
 .topbar h1 { flex: none; font-size: var(--text-xl); font-weight: 700; letter-spacing: -.035em; }
 .connection, .instrument, .transfer, .empty-state {
@@ -111,7 +110,6 @@
   width: min(100%, max(216px, 17ch + 76px));
   font-size: min(var(--text-15), 5.6vw);
 }
-.topbar:has(> button + button) h1 { font-size: min(var(--text-xl), 6vw); }
 .home:has(.mode-picker):has(.traffic) .relay {
   width: clamp(128px, min(68vw, 32dvh, 100dvh - 532px), 310px);
 }
@@ -245,12 +243,9 @@
   color: var(--color-muted);
 }
 .settings-list {
-  background: var(--color-list);
+  background: var(--glass-panel-surface);
   border-radius: 18px;
   overflow: clip;
-}
-.settings-menu {
-  background: color-mix(in srgb, var(--color-list) 25%, transparent);
 }
 .settings-row {
   position: relative;

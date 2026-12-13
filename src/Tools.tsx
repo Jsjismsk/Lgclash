@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Database, Download, Globe, RotateCcw } from "lucide-react";
 import { SaveActionButton, successDuration } from "@/SaveButton";
 import { RequestIcon } from "@/RequestFeedback";
+import { GlassCard } from "@/components/liquid-glass";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -11,6 +12,7 @@ import { Choices, ClearableInput, ConfirmAction, Note, type OverlayState } from 
 import { android, request, type ProxyClient } from "@/proxy";
 import { nativeMessage, t } from "@/locale";
 import { notifyRequestFailure, withPendingFeedback } from "@/feedback";
+import "./usage.css";
 
 type Project = "loyal" | "meta" | "custom";
 type ResourceSettings = { source: Project; ipUrl: string; siteUrl: string };
@@ -256,18 +258,27 @@ export function Usage({ running, ...overlay }: OverlayState & { running: boolean
         <span className="text-upload"><ArrowUpRight size={16} />{t("上传", "Up")} {bytes(sent)}</span>
       </CardContent>
     </Card>
-    {period !== "1" && <section className="settings-section">
-      <h2>{t("每日使用情况", "Daily usage")}</h2>
-      {sent + received > 0 && <Suspense fallback={<div className="h-44" aria-hidden />}>
-        <UsageChart days={visible} formatBytes={bytes} />
-      </Suspense>}
-      <ItemGroup className="settings-list">
-        {visible.slice().reverse().map(day => <Item size="sm" role="listitem" className="usage-day" key={day.date}>
-          <time dateTime={day.date}>{day.date.slice(5).replace("-", "/")}</time>
-          <span>{bytes(day.up + day.down)}</span>
-        </Item>)}
-      </ItemGroup>
-    </section>}
+    {period !== "1" && (
+      <section className="usage-breakdown" aria-label={t("每日使用情况", "Daily usage")}>
+        {sent + received > 0 && (
+          <GlassCard material="tinted" className="glass-surface usage-chart-card rounded-[22px] bg-ice px-3 py-4">
+            <h2>{t("流量趋势", "Traffic trend")}</h2>
+            <Suspense fallback={<div className="h-44" aria-hidden />}>
+              <UsageChart days={visible} formatBytes={bytes} />
+            </Suspense>
+          </GlassCard>
+        )}
+        <GlassCard material="tinted" className="glass-surface usage-list-card rounded-[22px] bg-ice px-3 py-4">
+          <h2>{t("每日流量", "Daily totals")}</h2>
+          <ItemGroup className="usage-list">
+            {visible.slice().reverse().map(day => <Item size="sm" role="listitem" className="usage-day" key={day.date}>
+              <time dateTime={day.date}>{day.date.slice(5).replace("-", "/")}</time>
+              <span>{bytes(day.up + day.down)}</span>
+            </Item>)}
+          </ItemGroup>
+        </GlassCard>
+      </section>
+    )}
     <p className="hint">{t("按本地日期累计经过代理的流量，仅保留近 30 天的字节数。", "Counts VPN traffic by local date. Only byte totals for the past 30 days are kept.")}</p>
     <ConfirmAction {...overlay} title={t("清空流量记录？", "Clear usage history?")} label={t("清空流量记录", "Clear usage history")}
       description={t("将清空全部 30 天的统计，不影响当前代理连接。", "Deletes all 30 days of usage. The VPN stays connected.")}

@@ -8,8 +8,9 @@ import {
 import AnimatedList from "@/components/AnimatedList";
 import { useAppearance } from "@/theme/appearance";
 import { PageTitle } from "@/PageTitle";
+import { HeaderButton } from "@/Toolbar";
 import {
-  followGlass, GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassLayer,
+  followGlass, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassLayer,
 } from "@/components/liquid-glass";
 import { t } from "@/locale";
 import type { DelayTest } from "@/delay";
@@ -66,16 +67,16 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
 
   return (
     <section className="page proxy" data-stagger="">
-      <header className="flex min-h-10 items-center justify-between gap-3">
+      <header className="page-header">
         <PageTitle>{t("代理", "Proxies")}</PageTitle>
         {progress && !expanded.includes(progress.group) ? (
-          <GlassButton
-            material="tinted" icon={<Square />} iconPosition="start"
-            className="bg-graphite text-white" onClick={delay.stop}
-          >
-            {t("停止测试", "Stop test")}
-          </GlassButton>
-        ) : <span className="min-w-0 truncate text-sm text-muted">{profile?.name}</span>}
+          <div className="page-header-actions">
+            <HeaderButton icon={<Square aria-hidden />} iconPosition="start"
+              className="text-accent" onClick={delay.stop}>
+              {t("停止测试", "Stop test")}
+            </HeaderButton>
+          </div>
+        ) : <span className="ml-auto min-w-0 truncate text-sm text-muted">{profile?.name}</span>}
       </header>
       {delay.error && <p className="text-sm text-rose-700 dark:text-rose-300" role="alert">{delay.error}</p>}
       {visible.length === 0 ? <p className="hint">{t("当前配置没有可用的策略组。", "This profile has no available proxy groups.")}</p> : (

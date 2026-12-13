@@ -70,7 +70,7 @@
    permanent navigation, save actions, profile editor or About screen. */
 :where(.settings-ui, .settings-popup) {
   --radius: 14px;
-  --setting-surface: color-mix(in srgb, var(--color-paper) 90%, transparent);
+  --setting-surface: var(--glass-control-surface);
   --setting-line: color-mix(in srgb, var(--color-ink) 14%, transparent);
   font-family: var(--font-body);
 }
@@ -92,13 +92,16 @@
   background: var(--color-accent-2);
   color: var(--color-ink);
 }
-.settings-ui > header > [data-size="icon-lg"] { border-radius: 50%; }
-.settings-ui > header > [data-size="icon-lg"] > svg { width: 20px; height: 20px; }
-.settings-ui [data-slot="card"] { border-color: var(--setting-line); box-shadow: none; border-radius: 18px; }
+.settings-ui [data-slot="card"] {
+  background-color: var(--glass-panel-surface);
+  border-color: var(--setting-line);
+  box-shadow: none;
+  border-radius: 18px;
+}
 .settings-ui [data-slot="card-description"] { line-height: 1.65; }
 .settings-ui .settings-row { height: auto; justify-content: flex-start; flex-wrap: nowrap; white-space: normal; }
 .settings-ui .settings-row[data-slot="button"] {
-  border-radius: 0;
+  border-radius: var(--button-radius);
   font-size: var(--text-md);
   min-height: clamp(48px, 6dvh, 56px);
   line-height: 1.4;
@@ -165,8 +168,9 @@
   width: 100%;
   padding: 4px;
   gap: 3px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--color-glacier) 88%, transparent);
+  border-radius: var(--button-radius);
+  background: var(--glass-track-surface);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
 }
 .settings-choices [data-slot="toggle-group-item"], .settings-ui [data-slot="tabs-trigger"] {
   flex: 1 1 0;
@@ -175,7 +179,7 @@
   min-height: 36px;
   padding: 5px 4px;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--button-radius);
   white-space: normal;
   overflow-wrap: anywhere;
   line-height: 1.25;
@@ -183,9 +187,9 @@
   transition-property: background-color, color;
 }
 .settings-choices [data-state="on"], .settings-ui [data-slot="tabs-trigger"][data-state="active"] {
-  background: var(--color-paper);
+  background: var(--glass-control-surface);
   color: var(--color-accent);
-  box-shadow: 0 1px 3px rgb(0 0 0 / .09);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
 }
 @media (max-width: 360px) {
   .settings-ui:lang(en) .settings-choices [data-slot="toggle-group-item"] { font-size: min(var(--text-sm), 4.6vw); }
@@ -216,7 +220,11 @@
 .settings-ui [data-slot="select-value"] { min-width: 0; }
 .settings-ui [data-slot="textarea"] { resize: vertical; min-height: 74px; }
 .settings-ui [data-slot="input-group"]:has([aria-invalid="true"]) { border-color: var(--color-destructive); }
-.settings-popup { color: var(--color-ink); border-color: var(--color-rule); }
+.settings-popup {
+  color: var(--color-ink);
+  background-color: var(--glass-overlay-surface);
+  border-color: var(--color-rule);
+}
 .settings-popup[data-slot="select-content"] { max-width: calc(100vw - 24px); border-radius: 14px; }
 .settings-popup [data-slot="select-item"] {
   min-height: 42px;
@@ -245,7 +253,7 @@
 .settings-ui .override-section {
   border-radius: 16px;
   border: 1px solid var(--setting-line);
-  background: color-mix(in srgb, var(--color-list) 86%, transparent);
+  background: var(--glass-panel-surface);
   padding-inline: 14px;
 }
 .settings-ui [data-slot="accordion-trigger"] {

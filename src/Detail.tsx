@@ -2,8 +2,7 @@ import { t } from "@/locale";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { ChevronLeft } from "lucide-react";
-import { GlassButton } from "@/components/liquid-glass";
-import { Button } from "@/components/ui/button";
+import { HeaderButton } from "@/Toolbar";
 import { PageTitle } from "@/PageTitle";
 import { android } from "@/proxy";
 
@@ -31,23 +30,20 @@ export function useBack(back?: () => void) {
   }, [enabled]);
 }
 
-export function DetailHeader({ title, back, children, glass }: {
-  title: string; back: () => void; children?: ReactNode; glass?: boolean;
+export function DetailHeader({ title, back, onBack = back, children }: {
+  title: string; back: () => void; onBack?: () => void; children?: ReactNode;
 }) {
-  useBack(back);
+  useBack(onBack);
   return (
-    <header className="flex items-center gap-3">
-      {glass ? <GlassButton
+    <header className="page-header">
+      <HeaderButton
+        iconOnly
         aria-label={t("返回", "Back")}
-        icon={<ChevronLeft />}
-        className="w-10 bg-ice px-0! text-ink"
-        material="tinted"
+        icon={<ChevronLeft aria-hidden />}
         onClick={back}
-      /> : <Button type="button" size="icon-lg" variant="outline" aria-label={t("返回", "Back")} onClick={back}>
-        <ChevronLeft aria-hidden />
-      </Button>}
+      />
       <PageTitle>{title}</PageTitle>
-      {children}
+      {children && <div className="page-header-actions">{children}</div>}
     </header>
   );
 }

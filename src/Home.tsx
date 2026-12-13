@@ -6,6 +6,7 @@ import {
 import { MetallicPaint } from "@/components/MetallicPaint";
 import { useEffect, useState } from "react";
 import { Orb } from "@/theme/Orb";
+import { HeaderButton } from "@/Toolbar";
 import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
 import {
   GlassDialog,
@@ -131,12 +132,10 @@ function ConnectionDetails({ status }: { status: Status }) {
   const network = status.phase === "running" ? status.network : undefined;
   return (
     <GlassDialog>
-      <GlassDialogTrigger
-        aria-label={t("连接详情", "Connection details")}
-        icon={<ChartNoAxesCombined />}
-        material="tinted"
-        className="w-10 px-0! bg-glacier text-accent"
-      />
+      <GlassDialogTrigger asChild>
+        <HeaderButton iconOnly aria-label={t("连接详情", "Connection details")}
+          icon={<ChartNoAxesCombined aria-hidden />} className="bg-glacier text-accent" />
+      </GlassDialogTrigger>
       <GlassDialogContent>
         <GlassDialogTitle>{t("连接详情", "Connection details")}</GlassDialogTitle>
         <GlassDialogDescription>{phases[status.phase]}</GlassDialogDescription>
@@ -181,21 +180,22 @@ export function Home({
   const label = busy === "start" ? t("等待授权", "Awaiting permission") : busy === "stop" ? phases.stopping : phases[status.phase];
   return (
     <section className="home" data-active={active} data-stagger="">
-      <header className="topbar">
+      <header className="topbar page-header">
         <h1 className="relative -my-0.5 -ml-0.5 size-11"><MetallicPaint /></h1>
-        {status.profile && (
-          <GlassButton
-            material="tinted"
-            aria-label={`${t("当前配置", "Current profile")} ${status.profile.name}`}
-            className="ml-auto min-w-0! shrink! bg-ice px-3! text-ink"
-            icon={<Waypoints />}
-            iconPosition="start"
-            onClick={openProfile}
-          >
-            <span className="block min-w-0 truncate">{status.profile.name}</span>
-          </GlassButton>
-        )}
-        <ConnectionDetails status={status} />
+        <div className="page-header-actions">
+          {status.profile && (
+            <HeaderButton
+              aria-label={`${t("当前配置", "Current profile")} ${status.profile.name}`}
+              className="min-w-0! shrink! px-3! [&>span]:min-w-0"
+              icon={<Waypoints aria-hidden />}
+              iconPosition="start"
+              onClick={openProfile}
+            >
+              <span className="block min-w-0 truncate">{status.profile.name}</span>
+            </HeaderButton>
+          )}
+          <ConnectionDetails status={status} />
+        </div>
       </header>
       <div className="connection" data-stagger="">
         <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />

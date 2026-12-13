@@ -4,7 +4,8 @@
   gap: 14px;
   padding: 12px 14px 14px;
   border-radius: 20px;
-  background: var(--color-list);
+  background: var(--glass-panel-surface);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
 }
 
 .type-controls .font-trigger {
@@ -67,7 +68,7 @@
   min-height: 80px;
   white-space: normal;
   gap: 6px;
-  background: var(--color-list);
+  background: var(--glass-panel-surface);
   box-shadow: inset 0 0 0 1px var(--color-rule);
   cursor: pointer;
 }
@@ -83,7 +84,7 @@
 .font-choices .font-example { font-size: min(5.5vw, var(--text-xl)); }
 .font-dialog .font-choices button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 2px var(--color-accent);
-  background: var(--color-ice);
+  background: var(--glass-ice-surface);
 }
 .font-choices button[aria-pressed="true"] .font-name { color: var(--color-accent); }
 .font-check { position: absolute; top: 6px; right: 7px; color: var(--color-accent); }

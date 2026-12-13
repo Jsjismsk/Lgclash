@@ -2,6 +2,7 @@ import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
 import { ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
 import { DetailHeader } from "@/Detail";
+import { HeaderButton } from "@/Toolbar";
 import { Toggle } from "@/SettingControls";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -36,9 +37,10 @@ export function ThemePanel({ back }: { back: () => void }) {
   return (
     <section className="page theme-panel settings-ui" data-stagger="">
       <DetailHeader title={t("主题", "Theme")} back={editor ? () => setEditor(null) : back}>
-        <Button className="ml-auto" variant="outline" onClick={() => { select(0); reset(); }} disabled={pending}>
-          <RotateCcw data-icon="inline-start" />{t("恢复默认", "Reset")}
-        </Button>
+        <HeaderButton icon={<RotateCcw aria-hidden />} iconPosition="start" className="px-3!"
+          onClick={() => { select(0); reset(); }} disabled={pending}>
+          {t("恢复默认", "Reset")}
+        </HeaderButton>
       </DetailHeader>
       <ToggleGroup type="single" className="settings-choices theme-modes" aria-label={t("外观", "Appearance")}
         value={prefs.mode} onValueChange={mode => {
@@ -55,8 +57,8 @@ export function ThemePanel({ back }: { back: () => void }) {
             min={0} value={prefs.glassTransparency} onChange={glassTransparency => update({ glassTransparency })} />
         </CardContent>
         <CardFooter>
-          <FieldDescription>{t("应用于底部导航、主页模式、配置列表和策略组。",
-            "Applies to navigation, mode controls, profiles and proxy groups.")}</FieldDescription>
+          <FieldDescription>{t("调节导航、标签栏、卡片和菜单的底色透明度。",
+            "Adjust the transparency of navigation, tabs, cards and menus.")}</FieldDescription>
         </CardFooter>
       </Card>
       <section className="theme-section" aria-label={t("背景", "Background")} data-stagger="">

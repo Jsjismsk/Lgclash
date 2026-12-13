@@ -1,0 +1,21 @@
+.usage-breakdown {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.usage-breakdown h2 {
+  margin-inline: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.usage-list {
+  margin-top: 8px;
+}
+
+.usage-list .usage-day + .usage-day {
+  border-top: 1px solid var(--glass-line);
+  border-radius: 0;
+}

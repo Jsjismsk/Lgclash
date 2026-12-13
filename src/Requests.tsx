@@ -11,7 +11,8 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { ButtonGroup } from "@/components/ui/button-group";
+import { GlassButtonGroupItem, GlassButtonGroupSeparator } from "@/components/liquid-glass";
+import { HeaderButtonGroup } from "@/Toolbar";
 import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -312,16 +313,17 @@ export function Requests({ back }: { back: () => void }) {
   return (
     <section className="page requests settings-ui" data-stagger="">
       <DetailHeader title={t("请求", "Requests")} back={detail || confirm ? dismiss : back}>
-        <ButtonGroup orientation="horizontal" aria-label={t("记录操作", "Log actions")} className="ml-auto">
-          <Button variant="outline" size="icon-lg" aria-label={action} disabled={!snapshot?.running || clearing}
+        <HeaderButtonGroup aria-label={t("记录操作", "Log actions")}>
+          <GlassButtonGroupItem aria-label={action} disabled={!snapshot?.running || clearing}
             onClick={() => paused ? follow() : setPaused(true)}>
             {paused ? <Play /> : <Pause />}
-          </Button>
-          <Button variant="outline" size="icon-lg" aria-label={t("清空记录", "Clear log")}
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem aria-label={t("清空记录", "Clear log")}
             aria-haspopup="dialog" disabled={!items.length || clearing} onClick={() => setConfirm(true)}>
             <Trash2 />
-          </Button>
-        </ButtonGroup>
+          </GlassButtonGroupItem>
+        </HeaderButtonGroup>
       </DetailHeader>
       <Tabs value={kind} onValueChange={changeKind} className="request-tabs" data-stagger="">
         <TabsList aria-label={t("请求类型", "Request type")} className="w-full">

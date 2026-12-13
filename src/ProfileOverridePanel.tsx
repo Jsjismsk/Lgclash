@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, FileSliders, RotateCcw } from "lucide-react";
+import { FileSliders, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import { useBack } from "@/Detail";
-import { PageTitle } from "@/PageTitle";
+import { DetailHeader } from "@/Detail";
 import { nativeMessage, t } from "@/locale";
 import { defaults, OverrideFields } from "@/OverrideFields";
 import { request, type NetworkPlan, type ProfileOverrides, type ProxyClient } from "@/proxy";
@@ -24,7 +23,6 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
   const [done, setDone] = useState(false);
   const page = useRef<HTMLElement>(null);
   const [picker, setPicker] = useState<string | null>(null);
-  useBack(picker ? () => setPicker(null) : back);
   const saving = busy === "setProfileOverrides" && client.busyId === id;
   const dirty = saved && draft && keys.some(key => draft[key] !== saved.options[key]);
 
@@ -65,13 +63,9 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
   }
 
   return <section ref={page} className="page tools-page network-page overrides" data-stagger="">
-    <header className="flex items-center gap-3">
-      <Button type="button" variant="outline" size="icon-lg" aria-label={t("返回", "Back")} onClick={back}>
-        <ChevronLeft aria-hidden />
-      </Button>
-      <PageTitle>{t("配置覆写", "Overrides")}</PageTitle>
-      <SaveButton plain busy={saving} disabled={locked || done || !dirty} save={save} />
-    </header>
+    <DetailHeader title={t("配置覆写", "Overrides")} back={back} onBack={picker ? () => setPicker(null) : back}>
+      <SaveButton busy={saving} disabled={locked || done || !dirty} save={save} />
+    </DetailHeader>
     {failure ? <div className="flex items-center justify-between gap-2">
       <p role="alert" className="hint">{failure}</p>
       <Button variant="outline" onClick={() => setRetry(n => n + 1)}>{t("重试", "Retry")}</Button>

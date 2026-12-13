@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { GlassActionButton, GlassButton, type GlassActionButtonProps } from "@/components/liquid-glass";
-import { Button } from "@/components/ui/button";
+import { GlassActionButton, type GlassActionButtonProps } from "@/components/liquid-glass";
+import { HeaderButton } from "@/Toolbar";
 import { gatherPage } from "@/components/liquid-glass/glass-gather";
 import { t } from "@/locale";
 import { RequestIcon } from "@/RequestFeedback";
@@ -32,8 +32,8 @@ export function useSaveConfirmation() {
   return { saved: !!button, confirm: setButton };
 }
 
-export function SaveButton({ busy, disabled, save, plain = false }: {
-  busy: boolean; disabled: boolean; save: () => Promise<boolean>; plain?: boolean;
+export function SaveButton({ busy, disabled, save }: {
+  busy: boolean; disabled: boolean; save: () => Promise<boolean>;
 }) {
   const { saved, confirm } = useSaveConfirmation();
   const state = busy ? "pending" : saved ? "success" : "idle";
@@ -49,9 +49,8 @@ export function SaveButton({ busy, disabled, save, plain = false }: {
     },
   };
   const icon = <RequestIcon state={state}>{label}</RequestIcon>;
-  if (plain) return <Button type="button" className="save-button ml-auto min-w-14" {...props}>{icon}</Button>;
-  return <GlassButton material="tinted" className="save-button ml-auto min-w-14 bg-glacier px-3! text-accent aria-busy:opacity-100!"
-    {...props}>{icon}</GlassButton>;
+  return <HeaderButton className="save-button min-w-14 bg-glacier px-3! text-accent aria-busy:opacity-100!"
+    {...props}>{icon}</HeaderButton>;
 }
 
 // Save actions in forms keep the library's droplet, spinner and check animation.

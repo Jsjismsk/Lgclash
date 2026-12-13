@@ -20,7 +20,7 @@
 }
 .add-profile [data-slot="input-group-addon"] { flex: none; gap: 2px; padding-block: 0; }
 .add-profile [data-align="inline-end"] { margin-right: 0; padding-right: 5px; }
-.add-profile [data-slot="button"] { min-height: 38px; border-radius: 11px; }
+.add-profile [data-slot="button"] { min-height: 38px; border-radius: var(--button-radius); }
 .add-profile [data-slot="button"][data-variant="outline"] {
   color: var(--color-accent);
   background-color: var(--color-paper);
@@ -145,7 +145,7 @@
 }
 .overrides .override-mode [data-slot="field-label"] { font-size: var(--text-md); font-weight: 600; }
 .overrides [data-slot="field-description"] { margin: 0; line-height: 1.6; }
-.overrides [data-slot="button"] { min-height: 40px; border-radius: 999px; transition-property: background-color, color; }
+.overrides [data-slot="button"] { min-height: 40px; border-radius: var(--button-radius); transition-property: background-color, color; }
 .overrides [data-slot="button"][data-variant="outline"] {
   background-color: color-mix(in srgb, var(--color-ice) calc(100% * var(--glass-surface-alpha)), transparent);
   border-color: var(--glass-line);

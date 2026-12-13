@@ -1,30 +1,62 @@
-/* Keep text and touch targets fully opaque. The existing glass canvases are
-   composited over the live wallpaper, so scrolling needs no new snapshot. */
+/* Composite the material independently of its text, controls and artwork.
+   Changing the slider then updates existing glass without a new snapshot. */
 body {
-  --glass-track-color: var(--color-glacier);
+  --glass-surface-alpha: .6;
+  --glass-cover: calc(100% * var(--glass-surface-alpha));
   --glass-line: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  --glass-panel-surface: color-mix(in srgb, var(--color-list) var(--glass-cover), transparent);
+  --glass-control-surface: color-mix(in srgb, var(--color-paper) var(--glass-cover), transparent);
+  --glass-track-surface: color-mix(in srgb, var(--color-glacier) var(--glass-cover), transparent);
+  --glass-ice-surface: color-mix(in srgb, var(--color-ice) var(--glass-cover), transparent);
+  /* Keep text on floating layers readable over the page beneath them. */
+  --glass-overlay-surface: color-mix(in srgb, var(--color-paper) calc(78% + 22% * var(--glass-surface-alpha)), transparent);
 }
 
 :is(.shell nav, .mode-picker) > [data-glass-host] {
-  --color-glacier: color-mix(in srgb, var(--glass-track-color) calc(100% * var(--glass-surface-alpha)), transparent);
-  box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px rgb(255 255 255 / .25);
+  --color-glacier: var(--glass-track-surface);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
 }
 
 :is(.shell nav, .mode-picker) [data-glass-highlight] {
-  background-color: color-mix(in srgb, var(--color-paper) calc(54% + 46% * var(--glass-surface-alpha)), transparent);
-  box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 3px rgb(0 0 0 / .06);
+  background-color: var(--glass-control-surface);
+  box-shadow: inset 0 0 0 1px var(--glass-line);
 }
 
-:is(.proxy-group, .profiles [role="listitem"] [data-glass-host]) > canvas {
+:is(.shell nav, .mode-picker) > [data-glass-host] > canvas,
+:is(.glass-surface, .toolbar-glass:not(.save-button), .about [data-glass-host].bg-ice,
+  .proxy-group, .profiles [role="listitem"] [data-glass-host]) > canvas[aria-hidden] {
   opacity: var(--glass-surface-alpha);
 }
 
-:is(.proxy-group, .profiles [role="listitem"] [data-glass-host]) {
+:is(.glass-surface, .toolbar-glass:not(.save-button),
+  .about [data-glass-host].bg-ice, .proxy-group, .profiles [role="listitem"] [data-glass-host]) {
   outline: 1px solid var(--glass-line);
   outline-offset: -1px;
 }
 
+:is(.glass-surface, .toolbar-glass:not(.save-button), .about [data-glass-host].bg-ice,
+  .proxy-group, .profiles [role="listitem"] [data-glass-host]):not([data-glass-ready]) {
+  background-color: var(--glass-ice-surface);
+}
+
+.glass-surface > span[aria-hidden][style*="box-shadow"] {
+  opacity: calc(.5 * var(--glass-surface-alpha));
+}
+
+.connection-action[role="slider"] {
+  background-color: var(--glass-track-surface);
+}
+.connection-action [data-glass-slide="bed"] {
+  background-color: color-mix(in srgb, var(--glass-line) var(--glass-cover), transparent);
+}
+
+.traffic > [data-glass-host] {
+  opacity: var(--glass-surface-alpha);
+}
+
 :is(.shell nav, .mode-picker, .proxy-group, .profiles [role="listitem"]),
-:is(.shell nav, .mode-picker, .proxy-group, .profiles [role="listitem"]) button {
+:is(.shell nav, .mode-picker, .proxy-group, .profiles [role="listitem"]) button,
+button.toolbar-glass:not(.save-button),
+.connection-action[role="slider"] [data-glass-slide="label"] {
   text-shadow: 0 0 2px var(--color-paper), 0 0 5px var(--color-paper);
 }

@@ -11,6 +11,7 @@ import { PageTitle } from "@/PageTitle";
 import { CometDial } from "@/components/CometDial";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
 import { SaveActionButton, successDuration } from "@/SaveButton";
+import { HeaderButtonGroup } from "@/Toolbar";
 import {
   GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButtonGroupText, GlassCard,
 } from "@/components/liquid-glass";
@@ -226,31 +227,33 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
 
   return (
     <section className="page profiles" aria-busy={locked} data-stagger="">
-      <header className="flex items-center justify-between">
+      <header className="page-header">
         <PageTitle>{t("配置", "Profiles")}</PageTitle>
-        <GlassDropdownMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
-          <GlassButtonGroup aria-label={t("配置管理", "Manage profiles")} material="tinted" size="lg" className="bg-glacier text-accent">
-            <GlassButtonGroupItem
-              aria-label={t("更新所有配置", "Update all profiles")}
-              aria-busy={updating}
-              data-state={batchState}
-              className="px-3! text-download"
-              disabled={!profiles.length || locked}
-              onClick={() => void run({ action: "refreshAllProfiles" })}
-            >
-              <RequestIcon state={batchState}><RefreshCw /></RequestIcon>
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassDropdownMenuTrigger asChild disabled={locked}>
-              <GlassButtonGroupItem aria-label={t("添加配置", "Add profile")} className="px-3!">
-                <Plus />
+        <div className="page-header-actions">
+          <GlassDropdownMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
+            <HeaderButtonGroup aria-label={t("配置管理", "Manage profiles")} className="bg-glacier text-accent">
+              <GlassButtonGroupItem
+                aria-label={t("更新所有配置", "Update all profiles")}
+                aria-busy={updating}
+                data-state={batchState}
+                className="text-download"
+                disabled={!profiles.length || locked}
+                onClick={() => void run({ action: "refreshAllProfiles" })}
+              >
+                <RequestIcon state={batchState}><RefreshCw /></RequestIcon>
               </GlassButtonGroupItem>
-            </GlassDropdownMenuTrigger>
-          </GlassButtonGroup>
-          <GlassDropdownMenuContent align="end">
-            <GlassDropdownMenuItem onSelect={add}><Link2 />{t("从链接添加", "Add from URL")}</GlassDropdownMenuItem>
-          </GlassDropdownMenuContent>
-        </GlassDropdownMenu>
+              <GlassButtonGroupSeparator />
+              <GlassDropdownMenuTrigger asChild disabled={locked}>
+                <GlassButtonGroupItem aria-label={t("添加配置", "Add profile")}>
+                  <Plus />
+                </GlassButtonGroupItem>
+              </GlassDropdownMenuTrigger>
+            </HeaderButtonGroup>
+            <GlassDropdownMenuContent align="end">
+              <GlassDropdownMenuItem onSelect={add}><Link2 />{t("从链接添加", "Add from URL")}</GlassDropdownMenuItem>
+            </GlassDropdownMenuContent>
+          </GlassDropdownMenu>
+        </div>
       </header>
       {!profiles.length ? (
         <div className="empty-state my-auto pb-16">
@@ -365,7 +368,7 @@ export function AddProfile({ client, back, draft, setDraft }: {
 
   return (
     <section className="page add-profile" data-stagger="">
-      <DetailHeader glass title={t("添加配置", "Add profile")} back={back} />
+      <DetailHeader title={t("添加配置", "Add profile")} back={back} />
       <form ref={form} className="min-w-0" data-stagger="" noValidate onSubmit={event => event.preventDefault()}>
         <FieldGroup data-stagger="">
           <Field data-invalid={issue === "invalid"} data-disabled={disabled}>
@@ -438,7 +441,7 @@ export function ProfileSource({ id, back }: { id: string; back: () => void }) {
 
   return (
     <section className="page source" data-stagger="">
-      <DetailHeader glass title={t("配置原文", "Profile source")} back={back} />
+      <DetailHeader title={t("配置原文", "Profile source")} back={back} />
       <p className="hint">{t("原文可能含有密钥，请勿分享或截屏。", "This profile may contain secrets. Do not share it or take screenshots.")}</p>
       <div className="flex min-h-0 flex-1 flex-col">
         {yaml === undefined ? (

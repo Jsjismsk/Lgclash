@@ -1,0 +1,32 @@
+:root {
+  --button-radius: 999px;
+  --toolbar-size: 40px;
+}
+
+.page-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--toolbar-size);
+}
+
+.page-header h1 { min-width: 0; }
+.home > .page-header { margin-block-start: 8px; }
+.page-header-actions { display: flex; flex: none; align-items: center; margin-inline-start: auto; }
+.home .page-header-actions { flex: 0 1 auto; min-width: 0; gap: 8px; }
+.toolbar-button { min-height: var(--toolbar-size); border-radius: var(--button-radius); }
+.toolbar-icon { width: var(--toolbar-size); padding-inline: 0; }
+.toolbar-group { min-height: var(--toolbar-size); border-radius: var(--button-radius); }
+.toolbar-group [role="button"], .toolbar-group button { min-width: 36px; padding-inline: 8px; }
+
+[data-slot="button-group"] > button[data-variant] {
+  border-radius: var(--button-radius);
+}
+
+[data-slot="button-group"] { gap: 5px; }
+[data-slot="button-group"] > button[data-variant="outline"] { border-width: 1px; }
+
+button[data-slot="select-trigger"], button[data-slot="accordion-trigger"] {
+  border-radius: var(--button-radius);
+}
