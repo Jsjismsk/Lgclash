@@ -14,11 +14,7 @@
   color: var(--color-ink);
 }
 
-/* Composite the kit's glass over the live background, without baking a frame
-   of that background or the navigation bar into the surface. */
-.proxy-group > canvas { opacity: .82; }
 .dark .proxy-group { background: var(--color-ice); }
-.dark .proxy-group > canvas { opacity: .76; }
 .proxy > header > span { text-shadow: 0 0 4px var(--color-paper); }
 
 .group-trigger {

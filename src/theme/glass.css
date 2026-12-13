@@ -1,0 +1,35 @@
+/* Keep text and touch targets fully opaque. The existing glass canvases are
+   composited over the live wallpaper, so scrolling needs no new snapshot. */
+#root {
+  --glass-track-color: var(--color-glacier);
+  --glass-line: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+
+:is(.shell nav, .mode-picker) > [data-glass-host] {
+  --color-glacier: color-mix(in srgb, var(--glass-track-color) calc(100% * var(--glass-surface-alpha)), transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-line), inset 0 1px rgb(255 255 255 / .25);
+}
+
+:is(.shell nav, .mode-picker) [data-glass-highlight] {
+  background-color: color-mix(in srgb, var(--color-paper) calc(54% + 46% * var(--glass-surface-alpha)), transparent);
+  box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 3px rgb(0 0 0 / .06);
+}
+
+:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-anchor]) > canvas {
+  opacity: var(--glass-surface-alpha);
+}
+
+/* The card's separate shadow should fade with the preview, not with its label. */
+.glass-preview > span[aria-hidden] {
+  opacity: calc(.28 * var(--glass-surface-alpha));
+}
+
+:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-anchor]) {
+  outline: 1px solid var(--glass-line);
+  outline-offset: -1px;
+}
+
+:is(.shell nav, .mode-picker, .glass-preview, .proxy-group, .profiles [role="listitem"]),
+:is(.shell nav, .mode-picker, .proxy-group, .profiles [role="listitem"]) button {
+  text-shadow: 0 0 2px var(--color-paper), 0 0 5px var(--color-paper);
+}

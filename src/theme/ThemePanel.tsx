@@ -2,7 +2,7 @@ import { t } from "@/locale";
 import { useRef, useState } from "react";
 import { ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
 import { DetailHeader } from "@/Detail";
-import { GlassButton, GlassTabs } from "@/components/liquid-glass";
+import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
 import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { FontEditor } from "./FontEditor";
@@ -40,6 +40,19 @@ export function ThemePanel({ back }: { back: () => void }) {
         className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[role=radio]]:gap-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!" />
       <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
       <FontEditor open={editor === "font"} setOpen={open => setEditor(open ? "font" : null)} />
+      <GlassCard material="tinted" className="glass-preview grid min-w-0 gap-2 rounded-[20px] bg-ice p-4">
+        <div className="relative">
+          <RangeSlider name="glassTransparency" label={t("玻璃透明度", "Glass transparency")}
+            color={ink} theme={tone} showValue={false} startIcon="none" endIcon="none"
+            min={0} max={100} step={1} value={prefs.glassTransparency}
+            onChange={glassTransparency => update({ glassTransparency })} />
+          <output className="absolute top-0 right-1 text-[13px] font-medium text-accent tabular-nums">
+            {prefs.glassTransparency}%
+          </output>
+        </div>
+        <p className="hint">{t("应用于底部导航、主页模式、配置列表和策略组。",
+          "Applies to navigation, mode controls, profiles and proxy groups.")}</p>
+      </GlassCard>
       <section className="theme-section" aria-label={t("背景", "Background")} data-stagger="">
         <div className="theme-heading">
           <h2>{t("背景", "Background")}</h2>

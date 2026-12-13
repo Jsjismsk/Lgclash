@@ -6,7 +6,9 @@ import { android, request } from "@/proxy";
 import { defaultColors, paletteRoles, readColors, readableColor } from "./palette";
 import { effects, type Background } from "./catalog";
 import { fontScale, isFontScale, isTypeface, useTypography, type Typeface } from "./fonts";
+import { defaultGlassTransparency, isGlassTransparency } from "./glass";
 import { loadWallpaper, removeWallpaper, saveWallpaper } from "./wallpaper";
+import "./glass.css";
 
 export type Mode = "system" | "light" | "dark";
 type Preference = {
@@ -16,11 +18,13 @@ type Preference = {
   colors: string[];
   background: Background;
   intensity: number;
+  glassTransparency: number;
   motion: boolean;
 };
 
 const defaults: Preference = {
   font: "system", fontScale: fontScale.initial,
+  glassTransparency: defaultGlassTransparency,
   mode: "system", colors: defaultColors, background: "DotGrid", intensity: 70, motion: true,
 };
 const scheme = matchMedia("(prefers-color-scheme: dark)");
@@ -36,6 +40,7 @@ function readSettings(): Preference {
       background: [...effects, "solid", "photo"].includes(saved.background) ? saved.background : defaults.background,
       colors: readColors(saved.colors, saved.accent),
       intensity: Number.isFinite(saved.intensity) ? Math.min(100, Math.max(10, saved.intensity)) : defaults.intensity,
+      glassTransparency: isGlassTransparency(saved.glassTransparency) ? saved.glassTransparency : defaults.glassTransparency,
       motion: saved.motion !== false,
     };
   } catch {
@@ -70,6 +75,12 @@ function useSettings() {
     root.style.setProperty("--color-deep", readableColor(base, dark));
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#10141c" : "#ffffff");
   }, [dark, ink, prefs.colors]);
+
+  useLayoutEffect(() => {
+    // The glass engine watches root theme changes. Compositing an existing
+    // surface needs no new lighting pass or backdrop snapshot while dragging.
+    document.getElementById("root")?.style.setProperty("--glass-surface-alpha", String((100 - prefs.glassTransparency) / 100));
+  }, [prefs.glassTransparency]);
 
   useEffect(() => {
     try { localStorage.setItem("appearance", JSON.stringify(prefs)); }

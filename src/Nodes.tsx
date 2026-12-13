@@ -92,7 +92,10 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
 }
 
 type PanelProps = { group: ProxyGroup; open: boolean };
-const tileOptics = { shadow: 0, cursorLight: false, light: 0.72, bevel: 0.78, inner: 0.55 };
+const tileOptics = {
+  shadow: 0, cursorLight: false, light: 0.48, bevel: 0.26,
+  rim: 0.7, rimWidth: 0.6, inner: 0.18, fresnel: 0.32, reflection: 0.38, caustic: 0.2,
+};
 const tileSlack = { y: 256 };
 
 const GroupTile = memo(function GroupTile({ group, open }: PanelProps) {
@@ -100,9 +103,8 @@ const GroupTile = memo(function GroupTile({ group, open }: PanelProps) {
   return (
     <AccordionItem value={group.name} ref={tile} data-glass-host="" className="proxy-group"
       onOpenChange={() => { if (tile.current) followGlass(tile.current); }}>
-      {/* One tinted WebGL surface per group. Unlike a clear backdrop snapshot,
-          it needs no page-wide scroll listener when a list inside it moves. */}
-      <GlassLayer material="tinted" swell={false} optics={tileOptics} slack={tileSlack} />
+      {/* Keep the rim at its collapsed optical scale while the panel grows. */}
+      <GlassLayer material="tinted" swell={false} restHeight={60} optics={tileOptics} slack={tileSlack} />
       <AccordionHeader>
         <AccordionTrigger className="group-trigger" aria-label={group.name}>
           <GroupIcon group={group} />
