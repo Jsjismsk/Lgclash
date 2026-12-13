@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 
 import { drawAround, drawDom } from './dom-snapshot'
-import { GlassStyles } from './glass-layer'
+import { GlassLayer, GlassStyles } from './glass-layer'
 import { getGlassEngine, rgbCss, surfaceColorOf, type GlassView, type Rgb } from './engine'
 
 export type GlassBadgeProps = {
@@ -12,6 +12,8 @@ export type GlassBadgeProps = {
   speed?: number
   /** Opacity of the tint over the backdrop (0–1). */
   tint?: number
+  /** Animate the text on the compositor over a tinted lens in dense galleries. */
+  composited?: boolean
   className?: string
 }
 
@@ -19,11 +21,13 @@ const OPTION_UNITS = 80
 const OPTICS = (OPTION_UNITS * 1.35) / 120
 const HOVER_SPEED = 3.5
 const HOVER_ACCEL = 1.6
+const captionOptics = { bevel: 0.42, light: 0.55, shadow: 0.35, cursorLight: false }
 
-export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, className = '' }: GlassBadgeProps) {
+export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, className = '', composited = false }: GlassBadgeProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
+    if (composited) return
     const canvas = canvasRef.current
     const host = canvas?.parentElement
     const ctx = canvas?.getContext('2d')
@@ -225,7 +229,38 @@ export function GlassBadge({ children, dotColor, speed = 0.4, tint = 0.82, class
       parent?.removeEventListener('pointerleave', leave)
       delete host.dataset.glassReady
     }
-  }, [children, dotColor, speed, tint])
+  }, [children, dotColor, speed, tint, composited])
+
+  // A gallery can have dozens of moving labels. Keep the tinted glass intact
+  // and let the compositor move the text. The first copy sets the intrinsic
+  // width. Pan from edge to edge, so even short names stay in reading order.
+  if (composited) return (
+    <span data-glass-host="" data-glass-caption="" style={{ '--badge-alpha': tint } as CSSProperties}
+      className={`pointer-events-none relative inline-flex items-center rounded-full text-xs font-semibold ${className}`}>
+      <GlassLayer material="tinted" swell={false} optics={captionOptics} />
+      <style href="liquid-glass-caption" precedence="default">{`
+        [data-glass-caption]>canvas{opacity:var(--badge-alpha)}
+        @keyframes glass-caption-pan {
+          0%, 100% { transform:translateX(2px) }
+          50% { transform:translateX(calc(100cqw - 100% - 2px)) }
+        }
+        @media (prefers-reduced-motion:no-preference) {
+          [data-glass-caption] [data-glass-marquee]{animation-name:glass-caption-pan;animation-timing-function:ease-in-out}
+        }
+      `}</style>
+      <span className={`min-w-0 px-1.5 ${speed > 0 ? 'motion-safe:invisible motion-safe:px-3 motion-safe:whitespace-nowrap' : ''}`}>{children}</span>
+      {speed > 0 && (
+        <span aria-hidden className="absolute inset-0 flex items-center gap-0.5 pr-0.5 pl-1.5 motion-reduce:hidden">
+          <span className="size-[3px] shrink-0 rounded-full" style={{ background: dotColor ?? 'currentColor' }} />
+          <span className="flex flex-1 overflow-hidden [container-type:inline-size] [mask-image:linear-gradient(to_right,transparent,#000_3px,#000_calc(100%-3px),transparent)]">
+            <span data-glass-marquee="" className="w-max shrink-0 px-1.5 whitespace-nowrap" style={{ animationDuration: `${1 / speed}s` }}>
+              {children}
+            </span>
+          </span>
+        </span>
+      )}
+    </span>
+  )
 
   return (
     <span

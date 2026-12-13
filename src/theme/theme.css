@@ -53,7 +53,7 @@
 .wallpaper-art > .lattice-loader {
   position: absolute;
   left: 50%;
-  top: 39%;
+  top: 55%;
   translate: -50% -50%;
   color: var(--color-accent);
 }
@@ -107,29 +107,28 @@
   background-color: var(--color-ice);
   color: var(--color-accent);
   align-content: center;
-  gap: 4px;
 }
-.tile-caption {
-  font-size: var(--text-13);
-  line-height: 1.2;
-  font-weight: 600;
+.wallpaper[data-background="photo"] > svg { translate: 0 9px; }
+.wallpaper .tile-caption {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  max-width: calc(100% - 10px);
+  min-height: 21px;
+  padding-block: 3px;
+  font-size: clamp(10px, var(--text-11), 13px);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  outline: 1px solid var(--glass-line);
+  outline-offset: -1px;
 }
-.wallpaper[data-background="photo"]:not(:has(.wallpaper-art)) .tile-caption {
-  max-width: 100%;
-  font-size: min(var(--text-13), 3.8vw);
-}
-.wallpaper:has(.wallpaper-art) .tile-caption {
-  align-self: end;
-  justify-self: start;
-  margin: 0 0 7px 7px;
-  padding: 4px 7px;
-  border-radius: 8px;
-  background-color: color-mix(in srgb, var(--color-paper) 88%, transparent);
+.tile-caption:not([data-visible]) [data-glass-marquee] {
+  animation-play-state: paused;
 }
 .tile-check {
   position: absolute;
-  top: 6px;
-  right: 6px;
+  bottom: 6px;
+  left: 6px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -157,20 +156,8 @@
   .page.theme-panel { gap: 16px; }
   .wallpapers { gap: 10px; }
   .wallpaper { border-radius: 13px; }
+  .wallpaper .tile-caption { line-height: 1.15; }
+  .tile-check { left: 4px; bottom: 4px; width: 16px; height: 16px; }
   .theme-panel [role="radio"] { font-size: var(--text-13); }
   .theme-panel [role="radio"] svg { width: 15px; height: 15px; }
-}
-
-.tile-caption {
-  max-width: calc(100% - 14px);
-  overflow-wrap: anywhere;
-}
-
-@media (max-width: 359px) {
-  .wallpaper:has(.wallpaper-art) .tile-caption {
-    font-size: var(--text-11);
-    margin: 0 0 5px 5px;
-    padding: 4px;
-    max-width: calc(100% - 10px);
-  }
 }

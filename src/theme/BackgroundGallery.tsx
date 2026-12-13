@@ -1,6 +1,7 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ImagePlus } from "lucide-react";
 import LatticeLoader from "@/components/LatticeLoader";
+import { GlassBadge } from "@/components/liquid-glass/glass-badge";
 import { t } from "@/locale";
 import { useAppearance } from "./appearance";
 import { Animated } from "./Background";
@@ -96,9 +97,15 @@ export function BackgroundGallery({ onPickPhoto }: { onPickPhoto: () => void }) 
   const gallery = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = gallery.current;
-    return () => queueMicrotask(() => {
-      if (!root?.isConnected) renderer.destroy();
-    });
+    if (!root) return;
+    const labels = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.toggleAttribute("data-visible", entry.isIntersecting);
+    }, { root: root.closest(".pane") });
+    root.querySelectorAll(".tile-caption").forEach(label => labels.observe(label));
+    return () => {
+      labels.disconnect();
+      queueMicrotask(() => { if (!root.isConnected) renderer.destroy(); });
+    };
   }, [renderer]);
 
   return (
@@ -114,7 +121,9 @@ export function BackgroundGallery({ onPickPhoto }: { onPickPhoto: () => void }) 
             ? photo ? <div className="wallpaper-art"><img src={photo} alt="" /></div> : <ImagePlus size={22} aria-hidden />
             : name !== "solid" && <Thumbnail name={name} dark={dark} colors={prefs.colors} full={prefs.intensity === 100}
                 animate={prefs.motion && !reduceMotion} renderer={renderer} />}
-          <span className="tile-caption">{name === "photo" && pending ? t("读取中…", "Loading…") : backgroundName(name)}</span>
+          <GlassBadge composited speed={prefs.motion && !reduceMotion ? 0.1 : 0} tint={0.9} className="tile-caption bg-paper text-ink" dotColor="var(--color-accent)">
+            {name === "photo" && pending ? t("读取中…", "Loading…") : backgroundName(name)}
+          </GlassBadge>
           {name === prefs.background && <span className="tile-check"><Check size={13} strokeWidth={3} aria-hidden /></span>}
         </button>
       ))}
