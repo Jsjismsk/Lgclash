@@ -1,12 +1,10 @@
 package com.liquidglassproxy.client
 
 import android.content.Context
-import android.os.SystemClock
 import android.util.AtomicFile
 import mobilecore.Mobilecore
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.ConnectException
@@ -14,10 +12,9 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.UUID
-import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 
-internal class ProxyError(message: String) : Exception(message)
+internal open class ProxyError(message: String) : Exception(message)
 
 // An id follows the subscription. Its folder is a specific validated revision.
 private data class Profile(
@@ -221,7 +218,7 @@ internal class ProfileStore(context: Context) {
                 require(id.matches(Regex("[A-Za-z0-9_-]{1,128}")) && ids.add(id))
                 require(name.isNotBlank() && name.length <= 512)
                 require((stamp is Long || stamp is Int) && record.getLong("updatedAt") >= 0)
-                if (source.isNotEmpty()) secureUrl(source) // Older local entries may lack a URL.
+                if (source.isNotEmpty()) secureSubscriptionUrl(source) // Older local entries may lack a URL.
                 for (group in choices.keys()) require(group.isNotBlank() && choices.requiredString(group).isNotBlank())
                 require(yaml.isNotBlank() && yaml.toByteArray().size <= 4 * 1024 * 1024)
                 val folder = File(root, UUID.randomUUID().toString())
@@ -310,7 +307,7 @@ internal class ProfileStore(context: Context) {
 
     fun refresh(id: String) {
         val item = find(id)
-        replace(secureUrl(item.source), item, current?.id == id)
+        replace(secureSubscriptionUrl(item.source), item, current?.id == id)
     }
 
     fun refreshAll(): List<String> {
@@ -329,7 +326,7 @@ internal class ProfileStore(context: Context) {
     }
 
     fun download(source: String, name: String) {
-        val url = secureUrl(source)
+        val url = secureSubscriptionUrl(source)
         val custom = name.trim().ifBlank { null }
         if (custom != null && (custom.length > 128 || custom.any { it.isISOControl() })) {
             throw ProxyError("配置名称不能包含控制字符，长度不能超过 128 个字符。")
@@ -346,8 +343,23 @@ internal class ProfileStore(context: Context) {
     }
 
     private fun replace(url: URL, previous: Profile?, activate: Boolean, name: String? = null) {
-        val (yaml, subscription) = try {
-            fetchYaml(url)
+        val candidate = File(root, UUID.randomUUID().toString())
+        val replacement = try {
+            fetchSubscription(url) { yaml, subscription ->
+                val item = Profile(
+                    previous?.id ?: candidate.name, candidate.name,
+                    name ?: previous?.name ?: nextName(url.host), System.currentTimeMillis(),
+                    url.toString(), previous?.selections ?: JSONObject(), previous?.overrides,
+                    previous?.overrideRevision ?: 0, subscription
+                )
+                try {
+                    saveValidated(item, yaml, NetworkSettings.read(app))
+                } catch (error: Exception) {
+                    candidate.deleteRecursively()
+                    throw error
+                }
+                item
+            }
         } catch (error: ProxyError) {
             throw error
         } catch (_: UnknownHostException) {
@@ -361,15 +373,7 @@ internal class ProfileStore(context: Context) {
         } catch (_: Exception) {
             throw ProxyError("下载失败，请检查网络和订阅链接。")
         }
-        val candidate = File(root, UUID.randomUUID().toString())
         try {
-            val replacement = Profile(
-                previous?.id ?: candidate.name, candidate.name,
-                name ?: previous?.name ?: nextName(url.host), System.currentTimeMillis(),
-                url.toString(), previous?.selections ?: JSONObject(), previous?.overrides,
-                previous?.overrideRevision ?: 0, subscription
-            )
-            saveValidated(replacement, yaml, NetworkSettings.read(app))
             val next = if (previous == null) entries + replacement
                 else entries.map { if (it.id == previous.id) replacement else it }
             persist(next, if (activate) replacement else current)
@@ -387,7 +391,7 @@ internal class ProfileStore(context: Context) {
         try {
             validate(yaml, home)
         } catch (_: Exception) {
-            throw ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
+            throw SubscriptionValidationError()
         }
         val effective = try {
             validate(yaml, home, options(item, network))
@@ -551,64 +555,6 @@ internal class ProfileStore(context: Context) {
         }
     }
 
-    private fun secureUrl(value: String): URL {
-        // The WebView normalizes the first URL. Refreshes from older app
-        // versions and redirect targets may still contain Unicode paths.
-        val url = try { URL(URL(value.trim()).toURI().toASCIIString()) } catch (_: Exception) { null }
-        if (url == null || url.protocol != "https" || url.host.isBlank() || url.userInfo != null) {
-            throw ProxyError("请输入有效的 HTTPS 订阅链接。")
-        }
-        return url
-    }
-
-    private fun fetchYaml(source: URL): Pair<String, SubscriptionInfo> {
-        var url = source
-        // Some subscription endpoints attach the quota to a redirect to a
-        // file host. Use the last supplied header in this request chain only.
-        var userInfo: String? = null
-        val deadline = SystemClock.elapsedRealtime() + 30_000
-        val limit = 4 * 1024 * 1024
-        repeat(5) {
-            if (SystemClock.elapsedRealtime() >= deadline) throw ProxyError("下载配置超时。")
-            val connection = url.openConnection() as HttpsURLConnection
-            try {
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 15_000
-                connection.instanceFollowRedirects = false
-                connection.useCaches = false
-                connection.setRequestProperty("User-Agent", "mihomo/1.19.35")
-                val status = connection.responseCode
-                connection.getHeaderField("Subscription-Userinfo")?.let { userInfo = it }
-                if (status in setOf(301, 302, 303, 307, 308)) {
-                    val location = connection.getHeaderField("Location") ?: throw ProxyError("重定向地址无效。")
-                    url = secureUrl(URL(url, location).toString())
-                    return@repeat
-                }
-                if (status !in 200..299) throw ProxyError("下载配置失败，服务器返回 HTTP $status。")
-                if (connection.contentLength > limit) throw ProxyError("配置文件超过 4 MB。")
-                val data = ByteArrayOutputStream()
-                connection.inputStream.use { stream ->
-                    val chunk = ByteArray(8192)
-                    while (true) {
-                        if (SystemClock.elapsedRealtime() >= deadline) throw ProxyError("下载配置超时。")
-                        val count = stream.read(chunk)
-                        if (count < 0) break
-                        if (data.size() + count > limit) throw ProxyError("配置文件超过 4 MB。")
-                        data.write(chunk, 0, count)
-                    }
-                }
-                val yaml = data.toString("UTF-8").removePrefix("\uFEFF")
-                if (yaml.isBlank()) throw ProxyError("服务器返回的配置为空。")
-                if (yaml.trimStart().startsWith("<")) {
-                    throw ProxyError("服务器返回了网页，请检查订阅链接是否有效。")
-                }
-                return yaml to SubscriptionInfo.parse(userInfo)
-            } finally {
-                connection.disconnect()
-            }
-        }
-        throw ProxyError("订阅链接重定向次数过多。")
-    }
 }
 
 internal fun JSONArray.containsName(name: String): Boolean =

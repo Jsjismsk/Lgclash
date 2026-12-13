@@ -303,7 +303,15 @@ function subscriptionUrl(text: string) {
   try {
     const value = text.trim();
     if (/[\r\n]/.test(value)) return;
-    const parsed = new URL(value);
+    // Android WebView 124 leaves hostname empty for these app schemes.
+    const wrapper = /^(?:clash|clashmeta|flclash):\/\/install-config\/?\?([^#]*)$/i.exec(value);
+    let target = value;
+    if (wrapper) {
+      const links = new URLSearchParams(wrapper[1]).getAll("url");
+      if (links.length !== 1 || /[\r\n]/.test(links[0])) return;
+      target = links[0];
+    }
+    const parsed = new URL(target);
     if (parsed.protocol === "https:" && !parsed.username && !parsed.password) return parsed.href;
   } catch { /* Only pass valid HTTPS URLs to the native downloader. */ }
 }
@@ -344,7 +352,8 @@ export function AddProfile({ client, back, draft, setDraft }: {
         ? (await request<{ text: string }>({ action: "readClipboard" })).text
         : await navigator.clipboard.readText();
       if (!form.current || form.current.closest("[inert]")) return;
-      if (subscriptionUrl(text)) edit({ url: text.trim() });
+      const url = subscriptionUrl(text);
+      if (url) edit({ url });
       else setIssue("content");
     } catch {
       setIssue("clipboard");
@@ -393,7 +402,7 @@ export function AddProfile({ client, back, draft, setDraft }: {
                 : issue === "content" ? t("剪贴板中没有有效的 HTTPS 链接。", "No valid HTTPS URL in the clipboard.")
                   : t("请输入有效的 HTTPS 链接。", "Enter a valid HTTPS URL.")}
             </FieldError> : <FieldDescription id="profile-url-hint">
-              {t("请使用可信来源的 Mihomo YAML 订阅链接。", "Use a trusted Mihomo YAML URL.")}
+              {t("支持 Clash、Mihomo 配置和节点列表。", "Supports Clash and Mihomo configs and proxy lists.")}
             </FieldDescription>}
           </Field>
           <Field data-disabled={disabled}>

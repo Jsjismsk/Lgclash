@@ -112,6 +112,9 @@ python3 scripts/subset-font.py kai /path/to/LXGWWenKai-Regular.ttf
 
 ## 管理配置
 
+- 订阅下载依次尝试 `mihomo/1.19.35`、`Clash.Meta` 和 `Clash`。格式或原始配置校验失败时可以换 UA 重试。接受 HTTPS 跳转、gzip／zlib、本地解码的 UTF-8／UTF-16 和可识别的响应编码。确认内容是配置或节点列表后才交给 Mihomo，单次同步失败会保留原记录及当前连接。
+- 兼容路径参考了 FlClash 的 YAML 校验与节点转换，以及 Clash Verge Rev 的格式识别和流量元数据处理。 [FlClash 校验与转换](https://github.com/concord-net/FlClash/blob/3a209900f81149df978c3daa5052bc05b38975d1/lib/core/controller.dart#L86-L115) · [Clash Verge Rev 订阅识别](https://github.com/clash-verge-rev/clash-verge-rev/blob/56cae8e98621e87ea6c37953521162d9b1414790/crates/clash-verge-subscription/src/lib.rs#L27-L68)
+
 - 可以保存多份订阅。新增后自动启用，重复添加同一链接会更新并启用对应配置。自定义名称写入原来的 `name` 字段，留空时优先沿用原名，新配置使用订阅域名。名称不参与 ID、URL 和文件目录的匹配。剪贴板只在用户点击「粘贴」时读取。
 - 导入和同步时，[SubscriptionInfo](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/SubscriptionInfo.kt) 读取本次请求中最后一个 `Subscription-Userinfo` 响应头。按总量扣除上传和下载计算剩余百分比，接受秒或毫秒格式的 `expire`，只显示 2000 至 2099 年的到期时间。上述两项独立解析，成功同步后缺失的字段会清除，失败时保留上次的数据。[CometDial](../src/components/CometDial.tsx) 显示根据服务商数据算出的余量，与本机流量统计相互独立。
 - 运行中通过独立校验进程检查候选配置，校验通过后以原前台服务重建连接，启动失败时恢复原配置并尝试重新连接。点每一行的同步按钮单独更新，点顶部同步按钮更新全部。每份配置下载和校验成功后才替换本地副本。更新失败会保留原配置。

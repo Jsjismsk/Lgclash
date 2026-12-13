@@ -64,6 +64,11 @@ const errors: Record<string, string> = {
   "所有配置更新失败，已保留原配置。": "Updates failed. Your existing profiles are unchanged.",
   "订阅服务器的 HTTPS 安全连接失败，请检查证书和设备时间。": "HTTPS failed. Check the certificate and device clock.",
   "订阅链接重定向次数过多。": "Too many subscription redirects.",
+  "重定向地址无效，订阅必须通过 HTTPS 下载。": "Invalid redirect. Subscriptions must be downloaded over HTTPS.",
+  "订阅文件编码无效，请从服务商获取 UTF-8 格式的订阅。": "Invalid subscription encoding. Ask your provider for a UTF-8 export.",
+  "订阅未返回可用的 Clash 配置或节点列表，请检查订阅格式。": "The subscription did not return a supported Clash configuration or proxy list.",
+  "订阅中没有可用的节点或代理提供器。": "The subscription contains no usable proxies or proxy providers.",
+  "订阅节点或配置格式有误，请获取 Clash 或 Mihomo 格式的链接。": "Invalid proxies or configuration. Ask for a Clash or Mihomo subscription.",
   "无法解析订阅域名，请检查网络和 DNS 设置。": "Could not resolve the subscription host. Check your DNS settings.",
   "连接订阅服务器超时，请稍后重试或切换网络。": "The subscription server timed out. Try another network.",
   "无法连接订阅服务器，请检查端口和网络。": "Cannot connect to the subscription server. Check the network and port.",
@@ -100,6 +105,7 @@ const errors: Record<string, string> = {
 export function nativeMessage(message: string) {
   if (active === "zh" || !/[\u4e00-\u9fff]/u.test(message)) return message;
   const status = message.match(/HTTP (\d+)/);
+  if (status && message.startsWith("订阅服务器")) return "Subscription server returned HTTP " + status[1] + ". Check the link and subscription.";
   if (status && message.startsWith("资源下载")) return "Resource download failed. HTTP " + status[1];
   if (status) return "Profile download failed. HTTP " + status[1];
   if (message.includes("Mihomo 校验失败")) return "Check the Mihomo YAML, proxy nodes and routing rules.";

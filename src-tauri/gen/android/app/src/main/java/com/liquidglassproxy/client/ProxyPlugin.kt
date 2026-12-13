@@ -192,7 +192,9 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
                 check(host.hasWindowFocus())
                 val clip = host.getSystemService(ClipboardManager::class.java)?.primaryClip
                 val item = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-                val text = item?.text ?: item?.uri?.takeIf { it.scheme == "https" }?.toString().orEmpty()
+                val text = item?.text ?: item?.uri?.takeIf {
+                    it.scheme in setOf("https", "clash", "clashmeta", "flclash")
+                }?.toString().orEmpty()
                 require(text.length <= 16_384)
                 invoke.resolve(JSObject().put("text", text.toString()))
             } catch (_: Exception) {
