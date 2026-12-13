@@ -45,14 +45,10 @@ func (f overrideFields) validDNSFields() bool {
 }
 
 func (o networkOptions) listenAddress() string {
-	address := o.DNSListen
-	if o.Overrides.DNSListen != "" {
-		address = o.Overrides.DNSListen
-	}
-	if address == "off" {
+	if o.Overrides.DNSListen == "off" {
 		return ""
 	}
-	return address
+	return o.Overrides.DNSListen
 }
 
 func (o networkOptions) routes(ipv6, dns, dns6 bool) ([]string, error) {

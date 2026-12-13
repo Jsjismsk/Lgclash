@@ -1,5 +1,4 @@
 import { CircleAlert } from "lucide-react";
-import { RequestIcon } from "@/RequestFeedback";
 import {
   createToaster, GlassToast, GlassToastDescription, GlassToaster, GlassToastTitle,
 } from "@/components/liquid-glass/glass-toast";
@@ -28,34 +27,30 @@ export async function withPendingFeedback<T>(work: Promise<T>): Promise<T> {
   }
 }
 
-function notify(title: string, description: string, error = false) {
-  notifications({ id: error ? failureId : undefined, title, description, type: error ? "error" : "success" });
-}
-
-export function notifySaved(description = "") {
-  notify(t("已保存", "Saved"), description);
+function notify(title: string, description: string) {
+  notifications.error({ id: failureId, title, description });
 }
 
 export function notifyFailure(description: string) {
-  notify(t("保存失败，请重试", "Could not save. Please retry."), description, true);
+  notify(t("保存失败，请重试", "Could not save. Please retry."), description);
 }
 
 export function notifyRequestFailure(description: string, partial = false) {
   notify(partial ? t("部分配置更新失败，请重试", "Some updates failed. Please retry.")
-    : t("操作失败，请重试", "Request failed. Please retry."), description, true);
+    : t("操作失败，请重试", "Request failed. Please retry."), description);
 }
 
 export function SaveFeedback() {
   useLocale();
   const { prefs } = useAppearance();
-  return <GlassToaster toaster={notifications} side="bottom" align="center" gather
+  return <GlassToaster toaster={notifications} side="bottom" align="center" gather={false}
     offset={86} maxVisible={3} aria-label={t("操作提示", "Notifications")}
     optics={{ borderColor: prefs.colors[0], borderAlpha: 0.28 }} tint={0.77}
     labels={{ less: t("收起", "Show less"), clear: t("全部清除", "Clear all") }}>
     {item => {
       return <GlassToast className="save-toast font-sans"
         icon={<span className="grid size-9 shrink-0 place-items-center rounded-full bg-graphite text-white [&_svg]:size-5 [&_svg]:text-white!">
-          {item.type === "error" ? <CircleAlert aria-hidden /> : <RequestIcon state="success" />}
+          <CircleAlert aria-hidden />
         </span>}>
         <div className="min-w-0 flex-1 text-ink">
           <GlassToastTitle className="text-base text-accent" />

@@ -1,5 +1,5 @@
 import { nativeMessage, t } from "@/locale";
-import { dismissRequestFailure, notifyFailure, notifyRequestFailure, notifySaved, withPendingFeedback } from "@/feedback";
+import { dismissRequestFailure, notifyFailure, notifyRequestFailure, withPendingFeedback } from "@/feedback";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -95,7 +95,7 @@ export type NetworkOverrides = {
   concurrent: OverrideChoice;
   mtu: number;
   dns: string;
-  dnsMode: "profile" | "fake-ip" | "redir-host";
+  dnsMode: "profile" | "fake-ip" | "redir-host" | "normal";
   dnsListen: string;
   dnsUseHosts: OverrideChoice;
   dnsUseSystemHosts: OverrideChoice;
@@ -112,14 +112,16 @@ export type NetworkOverrides = {
   prependRules: string;
 };
 export type ProfileOverrides = NetworkOverrides & {
+  enabled: boolean;
+  bypassLan: boolean;
   sniffer: OverrideChoice;
   yaml: string;
 };
-export type NetworkSettings = NetworkOverrides & TrafficSettings & {
+export type NetworkSettings = TrafficSettings & {
+  activeDnsEnabled?: boolean;
   systemProxySupported: boolean;
   access: "all" | "only" | "except";
   packages: string[];
-  bypassLan: boolean;
   timeout: number;
   congestionControl: "" | "cubic" | "reno" | "bbr" | "bbr3";
   tunStack: "gvisor" | "system" | "mixed" | "mips";
@@ -229,18 +231,9 @@ export function useProxy(trafficVisible: boolean) {
           setRefreshResult({ all, updated: new Set(targets.filter(id => !failed.has(id))), failed });
         }
         if (next.warning) notifyRequestFailure(nativeMessage(next.warning), true);
-        else if (!document.querySelector(".profiles")) notifySaved(t("配置已更新。", "Profile updated."));
         return !next.warning;
       }
-      if (command.action === "importProfile") return true;
       if (next.warning) setError(next.warning);
-      if (command.action !== "start" && command.action !== "stop") {
-        const applied = next.phase === "running" && (!("id" in command) ||
-          command.id === next.profile?.id || command.action === "removeProfile");
-        notifySaved(next.warning ? nativeMessage(next.warning) : applied
-          ? t("当前连接已应用新配置。", "The active connection is using the updated settings.")
-          : t("配置已更新。", "Profile updated."));
-      }
       return true;
     } catch (cause) {
       const message = typeof cause === "string" ? cause : "操作失败，请重试。";

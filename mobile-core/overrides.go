@@ -24,15 +24,17 @@ type overrideFields struct {
 }
 
 type networkOptions struct {
-	overrideFields
-	BypassLAN, TunEnabled, SystemProxy                             bool
+	TunEnabled, SystemProxy                                        bool
 	ProxyPort                                                      int
 	TunStack, CongestionControl, RouteAddress, RouteExcludeAddress string
 	DNSHijack, BypassPrivateRoute                                  bool
-	Overrides                                                      struct {
-		overrideFields
-		YAML string
-	}
+	Overrides                                                      profileOverrides
+}
+
+type profileOverrides struct {
+	overrideFields
+	Enabled, BypassLAN bool
+	YAML               string
 }
 
 // Existing installations and callers without Android network settings use TUN.
@@ -51,7 +53,7 @@ func (f overrideFields) valid() bool {
 		}
 	}
 	switch f.DNSMode {
-	case "", "profile", "redir-host", "fake-ip":
+	case "", "profile", "redir-host", "fake-ip", "normal":
 	default:
 		return false
 	}
@@ -76,9 +78,17 @@ func validDNS(addr netip.Addr) bool {
 
 func readOptions(options string) (networkOptions, error) {
 	o := defaultNetwork
-	if json.Unmarshal([]byte(options), &o) != nil || o.Concurrent == "" || !o.overrideFields.valid() ||
+	// Existing per-profile records predate the switch. The old device-wide
+	// override fields are deliberately absent from networkOptions.
+	o.Overrides.Enabled = true
+	if !strings.HasPrefix(strings.TrimSpace(options), "{") || json.Unmarshal([]byte(options), &o) != nil ||
 		(!o.TunEnabled && !o.SystemProxy) || o.ProxyPort < 1024 || o.ProxyPort > 65535 ||
-		!o.Overrides.valid() || len(o.Overrides.YAML) > 128<<10 {
+		len(o.Overrides.YAML) > 128<<10 {
+		return networkOptions{}, errNetwork
+	}
+	if !o.Overrides.Enabled {
+		o.Overrides = profileOverrides{}
+	} else if !o.Overrides.valid() {
 		return networkOptions{}, errNetwork
 	}
 	switch o.CongestionControl {
@@ -130,7 +140,8 @@ func NetworkPlan(text, options string) (result string, err error) {
 	}
 	plan := map[string]any{
 		"tunEnabled": o.TunEnabled, "systemProxy": o.SystemProxy, "proxyPort": o.ProxyPort,
-		"ipv6": raw.IPv6, "dnsIpv6": raw.DNS.Enable && raw.DNS.IPv6,
+		"dnsHijack": o.TunEnabled && raw.DNS.Enable && o.DNSHijack,
+		"ipv6":      raw.IPv6, "dnsIpv6": raw.DNS.Enable && raw.DNS.IPv6,
 		"dnsEnabled": raw.DNS.Enable, "dnsMode": raw.DNS.EnhancedMode.String(),
 		"dnsUseHosts": raw.DNS.UseHosts, "dnsUseSystemHosts": raw.DNS.UseSystemHosts,
 		"dnsRespectRules": raw.DNS.RespectRules, "dnsPreferH3": raw.DNS.PreferH3,
@@ -144,6 +155,49 @@ func NetworkPlan(text, options string) (result string, err error) {
 		plan["routes"] = routes
 	}
 	data, err := json.Marshal(plan)
+	return string(data), err
+}
+
+// ProfileDefaults is only available in the editor. Read the subscription
+// before applying user overrides or Android's runtime IPv6 and listener rules.
+// Never include proxies, account information, rule providers or the full YAML.
+func ProfileDefaults(text string) (result string, err error) {
+	defer func() {
+		if recover() != nil {
+			result, err = "", errProfile
+		}
+	}()
+	raw, _, err := mergedConfig(text, networkOptions{})
+	if err != nil {
+		return "", err
+	}
+	choice := func(value bool) string {
+		if value {
+			return "on"
+		}
+		return "off"
+	}
+	d := raw.DNS
+	cache := "lru"
+	if d.CacheAlgorithm == "arc" {
+		cache = "arc"
+	}
+	mtu := raw.Tun.MTU
+	if mtu == 0 {
+		mtu = 1500
+	}
+	data, err := json.Marshal(map[string]any{
+		"enabled": false, "bypassLan": false, "yaml": "", "prependRules": "", "dns": "",
+		"mtu": mtu, "ipv6": choice(raw.IPv6), "concurrent": choice(raw.TCPConcurrent),
+		"sniffer": choice(raw.Sniffer.Enable), "dnsEnabled": choice(d.Enable), "dnsIpv6": choice(d.IPv6),
+		"dnsListen": d.Listen, "dnsMode": d.EnhancedMode.String(), "dnsCacheAlgorithm": cache,
+		"dnsUseHosts": choice(d.UseHosts), "dnsUseSystemHosts": choice(d.UseSystemHosts),
+		"dnsPreferH3": choice(d.PreferH3), "dnsRespectRules": choice(d.RespectRules),
+		"fakeIpFilter": strings.Join(d.FakeIPFilter, "\n"), "fakeIpFilterMode": d.FakeIPFilterMode.String(),
+		"defaultNameserver": strings.Join(d.DefaultNameserver, "\n"), "nameserver": strings.Join(d.NameServer, "\n"),
+		"fallback": strings.Join(d.Fallback, "\n"), "proxyServerNameserver": strings.Join(d.ProxyServerNameserver, "\n"),
+		"directNameserver": strings.Join(d.DirectNameServer, "\n"),
+	})
 	return string(data), err
 }
 
@@ -284,10 +338,7 @@ func mergedConfig(text string, opts networkOptions) (*config.RawConfig, bool, er
 		return nil, false, errProfile
 	}
 	root := doc.Content[0]
-	if err := opts.overlay(root); err != nil {
-		return nil, false, err
-	}
-	bypass := opts.BypassLAN
+	bypass := opts.Overrides.BypassLAN
 	if patch := strings.TrimSpace(opts.Overrides.YAML); patch != "" {
 		node, err := readPatch(patch)
 		if err != nil {

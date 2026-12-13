@@ -58,6 +58,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
 
     private fun currentNetworkSettings() = JSObject(NetworkSettings.read(app).toString())
         .put("systemProxySupported", NetworkSettings.systemProxySupported)
+        .apply { ProxyRuntime.activeDnsEnabled()?.let { put("activeDnsEnabled", it) } }
 
     @Command
     fun networkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {

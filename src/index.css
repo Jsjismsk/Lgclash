@@ -328,3 +328,14 @@
 @media (prefers-reduced-motion: reduce) {
   .pane, .pane[data-leaving] { transition: none; }
 }
+
+/* The tinted glass samples the button's fill with its canvas briefly lifted. */
+.save-button[data-state="success"] {
+  color: white !important;
+  opacity: 1 !important;
+}
+.save-button[data-state="success"]:not([data-glass-ready]) { background: #0b6b3e !important; }
+/* The wide action's success pulse adds considerably more light than a header button. */
+.save-button.w-full[data-state="success"]:not([data-glass-ready]) { background: #07522e !important; }
+.save-button[data-state="success"] .request-check { color: inherit; }
+.save-button { --glass-swap-time: 0s; }

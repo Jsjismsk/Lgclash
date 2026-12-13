@@ -99,6 +99,8 @@ internal object ProxyRuntime {
 
     fun profileOverrides(id: String) = profiles.overrides(id)
 
+    fun activeDnsEnabled() = service?.plan?.getBoolean("dnsEnabled") ?: profiles.activeDnsEnabled()
+
     fun profileSource(id: String): String = profiles.readSource(id)
 
     fun <T> editProfile(action: ProfileStore.() -> T): T =

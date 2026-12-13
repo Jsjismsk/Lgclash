@@ -62,48 +62,45 @@
   color: var(--color-ink);
   font-size: var(--text-md);
 }
-.override-yaml {
-  border-radius: 18px;
-  background: var(--color-list);
-  padding-inline: 14px;
-}
-.override-yaml summary { min-height: 52px; }
-.override-yaml summary::-webkit-details-marker { display: none; }
-.override-yaml[open] summary svg { transform: rotate(180deg); }
-.override-yaml .tool-field { padding-block: 2px 14px; }
-.override-yaml textarea { tab-size: 2; line-height: 1.5; }
 :lang(en) .network-page header h1 { font-size: min(var(--text-xl), 7vw); }
 .network-page [role="radio"] { font-size: min(var(--text-md), 5vw); }
 :lang(en) .overrides [role="radio"] { font-size: min(var(--text-sm), 3.8vw); }
 
+.override-mode [data-theme] label span { font-size: var(--text-md); color: var(--color-ink); }
 .override-groups { gap: 10px; }
-.override-section {
-  min-width: 0;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--color-list) 74%, transparent);
+.override-section { min-width: 0; }
+/* Keep oversized glass canvases out of the horizontal scroll range when
+   Android brings an input or a switch into view. */
+.override-section [data-glass-accordion-panel] {
+  overflow: clip;
+  margin-inline: -5px;
+  padding-inline: 5px;
 }
-.override-summary {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 16px;
-  min-height: 54px;
-}
-.override-summary svg { color: var(--color-chevron); }
-.override-summary[aria-expanded="true"] svg { transform: rotate(180deg); }
+.override-section > [data-glass-accordion-item] > canvas { opacity: .78; }
 .override-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 17px;
-  padding: 14px 16px 20px;
-  border-top: 1px solid var(--color-rule);
+  gap: 16px;
+  padding-block: 8px 18px;
+  overflow-wrap: anywhere;
 }
-.override-content h2 { padding-top: 4px; color: var(--color-accent); }
+.override-content [data-theme] { align-items: center; }
 .override-content [data-theme] label span { color: var(--color-ink); font-size: var(--text-15); }
-.override-switch { display: grid; gap: 3px; }
-.override-switch + .override-switch { border-top: 1px solid var(--color-rule); padding-top: 12px; }
-.override-switch button, .override-lines button { min-height: 34px; }
+.override-content [data-theme] button:disabled { opacity: .76; }
+.override-content [data-theme]:has(button:disabled) label { cursor: default; }
+.override-flag { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.override-flag > [data-theme] { flex: 1; min-width: 0; }
+.override-value { flex: none; }
+.override-value label, .override-option > .settings-select > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.override-option { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr); }
+.override-option [role=combobox]:disabled { opacity: .85; }
+.override-option textarea:read-only, .override-option input:read-only { color: var(--color-muted); }
 .override-lines { display: grid; min-width: 0; gap: 6px; }
 .override-lines textarea, .override-rule input {
   width: 100%;

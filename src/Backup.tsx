@@ -6,6 +6,9 @@ import { android, request } from "@/proxy";
 import { applyPreferences, collectPreferences, parsePreferences } from "@/backupPreferences";
 import { useAppearance } from "@/theme/appearance";
 import LatticeLoader from "@/components/LatticeLoader";
+import { useSaveConfirmation } from "@/SaveButton";
+import { RequestIcon } from "@/RequestFeedback";
+import { dismissRequestFailure, notifyFailure } from "@/feedback";
 import { GlassButton, GlassCard, GlassTabs } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import {
@@ -32,6 +35,7 @@ export function Backup({ back }: { back: () => void }) {
   const mounted = useRef(true);
   const token = useRef<string | undefined>(undefined);
   const exporting = task === "export";
+  const { saved, confirm } = useSaveConfirmation();
   const options = [
     { value: "export", label: t("创建备份", "Back up"), icon: <FileDown aria-hidden /> },
     { value: "restore", label: t("恢复备份", "Restore"), icon: <ArchiveRestore aria-hidden /> },
@@ -57,8 +61,9 @@ export function Backup({ back }: { back: () => void }) {
     setNotice("");
   }
 
-  async function choose() {
-    if (busy || preview) return;
+  async function choose(button: HTMLButtonElement) {
+    if (busy || saved || preview) return;
+    dismissRequestFailure();
     setNotice("");
     if (!android) return setError(t("请在安卓应用中使用备份与恢复。", "Back up and restore in the Android app."));
     if (!password.trim() || password.length < 8) return setError(t("请输入至少 8 个字符的备份密码。", "Enter at least 8 characters."));
@@ -71,8 +76,8 @@ export function Backup({ back }: { back: () => void }) {
         const result = await request<{ count: number } | Cancelled>({
           action: "exportBackup", password, settings: collectPreferences(prefs),
         });
-        setNotice("cancelled" in result ? t("已取消保存。", "Save canceled.") :
-          t(`已加密保存 ${result.count} 份配置和应用设置。`, "Encrypted backup saved."));
+        if ("cancelled" in result) setNotice(t("已取消保存。", "Save canceled."));
+        else if (button.isConnected) confirm(button);
       } else {
         const result = await request<Preview | Cancelled>({ action: "readBackup", password });
         if ("cancelled" in result) return setNotice(t("已取消选择。", "Selection canceled."));
@@ -89,9 +94,11 @@ export function Backup({ back }: { back: () => void }) {
         setPreview(result);
       }
     } catch (cause) {
-      setError(t(typeof cause === "string" ? cause : "无法处理备份，请检查文件权限和可用空间。",
+      const message = t(typeof cause === "string" ? cause : "无法处理备份，请检查文件权限和可用空间。",
         exporting ? "Could not save the backup. Check file access and free space."
-          : "Could not open this backup. Check your password and the file."));
+          : "Could not open this backup. Check your password and the file.");
+      if (exporting) notifyFailure(message);
+      else setError(message);
     } finally {
       setBusy(false);
     }
@@ -121,7 +128,7 @@ export function Backup({ back }: { back: () => void }) {
         className="w-full bg-glacier! [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1! [&_[aria-checked=true]]:text-accent! [&_[aria-checked=false]]:text-muted!"
         highlightClassName="bg-paper shadow-sm"
         onValueChange={value => {
-          if (busy || value === task) return;
+          if (busy || saved || value === task) return;
           clearForm();
           setTask(value);
         }} />
@@ -138,7 +145,7 @@ export function Backup({ back }: { back: () => void }) {
       </GlassCard>
       <form className="block-section" noValidate autoComplete="off" onSubmit={event => {
         event.preventDefault();
-        void choose();
+        void choose(event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]')!);
       }}>
         <GlassInput aria-label={t("备份密码", "Backup password")} type="password" size="lg" material="tinted"
           className="w-full bg-ice text-ink" start={<LockKeyhole />} clearLabel={t("清空备份密码", "Clear password")}
@@ -149,9 +156,10 @@ export function Backup({ back }: { back: () => void }) {
           className="w-full bg-ice text-ink" start={<LockKeyhole />} clearLabel={t("清空确认密码", "Clear confirmation")}
           autoComplete="off" maxLength={128} disabled={busy} placeholder={t("再次输入密码", "Confirm password")}
           value={repeat} onValueChange={value => { setRepeat(value); setError(""); }} />}
-        <GlassButton size="lg" type="submit" material="tinted" className="mt-1 w-full bg-graphite text-white"
-          disabled={busy} iconPosition="start" icon={busy ? <LatticeLoader /> : exporting ? <FileDown /> : <FolderOpen />}>
-          {busy ? t("正在处理…", "Working…") : exporting ? t("加密并保存", "Encrypt and save") : t("选择备份文件", "Select backup file")}
+        <GlassButton size="lg" type="submit" material="tinted" className="save-button mt-1 w-full bg-graphite text-white"
+          data-state={saved ? "success" : busy ? "pending" : "idle"} disabled={busy || saved} iconPosition="start"
+          icon={saved ? <RequestIcon state="success" /> : busy ? <LatticeLoader /> : exporting ? <FileDown /> : <FolderOpen />}>
+          {saved ? t("已保存", "Saved") : busy ? t("正在处理…", "Working…") : exporting ? t("加密并保存", "Encrypt and save") : t("选择备份文件", "Select backup file")}
         </GlassButton>
         {error && <p className="text-sm text-rose-700 dark:text-rose-300" role="alert">{error}</p>}
         {notice && <p className="hint" role="status">{notice}</p>}

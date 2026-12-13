@@ -7,9 +7,9 @@ import {
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
-import { notifySaved } from "@/feedback";
+import { SaveActionButton, successDuration } from "@/SaveButton";
 import {
-  GlassActionButton, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard,
+  GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassCard,
 } from "@/components/liquid-glass";
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import {
@@ -282,7 +282,7 @@ export function AddProfile({ client, back, url, setUrl }: {
     // Let the check finish before the form is replaced. Navigating away cancels the return.
     const timer = window.setTimeout(() => {
       if (form.current && !form.current.closest("[inert]")) back();
-    }, 950);
+    }, successDuration);
     return () => window.clearTimeout(timer);
   }, [added, back]);
 
@@ -298,7 +298,6 @@ export function AddProfile({ client, back, url, setUrl }: {
     if (!await run({ action: "importProfile", url: parsed.href })) throw new Error("Import failed");
     setUrl("");
     if (form.current && !form.current.closest("[inert]")) setAdded(true);
-    else notifySaved(t("配置已添加。", "Profile added."));
   }
 
   return (
@@ -331,7 +330,7 @@ export function AddProfile({ client, back, url, setUrl }: {
             <p className={invalid ? "hint invisible" : "hint"}>{t("请使用可信来源的 Mihomo YAML 订阅链接。", "Use a trusted Mihomo YAML subscription URL.")}</p>
           </div>
         </Field>
-        <GlassActionButton
+        <SaveActionButton
           size="lg"
           material="tinted"
           type="submit"
@@ -343,7 +342,7 @@ export function AddProfile({ client, back, url, setUrl }: {
           disabled={locked && busy !== "importProfile"}
         >
           {t("添加配置", "Add profile")}
-        </GlassActionButton>
+        </SaveActionButton>
       </form>
     </section>
   );

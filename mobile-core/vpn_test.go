@@ -247,6 +247,34 @@ dns: {enable: %t, ipv6: %t, use-hosts: true, use-system-hosts: false}
 	}
 }
 
+func TestVpnExplicitDNSHijack(t *testing.T) {
+	previous := network
+	t.Cleanup(func() { network = previous })
+	pair := vpnPair(t)
+	profile := sample + "hosts: {hijack.invalid: 192.0.2.5}\ndns: {enable: false}\n"
+	guard := guardFunc(func(int64) bool { return false })
+	for _, enabled := range []bool{false, true} {
+		options := fmt.Sprintf(`{"dnsHijack":true,"overrides":{"enabled":%t,"dnsEnabled":"on"}}`, enabled)
+		if err := ConfigureNetwork(options); err != nil {
+			t.Fatal(err)
+		}
+		if err := Start(profile, t.TempDir(), int64(pair[0]), guard, "rule"); err != nil {
+			t.Fatal(err)
+		}
+		if !enabled {
+			if resolver.DefaultService != nil || len(device.dns) != 0 {
+				t.Fatal("DNS hijacking enabled a resolver despite the profile")
+			}
+		} else {
+			answer := vpnQuestion(t, pair, "192.0.2.53", "hijack.invalid", dns.TypeA)
+			if len(answer.Answer) != 1 || answer.Answer[0].(*dns.A).A.String() != "192.0.2.5" {
+				t.Fatal("explicit resolver did not receive a DNS packet addressed to port 53")
+			}
+		}
+		Stop()
+	}
+}
+
 func TestVpnLifecycle(t *testing.T) {
 	fd := vpnPair(t)[0]
 	p := guardFunc(func(int64) bool { return true })

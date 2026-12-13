@@ -481,6 +481,37 @@ function paintBackgrounds(ctx: CanvasRenderingContext2D, style: CSSStyleDeclarat
 
 // ── Text and backdrop blur ───────────────────────────────────────────────────
 
+// Native form values live outside the DOM text nodes. Keep visible text in
+// the save wave, without sampling password fields or backgrounds of other glass.
+function drawField(ctx: CanvasRenderingContext2D, el: HTMLTextAreaElement | HTMLInputElement, style: CSSStyleDeclaration, box: Box) {
+  if (el instanceof HTMLInputElement && !['text', 'url', 'search', 'number'].includes(el.type)) return
+  const text = el.value || el.placeholder
+  if (!text) return
+  const left = el.clientLeft + parseFloat(style.paddingLeft)
+  const width = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+  if (width <= 0) return
+  ctx.save()
+  ctx.beginPath()
+  ctx.rect(box.x + left, box.y + el.clientTop, width, el.clientHeight)
+  ctx.clip()
+  ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  ctx.fillStyle = el.value ? style.color : getComputedStyle(el, '::placeholder').color
+  ctx.textBaseline = 'middle'
+  const x = box.x + left - el.scrollLeft
+  if (el instanceof HTMLInputElement) {
+    ctx.fillText(text, x, box.y + box.h / 2)
+  } else {
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2
+    let y = box.y + el.clientTop + parseFloat(style.paddingTop) + line / 2 - el.scrollTop
+    for (const row of text.split('\n')) {
+      if (y > box.y + box.h + line / 2) break
+      if (y >= box.y - line / 2) ctx.fillText(row, x, y)
+      y += line
+    }
+  }
+  ctx.restore()
+}
+
 /** Draws one text node line by line, where the page laid it out and in its own font. */
 function drawText(
   ctx: CanvasRenderingContext2D,
@@ -699,6 +730,8 @@ function layerOf(style: CSSStyleDeclaration, inFlexOrGrid: boolean): [layer: num
 }
 
 export type DomSnapshotOptions = {
+  /** Include the text of visible, non-password form fields in a page wave. */
+  formValues?: boolean
   /**
    * The viewport point that lands on the context's origin, in CSS px.
    * Pass a `getBoundingClientRect()` result; only `left` and `top` are read.
@@ -953,6 +986,10 @@ export function drawDom(ctx: CanvasRenderingContext2D, root: Element, options: D
         ctx.stroke()
         ctx.restore()
       })
+    }
+    if (options.formValues && (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement)) {
+      drawField(ctx, element, style, box)
+      return
     }
     if (element instanceof SVGSVGElement) {
       drawSvg(ctx, element, style.color, box, onStale, cacheKey)

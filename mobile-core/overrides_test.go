@@ -57,7 +57,7 @@ func TestNetworkPlanDefaults(t *testing.T) {
 	// names explicit, including disabled flags and the two virtual DNS addresses.
 	const defaults = `{"concurrent":"profile"}`
 	want := map[string]any{
-		"tunEnabled": true, "systemProxy": false, "proxyPort": float64(7890),
+		"tunEnabled": true, "systemProxy": false, "proxyPort": float64(7890), "dnsHijack": false,
 		"address": "172.19.0.1", "prefix": float64(30), "dns": "172.19.0.2",
 		"address6": "fdfe:dcba:9876::1", "prefix6": float64(126), "dns6": "fdfe:dcba:9876::2",
 		"mtu": float64(1500), "ipv6": true, "dnsIpv6": false, "dnsEnabled": true,
@@ -68,7 +68,7 @@ func TestNetworkPlanDefaults(t *testing.T) {
 		t.Fatalf("unexpected defaults: %v", got)
 	}
 	for _, input := range []string{
-		`{"concurrent":"profile","dnsIpv6":"on"}`,
+		`{"overrides":{"dnsIpv6":"on"}}`,
 		patchOptions("dns: {ipv6: true}"),
 	} {
 		got := readPlan(t, sample+"dns: {enable: false}\n", input)
@@ -89,7 +89,7 @@ func TestNetworkPlanTriState(t *testing.T) {
 				wantIP := ip == "on" || ip == "profile" && source
 				wantDNS := wantIP && (dns == "on" || dns == "profile" && !source)
 				for _, opts := range []string{
-					`{"concurrent":"profile",` + switches + "}",
+					`{"overrides":{"enabled":true,` + switches + "}}",
 					`{"concurrent":"profile","overrides":{` + switches + "}}",
 				} {
 					plan := readPlan(t, profile, opts)
@@ -101,6 +101,85 @@ func TestNetworkPlanTriState(t *testing.T) {
 					t.Fatalf("profile ipv6=%t, local %s: %v", source, switches, err)
 				}
 			}
+		}
+	}
+}
+
+func TestProfileDefaultsAndDisabledDraft(t *testing.T) {
+	const profile = sample + `
+ipv6: false
+secret: never-export
+tun: {mtu: 1472}
+dns:
+  enable: false
+  ipv6: true
+  listen: '0.0.0.0:53'
+  enhanced-mode: normal
+  cache-algorithm: arc
+  default-nameserver: [192.0.2.1]
+  nameserver: [192.0.2.2, 'tls://192.0.2.3']
+  fake-ip-filter-mode: whitelist
+  fake-ip-filter: ['+.lan', '*.local']
+`
+	data, err := ProfileDefaults(profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var form map[string]any
+	if json.Unmarshal([]byte(data), &form) != nil || strings.Contains(data, "never-export") ||
+		strings.Contains(data, "自动选择") || strings.Contains(data, "127.0.0.1") {
+		t.Fatal("editor leaked credentials, proxy groups or nodes")
+	}
+	for key, value := range map[string]any{
+		"enabled": false, "ipv6": "off", "dnsEnabled": "off", "dnsIpv6": "on", "mtu": float64(1472),
+		"dnsListen": "0.0.0.0:53", "dnsMode": "normal", "dnsCacheAlgorithm": "arc",
+		"defaultNameserver": "192.0.2.1", "nameserver": "192.0.2.2\ntls://192.0.2.3",
+		"fakeIpFilterMode": "whitelist", "fakeIpFilter": "+.lan\n*.local", "prependRules": "", "yaml": "",
+	} {
+		if form[key] != value {
+			t.Errorf("unexpected inherited %s: got %v, want %v", key, form[key], value)
+		}
+	}
+	// A disabled local draft may refer to a policy removed by a refresh.
+	// Neither the draft nor any old global setting may affect validation.
+	const legacy = `{"ipv6":"on","dnsEnabled":"on","dnsListen":"127.0.0.1:15353","mtu":3000,
+	  "bypassLan":true,"prependRules":"MATCH,REJECT","dnsHijack":true,
+	  "overrides":{"enabled":false,"dnsEnabled":"on","mtu":1850,"dnsListen":"127.0.0.1:1053",
+	  "bypassLan":true,"prependRules":"MATCH,REJECT","yaml":"rules: ['MATCH,missing']"}}`
+	o, err := readOptions(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := effectiveRaw(profile, o)
+	if err != nil || raw.IPv6 || raw.DNS.Enable || raw.Tun.MTU != 1472 || o.listenAddress() != "" ||
+		!slices.Equal(raw.Rule, []string{"MATCH,自动选择"}) || raw.DNS.Listen != "" {
+		t.Fatal("disabled or global edits changed the effective configuration")
+	}
+	if _, err := ValidateNetwork(profile, t.TempDir(), legacy); err != nil {
+		t.Fatal("disabled draft prevented a valid subscription update:", err)
+	}
+	if _, err := ValidateNetwork(profile, t.TempDir(), strings.Replace(legacy, `"enabled":false`, `"enabled":true`, 1)); err == nil {
+		t.Fatal("invalid policy should fail on re-enabling the draft")
+	}
+}
+
+func TestDNSHijackFollowsProfile(t *testing.T) {
+	for _, tc := range []struct {
+		dns, options    string
+		enabled, hijack bool
+	}{
+		{"", `{"dnsHijack":true}`, true, true},
+		{"dns: {enable: true}", `{"dnsHijack":false}`, true, false},
+		{"dns: {enable: false}", `{"dnsHijack":true}`, false, false},
+		{"dns: {enable: false}", `{"dnsHijack":true,"overrides":{"enabled":true,"nameserver":"192.0.2.5"}}`, false, false},
+		{"dns: {enable: true}", `{"dnsHijack":true,"overrides":{"enabled":true,"dnsEnabled":"off"}}`, false, false},
+		{"dns: {enable: false}", `{"dnsHijack":true,"overrides":{"enabled":true,"dnsEnabled":"on"}}`, true, true},
+		{"dns: {enable: false}", `{"dnsHijack":true,"overrides":{"enabled":false,"dnsEnabled":"on"}}`, false, false},
+		{"dns: {enable: true}", `{"dnsHijack":true,"tunEnabled":false,"systemProxy":true}`, true, false},
+	} {
+		got := readPlan(t, sample+tc.dns+"\n", tc.options)
+		if got["dnsEnabled"] != tc.enabled || got["dnsHijack"] != tc.hijack {
+			t.Errorf("incorrect DNS state for %q and %s: %v", tc.dns, tc.options, got)
 		}
 	}
 }
@@ -207,7 +286,7 @@ rules: ["MATCH,Front"]
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.BypassLAN = true
+	o.Overrides.BypassLAN = true
 	raw, err := effectiveRaw(profile, o)
 	if err != nil {
 		t.Fatal(err)

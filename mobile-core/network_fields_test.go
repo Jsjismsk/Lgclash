@@ -14,8 +14,9 @@ import (
 func TestTypedDNSAndPrependRules(t *testing.T) {
 	const settings = `{
 	  "concurrent":"profile", "dnsListen":"127.0.0.1:1053", "dnsCacheAlgorithm":"lru",
-	  "bypassLan":true, "prependRules":"DOMAIN,global.invalid,REJECT",
+	  "prependRules":"DOMAIN,global.invalid,REJECT",
 	  "overrides":{
+	    "bypassLan":true,
 	    "dnsListen":"[::1]:1053", "dnsUseHosts":"off", "dnsUseSystemHosts":"on",
 	    "dnsIpv6":"on", "dnsPreferH3":"on", "dnsRespectRules":"on",
 	    "dnsMode":"fake-ip", "dnsCacheAlgorithm":"arc", "fakeIpFilterMode":"whitelist",
@@ -45,8 +46,9 @@ func TestTypedDNSAndPrependRules(t *testing.T) {
 		!slices.Equal(d.DirectNameServer, []string{"192.0.2.6"}) {
 		t.Fatal("typed DNS overrides did not reach the effective config")
 	}
-	first := []string{"DOMAIN,first.invalid,DIRECT", "DOMAIN,second.invalid,REJECT", "DOMAIN,global.invalid,REJECT"}
-	if len(raw.Rule) <= len(first) || !slices.Equal(raw.Rule[:3], first) || raw.Rule[len(raw.Rule)-1] != "MATCH,自动选择" {
+	first := []string{"DOMAIN,first.invalid,DIRECT", "DOMAIN,second.invalid,REJECT"}
+	if len(raw.Rule) <= len(first) || !slices.Equal(raw.Rule[:len(first)], first) ||
+		raw.Rule[len(first)] != "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve" || raw.Rule[len(raw.Rule)-1] != "MATCH,自动选择" {
 		t.Fatalf("incorrect rule priority %v", raw.Rule)
 	}
 	// Exercise the primary and fallback resolvers offline, without fetching a GeoIP database.
@@ -83,13 +85,20 @@ func TestRouteSettings(t *testing.T) {
 		}
 	}
 	for _, field := range []string{
-		`"routeAddress":"x/24"`, `"dnsListen":"0.0.0.0:5353"`, `"dnsListen":"127.0.0.1:53"`,
-		`"dnsCacheAlgorithm":"invalid"`, `"tunStack":"unknown"`, `"fakeIpFilterMode":"invalid"`,
+		`"routeAddress":"x/24"`, `"tunStack":"unknown"`,
+	} {
+		if _, err := ValidateNetwork(sample, t.TempDir(), `{`+field+"}"); err == nil {
+			t.Errorf("accepted invalid network setting %s", field)
+		}
+	}
+	for _, field := range []string{
+		`"dnsListen":"0.0.0.0:5353"`, `"dnsListen":"127.0.0.1:53"`,
+		`"dnsCacheAlgorithm":"invalid"`, `"fakeIpFilterMode":"invalid"`,
 		`"prependRules":"DOMAIN,example.com,missing-group"`, `"dnsRespectRules":"on"`,
 		`"dnsListen":"127.0.0.1:1053","nameserver":"127.0.0.1:1053"`,
 		`"dnsListen":"[::1]:1053","directNameserver":"tcp://[::1]:1053"`,
 	} {
-		if _, err := ValidateNetwork(sample, t.TempDir(), `{"concurrent":"profile",`+field+"}"); err == nil {
+		if _, err := ValidateNetwork(sample, t.TempDir(), `{"overrides":{`+field+"}}"); err == nil {
 			t.Errorf("accepted invalid setting %s", field)
 		}
 	}

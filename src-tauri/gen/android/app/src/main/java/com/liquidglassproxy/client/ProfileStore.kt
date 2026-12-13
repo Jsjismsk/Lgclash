@@ -33,7 +33,7 @@ private data class Profile(
     // Keep credentials and private storage paths out of all status responses.
     fun summary(): JSONObject = JSONObject().put("id", id)
         .put("name", name).put("updatedAt", updatedAt)
-        .put("overridden", overrides != null).put("overrideRevision", overrideRevision)
+        .put("overridden", overrides?.optBoolean("enabled") == true).put("overrideRevision", overrideRevision)
 
     fun groupsFile(root: File) = AtomicFile(File(File(root, folder),
         if (overrideRevision == 0L) "groups.json" else "groups-$overrideRevision.json"))
@@ -256,15 +256,24 @@ internal class ProfileStore(context: Context) {
     private fun options(item: Profile, network: JSONObject = networkSettings()) =
         JSONObject(network.toString()).put("overrides", item.overrides).toString()
 
-    // The editor never receives the merged subscription or its account data.
+    fun activeDnsEnabled(): Boolean? {
+        val item = current ?: return null
+        // An unreadable subscription should not lock the device settings page.
+        return runCatching {
+            JSONObject(Mobilecore.networkPlan(readSource(item.id), options(item))).getBoolean("dnsEnabled")
+        }.getOrNull()
+    }
+
     fun overrides(id: String): JSONObject {
         val item = find(id)
-        val plan = try {
-            JSONObject(Mobilecore.networkPlan(readSource(id), options(item)))
+        return try {
+            val source = readSource(id)
+            JSONObject().put("options", item.overrides ?: NetworkSettings.overrides())
+                .put("inherited", JSONObject(Mobilecore.profileDefaults(source)))
+                .put("effective", JSONObject(Mobilecore.networkPlan(source, options(item))))
         } catch (_: Exception) {
             throw ProxyError("无法读取网络配置，请检查配置覆写。")
         }
-        return JSONObject().put("options", item.overrides ?: NetworkSettings.overrides()).put("effective", plan)
     }
 
     fun setOverrides(id: String, input: JSONObject) {

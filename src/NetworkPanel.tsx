@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { AppWindow, Search } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
-import { Category, Lines, MtuField, OptionList, OverrideFields, networkDefaults } from "@/OverrideFields";
+import { Category, Lines, OptionList } from "@/OverrideFields";
 import { DetailHeader } from "@/Detail";
 import { android, request, trafficLabel, type NetworkSettings, type ProxyClient } from "@/proxy";
 import { Choices, Note, Toggle } from "@/SettingControls";
-import { notifyFailure, notifySaved, withPendingFeedback } from "@/feedback";
-import { RequestIcon } from "@/RequestFeedback";
+import { notifyFailure, withPendingFeedback } from "@/feedback";
+import { SaveButton } from "@/SaveButton";
 import { nativeMessage, t } from "@/locale";
 
 type AppEntry = { name: string; packageName: string; system: boolean; uid: number };
@@ -43,19 +43,18 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
     : value.tunEnabled);
   const canSave = valid && !client.locked && !busy && JSON.stringify(saved) !== JSON.stringify(value);
   async function save() {
-    if (!value || !canSave) return;
+    if (!value || !canSave) return false;
     setBusy(true);
     try {
       const next = await withPendingFeedback(request<NetworkSettings>({ action: "setNetworkSettings", options: value }));
       setValue(next);
       setSaved(next);
       setMessage("");
-      notifySaved(running ? t("代理已按新设置重启。", "Restarted with the new settings.")
-        : t("下次连接时生效。", "Applies on the next connection."));
+      return true;
     } catch (e) {
       const error = typeof e === "string" ? nativeMessage(e) : t("保存失败，请检查设置。", "Check your settings.");
-      setMessage(error);
       notifyFailure(error);
+      return false;
     } finally {
       await client.reload();
       setBusy(false);
@@ -63,11 +62,7 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
   }
   return <section className="page tools-page network-page" data-stagger="">
     <DetailHeader title={access ? t("访问控制", "App access") : t("高级配置", "Advanced")} back={back}>
-      <GlassButton material="tinted" className="ml-auto min-w-14 bg-glacier text-accent px-3! aria-busy:opacity-100!"
-        aria-label={busy ? t("正在保存", "Saving") : t("保存", "Save")} aria-busy={busy}
-        disabled={!canSave} onClick={save}>
-        <RequestIcon state={busy ? "pending" : "idle"}>{t("保存", "Save")}</RequestIcon>
-      </GlassButton>
+      <SaveButton busy={busy} disabled={!canSave} save={save} />
     </DetailHeader>
     {!android ? <Note message={t("请在 Android 应用中管理网络设置。", "Manage network settings on Android.")} />
       : message ? <Note message={message} retry={!value ? () => setRetry(n => n + 1) : undefined} />
@@ -177,10 +172,20 @@ function trafficHint({ tunEnabled, systemProxy, systemProxySupported }: NetworkS
     "VPN permission is still required. Only apps that honor the HTTP proxy use it. Other traffic and system DNS go directly.");
 }
 
+function dnsHint({ activeDnsEnabled, dnsHijack }: NetworkSettings) {
+  if (activeDnsEnabled === undefined) return t("仅对启用了内置 DNS 的配置生效。", "Requires a profile with built-in DNS enabled.");
+  if (!activeDnsEnabled) return t("当前配置已关闭内置 DNS，劫持不生效。要启用，请在该配置的 DNS 覆写中打开内置 DNS。",
+    "Built-in DNS is off for this profile. Enable it in the profile’s DNS overrides to use interception.");
+  return dnsHijack
+    ? t("当前配置已启用内置 DNS。TUN 内所有发往 53 端口的 TCP 和 UDP 请求都将交给它解析。",
+      "Built-in DNS is on. TUN will send all TCP and UDP requests on port 53 to it.")
+    : t("当前配置已启用内置 DNS。仅处理发往虚拟 DNS 地址的查询，其他 53 端口请求按规则转发。",
+      "Built-in DNS handles queries to the virtual DNS address. Other port 53 traffic follows the routing rules.");
+}
+
 function TrafficControls({ value, update, saved }: AdvancedEditor) {
   const { tunEnabled, systemProxy, systemProxySupported, proxyPort } = value;
   const invalid = !validPort(proxyPort);
-  const invalidMtu = value.mtu !== 0 && (value.mtu < 1280 || value.mtu > 9000);
   const portLabel = t("本机代理端口", "Local proxy port");
   return <section className="tool-field traffic-controls" aria-labelledby="traffic-heading">
     <div className="flex flex-wrap items-baseline justify-between gap-x-2">
@@ -188,7 +193,7 @@ function TrafficControls({ value, update, saved }: AdvancedEditor) {
       <span className="text-sm text-accent">{trafficLabel(value)}</span>
     </div>
     <Toggle label={t("TUN 模式", "TUN mode")} disabled={!systemProxySupported} checked={tunEnabled}
-      set={next => update({ tunEnabled: next, mtu: !next && invalidMtu ? saved.mtu : value.mtu })} />
+      set={tunEnabled => update({ tunEnabled })} />
     <Toggle label={t("系统代理", "System proxy")} disabled={!systemProxySupported} checked={systemProxy}
       set={next => update({ systemProxy: next, proxyPort: !next && invalid ? saved.proxyPort : proxyPort })} />
     <p className="hint" role="status">{trafficHint(value)}</p>
@@ -199,9 +204,9 @@ function TrafficControls({ value, update, saved }: AdvancedEditor) {
       {value.tunStack === "mips" && <OptionList label={t("拥塞控制", "Congestion control")} value={value.congestionControl}
         choices={[["", t("默认", "Default")], ["cubic", "CUBIC"], ["reno", "Reno"], ["bbr", "BBR"], ["bbr3", "BBR3"]]}
         set={next => update({ congestionControl: next as NetworkSettings["congestionControl"] })} />}
-      <MtuField value={value} update={update} />
-      <Toggle label={t("DNS 劫持", "DNS hijacking")} checked={value.dnsHijack} set={dnsHijack => update({ dnsHijack })} />
-      <p className="hint">{t("将 TUN 内发往 53 端口的请求交给内置 DNS。", "Send DNS on port 53 through the built-in resolver.")}</p>
+      <Toggle label={t("劫持 53 端口的 DNS 请求", "Intercept DNS on port 53")} checked={value.dnsHijack}
+        set={dnsHijack => update({ dnsHijack })} />
+      <p className="hint" role="status">{dnsHint(value)}</p>
       <Toggle label={t("绕过私有网段", "Bypass private routes")} checked={value.bypassPrivateRoute}
         set={bypassPrivateRoute => update({ bypassPrivateRoute })} />
       <Lines label={t("路由地址", "Included routes")} value={value.routeAddress} example={"0.0.0.0/0\n::/0"}
@@ -235,16 +240,8 @@ function TrafficControls({ value, update, saved }: AdvancedEditor) {
 function Advanced({ value, update, saved }: AdvancedEditor) {
   return <>
     <TrafficControls value={value} update={update} saved={saved} />
-    <div className="tool-field">
-      <h2>{t("全局覆写", "Global overrides")}</h2>
-      <p className="hint">{t("默认沿用订阅设置，单份配置的覆写优先。",
-        "Subscription settings apply by default. Profile overrides take priority.")}</p>
-    </div>
-    <div className="tool-fields override-groups"><OverrideFields value={value} update={update} /></div>
-    <div className="tool-field">
-      <Toggle label={t("局域网直连", "Direct LAN access")} checked={value.bypassLan} set={bypassLan => update({ bypassLan })} />
-      <p className="hint">{t("在规则模式下优先直连 IPv4 和 IPv6 内网地址。", "Prioritize local IPv4 and IPv6 addresses in Rule mode.")}</p>
-    </div>
+    <p className="hint">{t("IPv6、内置 DNS、MTU 和分流规则可在「配置 → ⋯ → 配置覆写」中单独设置。",
+      "Set IPv6, built-in DNS, MTU and routing rules under Profiles → More → Overrides.")}</p>
     <div className="tool-field">
       <h2>{t("延迟测试超时", "Latency test timeout")}</h2>
       <Choices label={t("延迟测试超时", "Latency test timeout")} value={String(value.timeout)}
@@ -252,7 +249,7 @@ function Advanced({ value, update, saved }: AdvancedEditor) {
         onChange={v => update({ timeout: Number(v) })} />
     </div>
     <GlassButton size="lg" material="tinted" className="bg-ice text-accent"
-      onClick={() => update({ ...networkDefaults, ...trafficDefaults, bypassLan: false, timeout: 5 })}>
+      onClick={() => update({ ...trafficDefaults, timeout: 5 })}>
       {t("恢复默认值", "Restore defaults")}
     </GlassButton>
   </>;

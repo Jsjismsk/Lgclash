@@ -14,8 +14,7 @@ internal object NetworkSettings {
     private const val KEY = "network"
     private val default = JSONObject()
         .put("access", "all").put("packages", JSONArray())
-        .put("mtu", 0).put("concurrent", "profile").put("bypassLan", false)
-        .put("dns", "").put("timeout", 5)
+        .put("timeout", 5)
 
     private fun prefs(context: Context) = context.getSharedPreferences("vpn", Context.MODE_PRIVATE)
 
@@ -40,15 +39,15 @@ internal object NetworkSettings {
                 packages.add(pkg)
             }
             if (access == "only" && packages.isEmpty()) throw ProxyError("请至少选择一个应用。")
-            // v0.1.21 persisted a hard-coded 1500 even when editing app access only.
-            val mtu = if (!data.has("ipv6") && data.getInt("mtu") == 1500) 0 else data.getInt("mtu")
             val timeout = data.getInt("timeout")
             require(timeout in setOf(3, 5, 10, 15))
             val modes = ProxyModes(data::opt, systemProxySupported)
             val exclusions = listText(data, "proxyExclusions")
             require(exclusions.lines().all { it.isEmpty() || it.matches(Regex("[a-zA-Z0-9*.-]{1,253}")) })
-            val result = fields(data, mtu).put("access", access).put("packages", JSONArray(packages))
-                .put("timeout", timeout).put("bypassLan", data.getBoolean("bypassLan"))
+            // Whitelist only device settings. Earlier preferences and backups
+            // may also have DNS, rule and MTU overrides at this level.
+            val result = JSONObject().put("access", access).put("packages", JSONArray(packages))
+                .put("timeout", timeout)
                 .put("tunEnabled", modes.tunEnabled).put("systemProxy", modes.systemProxy)
                 .put("proxyPort", modes.proxyPort)
                 .put("congestionControl", (data.opt("congestionControl") ?: "") as String)
@@ -81,9 +80,10 @@ internal object NetworkSettings {
         return lines.joinToString("\n")
     }
 
-    private fun fields(data: JSONObject, mtu: Int): JSONObject {
+    private fun fields(data: JSONObject): JSONObject {
+        val mtu = (data.opt("mtu") ?: 0) as Int
         if (mtu != 0 && mtu !in 1280..9000) throw ProxyError("MTU 需在 1280 到 9000 之间。")
-        val dns = (data.get("dns") as String).trim()
+        val dns = ((data.opt("dns") ?: "") as String).trim()
         if (dns.isNotEmpty()) {
             // Only numeric literals, never resolve untrusted input as a hostname.
             val valid = if (':' in dns) {
@@ -99,7 +99,7 @@ internal object NetworkSettings {
             }
             if (!valid) throw ProxyError("请输入有效的 IPv4 或 IPv6 DNS 地址。")
         }
-        val result = JSONObject().put("mtu", mtu).put("dns", dns)
+        val result = JSONObject().put("mtu", mtu).put("dns", "")
             .put("concurrent", choice(data, "concurrent"))
             .put("ipv6", choice(data, "ipv6")).put("dnsIpv6", choice(data, "dnsIpv6"))
             .put("dnsEnabled", choice(data, "dnsEnabled"))
@@ -113,17 +113,26 @@ internal object NetworkSettings {
         for (key in listOf("dnsMode", "dnsCacheAlgorithm", "fakeIpFilterMode")) {
             result.put(key, (data.opt(key) ?: "profile") as String)
         }
+        // Expand the old single-IP shortcut into explicit options. Editing an
+        // ordinary nameserver list must never implicitly turn on built-in DNS.
+        if (dns.isNotEmpty()) {
+            if (result.getString("nameserver").isEmpty()) result.put("nameserver", dns)
+            if (result.getString("fallback").isEmpty()) result.put("fallback", "[]")
+            if (result.getString("dnsEnabled") == "profile") result.put("dnsEnabled", "on")
+        }
         require(result.toString().toByteArray().size <= 256 * 1024)
         return result
     }
 
     fun overrides(data: JSONObject? = null): JSONObject {
-        val input = data ?: JSONObject().put("mtu", 0).put("dns", "").put("dnsMode", "profile").put("yaml", "")
-        val yaml = input.get("yaml") as String
+        val input = data ?: JSONObject()
+        val yaml = (input.opt("yaml") ?: "") as String
         if (yaml.toByteArray().size > 128 * 1024) throw ProxyError("覆写内容不能超过 128 KB。")
-        val result = fields(input, input.getInt("mtu")).put("sniffer", choice(input, "sniffer"))
+        val result = fields(input).put("sniffer", choice(input, "sniffer"))
+            .put("enabled", (input.opt("enabled") ?: (data != null)) as Boolean)
+            .put("bypassLan", (input.opt("bypassLan") ?: false) as Boolean)
             .put("yaml", yaml.ifBlank { "" })
-        Mobilecore.validateOptions(result.toString())
+        Mobilecore.validateOptions(JSONObject().put("overrides", result).toString())
         return result
     }
 

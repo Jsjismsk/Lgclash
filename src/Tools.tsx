@@ -1,12 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Database, Download, Globe, RotateCcw } from "lucide-react";
-import { GlassActionButton } from "@/components/liquid-glass";
+import { SaveActionButton, successDuration } from "@/SaveButton";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
 import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Choices, ConfirmAction, Note } from "@/SettingControls";
 import { android, request, type ProxyClient } from "@/proxy";
 import { nativeMessage, t } from "@/locale";
-import { notifyRequestFailure, notifySaved, withPendingFeedback } from "@/feedback";
+import { notifyRequestFailure, withPendingFeedback } from "@/feedback";
 
 type Project = "loyal" | "meta" | "custom";
 type ResourceSettings = { source: Project; ipUrl: string; siteUrl: string };
@@ -17,7 +17,7 @@ type Inventory = ResourceSettings & {
 };
 type Day = { date: string; up: number; down: number };
 const UsageChart = lazy(() => import("@/UsageChart"));
-const resultDuration = 1600;
+
 
 function bytes(n: number) {
   const i = n > 0 ? Math.min(4, Math.floor(Math.log(n) / Math.log(1024))) : 0;
@@ -65,7 +65,7 @@ export function Resources({ client }: { client: ProxyClient }) {
   // in place until the check mark and the glass rebound have finished.
   useEffect(() => {
     if (showRestore === undefined) return;
-    const timer = window.setTimeout(() => setShowRestore(undefined), resultDuration);
+    const timer = window.setTimeout(() => setShowRestore(undefined), successDuration);
     return () => window.clearTimeout(timer);
   }, [showRestore]);
 
@@ -95,10 +95,7 @@ export function Resources({ client }: { client: ProxyClient }) {
       const result = await withPendingFeedback(request<Inventory>({
         action: "updateResource", kind: "Geo", options: { source, ipUrl, siteUrl, download },
       }).finally(client.reload));
-      if (!panel.current || panel.current.closest("[inert]")) {
-        notifySaved(t("分流数据库已更新", "Routing databases updated"));
-        return;
-      }
+      if (!panel.current || panel.current.closest("[inert]")) return;
       setShowRestore(canRestore);
       setItems(result);
       setDraft(result);
@@ -147,19 +144,19 @@ export function Resources({ client }: { client: ProxyClient }) {
       <p className="hint">{invalid ? t("请填写两个有效的 HTTPS 直链。", "Enter two direct HTTPS URLs.")
         : t("所有配置共用这两份数据库。更新后会自动重启正在运行的代理。",
           "All profiles share these databases. Applying changes restarts an active connection.")}</p>
-      {!custom && (showRestore ?? canRestore) && <GlassActionButton material="tinted" size="lg"
+      {!custom && (showRestore ?? canRestore) && <SaveActionButton material="tinted" size="lg"
         className="w-full justify-center bg-ice text-accent" icon={<RotateCcw />}
         disabled={client.locked || pending === "download"} onAction={() => apply(false)}
         pendingLabel={t("正在应用", "Applying")} successLabel={t("已启用内置版本", "Bundled files active")}
-        resetKey={revision} resetAfter={resultDuration}>
+        resetKey={revision} resetAfter={successDuration}>
         {source === items.source ? t("恢复内置版本", "Restore bundled") : t("使用内置版本", "Use bundled files")}
-      </GlassActionButton>}
-      <GlassActionButton material="tinted" size="lg" className="w-full justify-center bg-glacier text-accent"
+      </SaveActionButton>}
+      <SaveActionButton material="tinted" size="lg" className="w-full justify-center bg-glacier text-accent"
         disabled={client.locked || pending === "bundled" || invalid} onAction={() => apply(true)} icon={<Download />}
         pendingLabel={t("正在下载并校验", "Downloading")} successLabel={t("资源已更新", "Updated")}
-        resetKey={revision} resetAfter={resultDuration}>
+        resetKey={revision} resetAfter={successDuration}>
         {custom ? t("下载并保存", "Download and save") : t("更新到最新版本", "Download latest")}
-      </GlassActionButton>
+      </SaveActionButton>
       {feedback && <Note message={feedback} />}
     </section>
   </div>;

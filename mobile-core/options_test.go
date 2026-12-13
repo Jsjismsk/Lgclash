@@ -19,11 +19,11 @@ import (
 func TestNetworkSettings(t *testing.T) {
 	previous := network
 	defer func() { network = previous; testSeconds.Store(0) }()
-	if ConfigureNetwork(`{"mtu":1400,"concurrent":"on","bypassLan":true,"dns":"192.0.2.1"}`) != nil {
+	if ConfigureNetwork(`{"overrides":{"mtu":1400,"concurrent":"on","bypassLan":true,"dns":"192.0.2.1"}}`) != nil {
 		t.Fatal("valid network options")
 	}
-	for _, bad := range []string{`{}`, `{"mtu":127,"concurrent":"profile"}`, `{"mtu":1500,"concurrent":"on","dns":"172.19.0.2"}`, `{"mtu":1500,"concurrent":"on","dns":"invalid"}`} {
-		if ConfigureNetwork(bad) == nil || network.MTU != 1400 {
+	for _, bad := range []string{`null`, `{"overrides":{"mtu":127}}`, `{"overrides":{"mtu":1500,"dns":"172.19.0.2"}}`, `{"overrides":{"mtu":1500,"dns":"invalid"}}`} {
+		if ConfigureNetwork(bad) == nil || network.Overrides.MTU != 1400 {
 			t.Fatal("invalid settings changed previous options")
 		}
 	}

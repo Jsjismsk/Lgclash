@@ -52,11 +52,11 @@ mise exec -- pnpm android:release
 
 主页面和详情页标题使用 React Bits 的 `WarpText-JS-CSS`，共用一个 OGL 渲染器，进入页面时播放折射动画，再恢复为原生文字。没有 WebGL2 时，标题改用 CSS 动画。
 
-[背景目录](../src/theme/catalog.ts) 收录 [React Bits 免费背景](https://github.com/DavidHDev/react-bits/tree/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/content/Backgrounds) 中无需图片素材的 67 款。GridDistortion 依赖图片，未收录。GridMotion 用主题渐变色块，GridScan 已移除摄像头与远程模型加载。图库只挂载可见区域附近的效果，首帧合成前显示 LatticeLoader。关闭动效后保留按当前配色绘制的第一帧。
+[背景目录](../src/theme/catalog.ts) 收录 [React Bits 免费背景](https://github.com/DavidHDev/react-bits/tree/c58b18c20c0ef0e22a22b01fec3ae2ff59f5d5e3/src/content/Backgrounds) 中无需图片素材的 67 款。GridDistortion 依赖图片，未收录。GridMotion 用主题渐变色块，GridScan 已移除摄像头与远程模型加载。图库分帧加载进入视口的预览，共用 WebGL 上下文。首帧合成前显示 LatticeLoader，离屏即暂停并保留已绘制的画面，退出主题页统一释放。关闭动效后保留按当前配色绘制的第一帧。
 
 [配色映射](../src/theme/effects.tsx) 将主色、辅助色和明暗模式传入组件。支持可变色带的组件接收完整色板，固定色位的组件按顺序取样。只有一种颜色时，程序按需补充同色系的高光和阴影。DotGrid 支持 Canvas 2D。AeroShards 和 ShapeWaves 优先使用 WebGPU，不可用时切换到 [Canvas 兼容动画](../src/theme/CanvasScene.tsx)。依赖 WebGL2 的背景在缺少支持时显示静态预览帧。
 
-配置导入和资源下载使用 `GlassActionButton`。配置行和顶部按钮组在原位播放相同的转圈与画勾动效，批量更新按 Android 返回的失败 ID 分别显示结果。失败原因由 GlassToast 提示。系统开启减少动态效果时，等待图标改用呼吸动画。
+配置导入和资源下载使用 `GlassActionButton`。配置行和顶部按钮组在原位播放相同的转圈与画勾动效，批量更新按 Android 返回的失败 ID 分别显示结果。保存成功时按钮变绿并画勾，gatherPage 从按钮中心播放全屏波纹。仅失败时使用 GlassToast。系统开启减少动态效果时，等待图标改用呼吸动画。
 
 `components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 
@@ -98,9 +98,9 @@ python3 scripts/subset-font.py kai /path/to/LXGWWenKai-Regular.ttf
 ## 配置覆写与 TUN
 
 - [配置覆写页](../src/ProfileOverridePanel.tsx) 使用稳定的订阅 ID。覆写与订阅原文分开保存，配置摘要只返回是否覆写及版本号。更新、恢复备份时先校验订阅和覆写，校验失败会保留原记录。修改覆写后刷新离线策略组并清空前端测速缓存。
-- [合并实现](../mobile-core/overrides.go) 按订阅、全局选项、单份 YAML、单份表单的顺序处理。跟随配置的表单字段不参与覆盖。映射按键递归合并，序列和标量替换，保留域名策略顺序。局域网直连在规则模式下前置私有地址规则，单份 YAML 显式替换规则列表时以新列表为准。单份和全局前置规则依次插入最终列表头部。
+- [合并实现](../mobile-core/overrides.go) 按订阅、单份 YAML、已勾选的单项顺序合并。关闭该配置的覆写时，已保存的草稿不参与合并。映射按键递归合并，序列和标量替换，保留域名策略顺序。局域网直连在规则模式下前置私有地址规则，单份 YAML 显式替换规则列表时以新列表为准。单份配置的前置规则插入最终列表头部。
 - YAML 上限 128 KiB。可写 `ipv6`、`tcp-concurrent`、`tun.mtu`、`dns`、`sniffer`、`hosts`、`rules`、`sub-rules`、`proxies`、`proxy-groups`、`proxy-providers` 和 `rule-providers`。端口、控制器、DNS 监听和其他 TUN 参数由应用管理。覆写中的凭据与原文一样需要妥善保管。
-- 旧版写入的默认 MTU 1500 在升级时转为跟随配置，其他已保存的 MTU 继续作为全局覆写。未设置 `tun.mtu` 时使用 1500。
+- 旧版全局覆写会被忽略，原有逐配置覆写继续生效。未设置 `tun.mtu` 时使用 1500。DNS 劫持只在 TUN、内置 DNS 和劫持开关同时开启时生效。
 
 ## 统一延迟
 

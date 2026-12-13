@@ -219,7 +219,6 @@ func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
 		dst.Rule = append(local, dst.Rule...)
 	}
 	// Explicit rules precede even LAN bypass and a YAML replacement of rules.
-	dst.Rule = append(lines(opts.PrependRules), dst.Rule...)
 	dst.Rule = append(lines(opts.Overrides.PrependRules), dst.Rule...)
 	return dst, nil
 }
