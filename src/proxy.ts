@@ -152,7 +152,7 @@ type Query =
   | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
-  | { action: "stats" | "status" | "readClipboard" }
+  | { action: "stats" | "status" | "readClipboard" | "addProxyTile" }
   | { action: "openRepository"; repository?: string }
   | { action: "profileSource" | "profileOverrides"; id: string }
   | { action: "setAppearance"; mode: "system" | "light" | "dark" };
@@ -271,9 +271,11 @@ export function useProxy(trafficVisible: boolean) {
       if (!document.hidden) void reload();
     };
     document.addEventListener("visibilitychange", resume);
+    window.addEventListener("proxychange", resume);
     return () => {
       clearTimeout(timeout);
       document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("proxychange", resume);
     };
   }, [reload]);
 

@@ -48,6 +48,7 @@ pub enum Request {
     RequestLog { kind: LogKind, revision: i64 },
     ClearRequestLog { kind: LogKind },
     ReadClipboard,
+    AddProxyTile,
     ImportProfile {
         url: String,
         #[serde(default)]
@@ -76,7 +77,11 @@ pub enum Request {
 }
 
 #[tauri::command]
-pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<Value, String> {
+pub async fn proxy_request(
+    webview: tauri::Webview,
+    state: State<'_, Proxy>,
+    request: Request,
+) -> Result<Value, String> {
     use Request::*;
     let (method, payload) = match request {
         SetLanguage { english } => ("setLanguage", json!({ "english": english })),
@@ -107,6 +112,7 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
         }
         ClearRequestLog { kind } => ("clearRequestLog", json!({ "kind": kind })),
         ReadClipboard => ("readClipboard", json!({})),
+        AddProxyTile => ("addProxyTile", json!({})),
         ImportProfile { url, name } => ("importProfile", json!({ "url": url, "name": name })),
         SelectProfile { id } => ("selectProfile", json!({ "id": id })),
         RefreshProfile { id } => ("refreshProfile", json!({ "id": id })),
@@ -143,7 +149,7 @@ pub async fn proxy_request(state: State<'_, Proxy>, request: Request) -> Result<
     };
     state
         .0
-        .run_mobile_plugin_async(method, payload)
+        .run_mobile_plugin_with_webview_async(&webview, method, payload)
         .await
         .map_err(|error| error.to_string())
 }

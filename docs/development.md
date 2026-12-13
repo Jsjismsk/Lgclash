@@ -68,6 +68,16 @@ mise exec -- pnpm android:release
 
 `components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 
+### 控制中心快捷开关
+
+[ProxyTileService](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/ProxyTileService.kt) 使用 Android 的[快捷设置磁贴](https://developer.android.com/develop/ui/views/quicksettings-tiles)标准监听模式，只在系统监听期间订阅连接状态。只有持有 `BIND_QUICK_SETTINGS_TILE` 的系统组件能绑定服务。Android 13 及以上支持从「设置 → 常规」发起系统添加确认，旧系统可在快捷设置编辑页手动添加。
+
+点击磁贴后，[ProxyRuntime](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/ProxyRuntime.kt) 在已有的串行队列上读取配置与流量历史，沿用同一个 VPN 会话和前台服务。已授权时可以直接启动。需要[系统 VPN 授权](https://developer.android.com/develop/connectivity/vpn)或系统要求应用位于前台时，由私有的 `TileConsentActivity` 处理。Android 14 及以上通过不可变的 `PendingIntent` 启动该页面。应用内的 WebView 通过 `proxychange` 事件刷新可见页面。
+
+在 Android 上，[Tauri 入口](../src-tauri/src/lib.rs) 拦截最后一个窗口销毁时的隐式退出请求，避免连带终止 VPN 前台服务。系统重新创建 Activity 时，按原窗口配置为它创建新的 WebView。需要界面的插件命令使用当前调用窗口的 Activity。断开后没有额外的常驻服务，Android 可回收空闲进程。
+
+验证冷启动时，先选中非默认的配置和节点，授权后断开，从最近任务划掉应用，确认没有应用进程。若空闲进程仍在，可在专用测试设备上执行 `adb shell am kill com.liquidglassproxy.client`。点击系统磁贴，检查 VPN 前台服务和隧道已建立，且系统没有启动 `MainActivity`。再打开应用核对配置、节点和连接状态。连接期间再次划掉应用并重新打开，检查连接持续时间、主页开关和授权弹窗。还应覆盖首次拒绝授权、授权撤销、空配置、通知栏断开和连续点击。
+
 ### Android 渲染与测试
 
 Android 清单显式启用[窗口硬件加速](https://developer.android.com/develop/ui/views/graphics/hardware-accel)。可以用 `adb shell dumpsys window windows` 核对应用窗口的 `HARDWARE_ACCELERATED` 标记，用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client` 查看 HWUI 渲染管线。另在 WebView 内检查实际背景画布所用的图形上下文。[WebView 的硬件绘制](https://chromium.googlesource.com/chromium/src/+/main/android_webview/docs/software_draw_deprecated.md)仍需要主线程执行脚本、测量布局和准备纹理。

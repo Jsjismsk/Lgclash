@@ -2,7 +2,12 @@ package com.liquidglassproxy.client
 
 import android.content.Context
 import android.content.Intent
+import android.net.VpnService
+import android.os.Handler
+import android.os.Looper
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import mobilecore.Mobilecore
@@ -13,10 +18,16 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
+internal enum class ProxyPhase { STOPPED, STARTING, RUNNING, STOPPING, ERROR }
+internal enum class TileResult { DONE, NO_PROFILE, CONSENT, FOREGROUND, FAILED }
+
 // One queue owns the core, profile files and service state. The Activity may be
 // recreated independently, or be absent while a notification action is handled.
 internal object ProxyRuntime {
     private val worker = Executors.newSingleThreadScheduledExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val changes = MutableLiveData(ProxyPhase.STOPPED)
+    val connection: LiveData<ProxyPhase> get() = changes
     private lateinit var history: TrafficHistory
     private var sample: ScheduledFuture<*>? = null
     private lateinit var profiles: ProfileStore
@@ -25,11 +36,17 @@ internal object ProxyRuntime {
     private var error: String? = null
     private var startedAt = 0L
 
+    // The first command after process death may come from SystemUI. Keep
+    // disk access on the same queue as all profile and tunnel mutations.
+    private fun initialize(context: Context) {
+        if (!::profiles.isInitialized) profiles = ProfileStore(context)
+        if (!::history.isInitialized) history = TrafficHistory(context)
+    }
+
     fun execute(context: Context, invoke: Invoke, task: ProxyRuntime.() -> Unit) {
         worker.execute {
             try {
-                if (!::profiles.isInitialized) profiles = ProfileStore(context)
-                if (!::history.isInitialized) history = TrafficHistory(context)
+                initialize(context)
                 task()
             } catch (e: ProxyError) {
                 invoke.reject(e.message)
@@ -78,17 +95,18 @@ internal object ProxyRuntime {
         }
     }
 
+    private fun phase() = when {
+        service != null -> ProxyPhase.RUNNING
+        pending != null -> ProxyPhase.STARTING
+        error != null -> ProxyPhase.ERROR
+        else -> ProxyPhase.STOPPED
+    }
+
     fun stats(): JSObject {
-        val phase = when {
-            service != null -> "running"
-            pending != null -> "starting"
-            error != null -> "error"
-            else -> "stopped"
-        }
         val result = if (service != null) JSObject(Mobilecore.stats()).put("startedAt", startedAt)
             else JSObject().put("upTotal", 0L).put("downTotal", 0L)
         error?.let { result.put("error", it) }
-        return result.put("phase", phase)
+        return result.put("phase", phase().name.lowercase())
     }
 
     fun status(): JSObject {
@@ -142,6 +160,8 @@ internal object ProxyRuntime {
             }
             if (failure is ProxyError) throw failure
             throw ProxyError("新配置启动失败，已恢复原连接。")
+        } finally {
+            changes.postValue(phase())
         }
     }
 
@@ -184,6 +204,37 @@ internal object ProxyRuntime {
         if (service != null || pending != null) throw ProxyError("代理已启动。")
     }
 
+    // A click expresses the desired state. Never invert a later state if
+    // another click or the notification was processed first.
+    fun setFromTile(context: Context, enable: Boolean, completed: (TileResult) -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            val result = try {
+                initialize(app)
+                when {
+                    !enable -> {
+                        disconnect()
+                        TileResult.DONE
+                    }
+                    service != null || pending != null -> TileResult.DONE
+                    profiles.profile == null -> TileResult.NO_PROFILE
+                    VpnService.prepare(app) != null -> TileResult.CONSENT
+                    else -> try {
+                        launch(app)
+                        TileResult.DONE
+                    } catch (_: ProxyError) {
+                        // Some devices require a visible Activity to start a
+                        // foreground service, even after a Quick Settings tap.
+                        TileResult.FOREGROUND
+                    }
+                }
+            } catch (_: Exception) {
+                TileResult.FAILED
+            }
+            main.post { completed(result) }
+        }
+    }
+
     fun launch(context: Context) {
         checkReady()
         Mobilecore.cancelDelayTest("")
@@ -196,6 +247,7 @@ internal object ProxyRuntime {
         }
         pending = id
         error = null
+        changes.postValue(ProxyPhase.STARTING)
     }
 
     fun connect(vpn: ProxyVpnService, session: String?, startId: Int, foreground: Boolean) {
@@ -208,12 +260,14 @@ internal object ProxyRuntime {
             pending = null
             if (!foreground) {
                 error = "无法启动前台服务，请检查系统设置后重试。"
+                changes.postValue(ProxyPhase.ERROR)
                 vpn.stopSelfResult(startId)
                 return@execute
             }
             service = vpn
             try {
                 openSession(vpn)
+                changes.postValue(ProxyPhase.RUNNING)
             } catch (e: ProxyError) {
                 disconnect(e.message)
             } catch (_: Exception) {
@@ -231,12 +285,17 @@ internal object ProxyRuntime {
     fun disconnect(reason: String? = null) {
         pending = null
         error = reason
-        val vpn = service ?: return
+        val vpn = service
         service = null
         try {
-            closeSession(vpn, restarting = false)
+            if (vpn != null) {
+                changes.postValue(ProxyPhase.STOPPING)
+                closeSession(vpn, restarting = false)
+            }
         } catch (_: Exception) {
             error = "内核停止异常，已关闭系统代理。请重新打开应用。"
+        } finally {
+            changes.postValue(phase())
         }
     }
 

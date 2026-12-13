@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   Archive, ArrowUpDown, ChartPie, ChevronRight, CloudCog,
-  Gavel, Info, Languages, ListChecks, Paintbrush, Settings2, Wrench,
+  Gavel, Info, Languages, ListChecks, LoaderCircle, Paintbrush, Plus, Settings2, Wrench,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { ItemGroup } from "@/components/ui/item";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { About } from "@/About";
 import { DetailHeader } from "@/Detail";
-import { intervals, type ProxyClient } from "@/proxy";
+import { android, intervals, request, type ProxyClient } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
 import { ThemePanel } from "@/theme/ThemePanel";
 import { Requests } from "@/Requests";
@@ -146,6 +146,7 @@ function LanguagePanel() {
 function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
   const [motion, setMotion] = useState(() => localStorage.getItem("motion") !== "off");
   return <FieldGroup className="tool-fields preferences" data-stagger="">
+    {android && <QuickSettingsTile />}
     <Toggle label={t("主页显示实时流量", "Show live traffic")} checked={traffic} set={setTraffic} />
     <Field className="tool-field" data-disabled={!traffic}>
       <FieldTitle>{t("流量刷新频率", "Traffic refresh rate")}</FieldTitle>
@@ -158,6 +159,47 @@ function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
       setMotion(enabled);
     }} />
   </FieldGroup>;
+}
+
+type TileResult = "added" | "present" | "cancelled" | "manual" | "busy" | "failed";
+
+function QuickSettingsTile() {
+  const [state, setState] = useState<TileResult | "idle" | "pending">("idle");
+  const pending = state === "pending";
+  const manual = t("下拉控制中心，点「编辑」，将 Liquid Glass Proxy 添加到快捷开关。",
+    "Swipe down, tap Edit in Quick Settings and add Liquid Glass Proxy.");
+  const messages = {
+    idle: t("首次授权后，无需打开应用即可连接或断开代理。",
+      "Once authorized, connect or disconnect without opening the app."),
+    pending: t("等待系统确认…", "Waiting for confirmation…"),
+    added: t("已添加。下拉控制中心即可连接或断开代理。", "Tile added. Swipe down to connect or disconnect."),
+    present: t("控制中心已有此开关。", "The tile is already in Quick Settings."),
+    cancelled: t("已取消添加。", "Canceled. ") + manual,
+    manual,
+    busy: t("已有添加请求，请先完成系统确认。", "A request is already open. Complete it first."),
+    failed: t("未能自动添加。", "Couldn’t add the tile. ") + manual,
+  };
+
+  async function add() {
+    if (pending) return;
+    setState("pending");
+    try {
+      const { result } = await request<{ result: TileResult }>({ action: "addProxyTile" });
+      setState(result);
+    } catch {
+      setState("failed");
+    }
+  }
+
+  return <Field className="tool-field" aria-labelledby="tile-title">
+    <FieldTitle id="tile-title">{t("控制中心快捷开关", "Quick Settings tile")}</FieldTitle>
+    <Button type="button" variant="outline" size="lg" aria-describedby="tile-help"
+      disabled={pending} aria-busy={pending} onClick={add}>
+      {pending ? <LoaderCircle data-icon="inline-start" className="motion-safe:animate-spin" /> : <Plus data-icon="inline-start" />}
+      {t("添加到控制中心", "Add tile")}
+    </Button>
+    <FieldDescription id="tile-help" role="status">{messages[state]}</FieldDescription>
+  </Field>;
 }
 
 function Disclaimer() {

@@ -15,8 +15,14 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnAttach
+import app.tauri.AppPlugin
 
 class MainActivity : TauriActivity() {
+  private companion object {
+    // The first Activity registers Tauri's built-in plugins at startup.
+    var createdWindow = false
+  }
+
   private val appearancePrefs by lazy { getSharedPreferences("appearance", MODE_PRIVATE) }
   private var appearanceMode = "system"
   private var dark = false
@@ -83,6 +89,12 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+    // AppPlugin owns the Activity's back dispatcher. Tauri's process-wide
+    // plugin setup is not run a second time after a task is dismissed.
+    if (createdWindow) {
+      getPluginManager().load(webView, "app", AppPlugin(this), "{}")
+    }
+    createdWindow = true
     appView = webView
     // Keep CSS pixels tied to the current Android window and display density.
     // Do not override the user's system font size or intercept touch events.
@@ -114,6 +126,12 @@ class MainActivity : TauriActivity() {
     dark = isDark(resources.configuration)
     super.onCreate(savedInstanceState)
     applyAppearance()
+
+    // Pulling down Quick Settings does not always pause the WebView. Let
+    // an already visible home page pick up native starts and stops as well.
+    ProxyRuntime.connection.observe(this) {
+      appView?.evaluateJavascript("window.dispatchEvent(new Event('proxychange'))", null)
+    }
 
     // Some Android WebViews expose the cutout but omit three-button navigation
     // from CSS safe-area-inset-bottom. Reserve that inset outside the WebView.

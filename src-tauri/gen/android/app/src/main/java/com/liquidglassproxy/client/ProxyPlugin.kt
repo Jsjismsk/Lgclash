@@ -2,13 +2,17 @@ package com.liquidglassproxy.client
 
 import android.Manifest
 import android.app.Activity
+import android.app.StatusBarManager
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
 import androidx.activity.result.ActivityResult
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
@@ -24,8 +28,19 @@ import org.json.JSONArray
 @TauriPlugin(permissions = [
     Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])
 ])
-class ProxyPlugin(private val host: Activity) : Plugin(host) {
+class ProxyPlugin(host: Activity) : Plugin(host) {
     private val app = host.applicationContext
+    private val main = Handler(app.mainLooper)
+
+    // The plugin outlives the first activity while the VPN is running.
+    // Present dialogs, clipboard operations and settings on the caller's UI.
+    private fun withHost(invoke: Invoke, block: (MainActivity) -> Unit) {
+        main.post {
+            val activity = presentingActivity(invoke) as? MainActivity
+            if (activity == null) invoke.reject("应用页面已关闭，请重新打开应用。")
+            else block(activity)
+        }
+    }
 
     private companion object {
         val appWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -97,8 +112,9 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     @Command
     fun readBackup(invoke: Invoke) = chooseBackup(invoke, false)
 
-    private fun chooseBackup(invoke: Invoke, export: Boolean) =
+    private fun chooseBackup(invoke: Invoke, export: Boolean) = withHost(invoke) { host ->
         BackupFiles.choose(host, invoke, export) { intent, name -> startActivityForResult(invoke, intent, name) }
+    }
 
     @ActivityCallback
     private fun onBackupFile(invoke: Invoke, result: ActivityResult) = BackupFiles.picked(app, invoke, result)
@@ -134,10 +150,44 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun addProxyTile(invoke: Invoke) {
+        fun respond(result: String) = invoke.resolve(JSObject().put("result", result))
+        if (Build.VERSION.SDK_INT < 33) {
+            respond("manual")
+            return
+        }
+        withHost(invoke) { host ->
+            val manager = host.getSystemService(StatusBarManager::class.java)
+            if (manager == null) {
+                respond("manual")
+                return@withHost
+            }
+            try {
+                manager.requestAddTileService(
+                    ComponentName(host, ProxyTileService::class.java),
+                    host.getString(R.string.app_name),
+                    Icon.createWithResource(host, R.drawable.ic_vpn_status),
+                    host.mainExecutor
+                ) { status ->
+                    respond(when (status) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "added"
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "present"
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "cancelled"
+                        StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS -> "busy"
+                        else -> "failed"
+                    })
+                }
+            } catch (_: Exception) {
+                respond("failed")
+            }
+        }
+    }
+
+    @Command
     fun readClipboard(invoke: Invoke) {
         // Called only from the paste button. Avoid coercing URIs, reading a
         // content provider or returning clipboard details in errors.
-        host.runOnUiThread {
+        withHost(invoke) { host ->
             try {
                 check(host.hasWindowFocus())
                 val clip = host.getSystemService(ClipboardManager::class.java)?.primaryClip
@@ -203,7 +253,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
 
     @Command
     fun openRepository(invoke: Invoke) {
-        host.runOnUiThread {
+        withHost(invoke) { host ->
             try {
                 val path = invoke.getArgs().getString("repository")
                 val uri = Uri.parse("https://github.com").buildUpon().appendEncodedPath(path).build()
@@ -222,9 +272,9 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
             invoke.reject("不支持的主题模式。")
             return
         }
-        host.runOnUiThread {
+        withHost(invoke) { host ->
             try {
-                val dark = (host as MainActivity).setAppearance(mode)
+                val dark = host.setAppearance(mode)
                 invoke.resolve(JSObject().put("dark", dark))
             } catch (_: Exception) {
                 invoke.reject("无法调整系统栏颜色。")
@@ -275,7 +325,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     @Command
     fun start(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         checkReady()
-        host.runOnUiThread {
+        withHost(invoke) { host ->
             try {
                 val consent = VpnService.prepare(host)
                 if (consent == null) requestNotifications(invoke)
@@ -300,7 +350,7 @@ class ProxyPlugin(private val host: Activity) : Plugin(host) {
     private fun requestNotifications(invoke: Invoke) {
         val prefs = app.getSharedPreferences("prompts", Context.MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
-            host.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             !prefs.getBoolean("askedForNotifications", false)
         ) {
             prefs.edit().putBoolean("askedForNotifications", true).apply()
