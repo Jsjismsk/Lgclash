@@ -29,6 +29,15 @@
   --ease-glide: cubic-bezier(.2, .8, .24, 1);
 }
 
+@theme inline {
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-list);
+  --color-card-foreground: var(--color-ink);
+  --color-muted-foreground: var(--color-muted);
+  --color-border: var(--color-rule);
+}
+
 :root {
   /* Leave the root rem alone so icons, spacing and hit targets stay put. */
   --font-scale: 1;

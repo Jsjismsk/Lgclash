@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ArrowDownLeft, ArrowUpRight, Database, Download, Globe, RotateCcw } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
@@ -17,6 +17,7 @@ type Inventory = ResourceSettings & {
   download: boolean;
 };
 type Day = { date: string; up: number; down: number };
+const UsageChart = lazy(() => import("@/UsageChart"));
 
 function bytes(n: number) {
   const i = n > 0 ? Math.min(4, Math.floor(Math.log(n) / Math.log(1024))) : 0;
@@ -189,7 +190,6 @@ export function Usage({ running }: { running: boolean }) {
   const visible = days.slice(-Number(period));
   const sent = visible.reduce((sum, d) => sum + d.up, 0);
   const received = visible.reduce((sum, d) => sum + d.down, 0);
-  const peak = Math.max(1, ...visible.map(d => d.up + d.down));
   return <div className="tool-fields" data-stagger="">
     <Choices label={t("统计周期", "Period")} value={period} onChange={setPeriod}
       choices={[["1", t("今天", "Today")], ["7", t("近 7 天", "7 days")], ["30", t("近 30 天", "30 days")]]} />
@@ -203,13 +203,12 @@ export function Usage({ running }: { running: boolean }) {
     </div>
     {period !== "1" && <section className="settings-section">
       <h2>{t("每日使用情况", "Daily usage")}</h2>
+      {sent + received > 0 && <Suspense fallback={<div className="h-44" aria-hidden />}>
+        <UsageChart days={visible} formatBytes={bytes} />
+      </Suspense>}
       <ol className="settings-list">
         {visible.slice().reverse().map(day => <li className="usage-day" key={day.date}>
           <time dateTime={day.date}>{day.date.slice(5).replace("-", "/")}</time>
-          <div className="usage-track" aria-hidden>
-            <span className="bg-download" style={{ width: day.down / peak * 100 + "%" }} />
-            <span className="bg-upload" style={{ width: day.up / peak * 100 + "%" }} />
-          </div>
           <span>{bytes(day.up + day.down)}</span>
         </li>)}
       </ol>
