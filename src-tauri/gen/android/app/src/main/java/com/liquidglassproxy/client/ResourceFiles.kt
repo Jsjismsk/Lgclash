@@ -1,22 +1,16 @@
 package com.liquidglassproxy.client
 
 import android.content.Context
-import android.os.SystemClock
 import android.system.ErrnoException
 import android.system.Os
 import android.util.AtomicFile
 import app.tauri.plugin.JSObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.InputStream
-import java.io.OutputStream
-import java.net.URL
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.GZIPInputStream
-import javax.net.ssl.HttpsURLConnection
 import mobilecore.Mobilecore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -35,7 +29,6 @@ internal object ResourceFiles {
         "meta" to "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest",
         "loyal" to "https://github.com/Loyalsoldier/v2ray-rules-dat/releases/latest/download"
     )
-    private const val MAX_BYTES = 64 * 1024 * 1024
     private var pending: File? = null
 
     private fun directory(context: Context) = File(context.noBackupFilesDir, "routing-data")
@@ -129,83 +122,55 @@ internal object ResourceFiles {
         val folder = File(directory(context), UUID.randomUUID().toString())
         check(folder.mkdirs())
         try {
-            for (name in databases) {
-                val asset = if (source == "loyal" && name == "GeoSite.dat") "LoyalGeoSite.dat" else name
-                val key = if (name == "GeoIP.dat") "ipUrl" else "siteUrl"
-                val url = if (custom) secureUrl(options.getString(key)).toString()
-                    else "${releases.getValue(source)}/${name.lowercase()}"
-                info.put(key, url)
-                val hash = MessageDigest.getInstance("SHA-256")
-                File(folder, name).outputStream().use { file ->
-                    val out = DigestOutputStream(file, hash)
-                    if (online) download(url, out, MAX_BYTES)
-                    else GZIPInputStream(context.assets.open("geo/$asset.gzip")).use { it.copyTo(out) }
-                    file.fd.sync()
+            val base = releases[source]
+            val ipUrl = if (custom) options.getString("ipUrl").trim() else "$base/geoip.dat"
+            val siteUrl = if (custom) options.getString("siteUrl").trim() else "$base/geosite.dat"
+            info.put("ipUrl", ipUrl).put("siteUrl", siteUrl)
+            if (online) {
+                // The app is excluded from its own VPN. Delegate the complete
+                // pair, including redirects and checksums, to the live core.
+                try {
+                    Mobilecore.downloadGeoData(folder.absolutePath, ipUrl, siteUrl, !custom)
+                } catch (error: Exception) {
+                    throw ProxyError(resourceDownloadMessage(error.message))
                 }
-                if (!custom) {
-                    val expected = if (online) checksum(url) else bundled.getValue(asset)
-                    check(hash.digest().joinToString("") { "%02x".format(it) } == expected)
+            } else {
+                for (name in databases) {
+                    val asset = if (source == "loyal" && name == "GeoSite.dat") "LoyalGeoSite.dat" else name
+                    val hash = MessageDigest.getInstance("SHA-256")
+                    File(folder, name).outputStream().use { file ->
+                        val out = DigestOutputStream(file, hash)
+                        GZIPInputStream(context.assets.open("geo/$asset.gzip")).use { it.copyTo(out) }
+                        file.fd.sync()
+                    }
+                    check(hash.digest().joinToString("") { "%02x".format(it) } == bundled.getValue(asset))
                 }
             }
-            if (online) Mobilecore.validateGeoData(folder.absolutePath)
             info.put("date", if (online) System.currentTimeMillis() else 0L)
             File(folder, "source.json").writeText(info.toString())
             return folder
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             folder.deleteRecursively()
+            if (error is ProxyError) throw error
             throw ProxyError("资源下载或校验失败，请检查链接和文件格式。")
         }
     }
+}
 
-    private fun checksum(url: String): String {
-        val out = ByteArrayOutputStream()
-        download("$url.sha256sum", out, 1024)
-        return out.toString("UTF-8").trim().take(64).lowercase()
-    }
-
-    private fun secureUrl(text: String): URL {
-        val url = URL(text.trim())
-        require(url.protocol == "https" && url.host.isNotBlank() && url.userInfo == null)
-        return url
-    }
-
-    private fun download(text: String, out: OutputStream, limit: Int) {
-        var url = secureUrl(text)
-        val deadline = SystemClock.elapsedRealtime() + 90_000
-        repeat(6) {
-            check(SystemClock.elapsedRealtime() < deadline)
-            val connection = url.openConnection() as HttpsURLConnection
-            try {
-                connection.connectTimeout = 15_000
-                connection.readTimeout = 20_000
-                connection.instanceFollowRedirects = false
-                connection.useCaches = false
-                val status = connection.responseCode
-                if (status in setOf(301, 302, 303, 307, 308)) {
-                    url = secureUrl(URL(url, checkNotNull(connection.getHeaderField("Location"))).toString())
-                    return@repeat
-                }
-                check(status == 200 && connection.contentLengthLong <= limit)
-                connection.inputStream.use { input -> copyBounded(input, out, deadline, limit) }
-                return
-            } finally {
-                connection.disconnect()
-            }
-        }
-        error("Too many redirects")
-    }
-
-    private fun copyBounded(input: InputStream, out: OutputStream, deadline: Long, limit: Int) {
-        val chunk = ByteArray(65536)
-        var total = 0
-        while (true) {
-            check(SystemClock.elapsedRealtime() < deadline)
-            val n = input.read(chunk)
-            if (n < 0) break
-            total += n
-            check(total <= limit)
-            out.write(chunk, 0, n)
-        }
-        check(total > 0)
+// The underlying network error can include signed URLs or proxy credentials.
+internal fun resourceDownloadMessage(code: String?): String = when (code) {
+    "geo:stopped" -> "在线更新资源前，请先在主页启动代理。"
+    "geo:proxy" -> "当前没有可用的代理出口。请切换到全局模式，在 GLOBAL 组选择代理节点。"
+    "geo:url" -> "资源链接或重定向无效，请使用 HTTPS 直链。"
+    "geo:timeout" -> "通过代理下载资源超时，请切换节点后重试。"
+    "geo:tls" -> "资源服务器证书校验失败，请检查链接和系统时间。"
+    "geo:checksum" -> "资源 SHA-256 校验失败，已保留原有资源。"
+    "geo:format" -> "资源文件格式无效，请检查 GeoIP 和 GeoSite 的 DAT 文件。"
+    "geo:size" -> "资源文件为空或超过大小限制。"
+    "geo:file" -> "无法写入分流数据库。"
+    else -> {
+        val status = Regex("geo:http:([1-5][0-9]{2})").matchEntire(code.orEmpty())?.groupValues?.get(1)
+        if (status != null) "资源下载失败，服务器返回 HTTP $status。"
+        else "通过代理下载资源失败，请检查节点和链接后重试。"
     }
 }

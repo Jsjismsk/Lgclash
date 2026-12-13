@@ -31,6 +31,8 @@ mise exec -- ./build-android.sh
 
 ## 内置分流数据
 
+资源页的在线更新由 `DownloadGeoData` 执行。Android 的 VPN 排除了应用自身，因此普通网络请求无法保证经过 TUN。下载器在运行中的内核里展开 GLOBAL 和嵌套策略组，锁定同一个代理节点供本次两份 DAT、重定向及 SHA-256 文件使用。即使普通分流规则命中 DIRECT，资源也经该节点下载。代理未启动、直连模式、出口为 DIRECT 或 REJECT、节点不可达时均终止在线更新。内置数据库的离线切换独立于该流程。
+
 设置中的资源页可以选择 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 或 [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)，也可以为 GeoIP.dat 和 GeoSite.dat 填写自定义 HTTPS 直链。两套内置资源均可离线切换。本版本两份 GeoIP.dat 的 SHA-256 相同，打包时共用一个副本。Android 资源使用 `.gzip` 扩展名保留压缩内容。
 
 所有配置使用同一套分流数据库。下载新版时，应用先在独立目录校验格式，项目发布文件还要核对上游 SHA-256。配置校验和代理重启成功后再提交资源版本。Mihomo 从当前配置目录读取 DAT 文件，启动时清理旧的分类缓存。更新内置数据时同步核对 `geodata_test.go` 和 Android `ResourceFiles.kt` 中的原始文件 SHA-256、来源和许可说明。

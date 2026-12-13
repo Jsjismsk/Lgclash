@@ -83,6 +83,11 @@ export function Resources({ client, ...overlay }: OverlayState & { client: Proxy
   const invalid = custom && (!ipUrl || !siteUrl);
   const current = projects.find(p => p.value === items.source)?.label;
   const canRestore = source !== items.source || items.download;
+  const proxyHint = client.status.phase !== "running"
+    ? t("在线更新资源前，请先在主页启动代理。", "Start the proxy on Home before downloading resources.")
+    : client.status.mode === "direct"
+      ? t("当前为直连模式，请先切换到规则或全局模式。", "Switch from Direct to Rule or Global mode first.")
+      : "";
 
   function edit(next: ResourceSettings) {
     // Only the first edit after a result resets the glass action. Resetting it
@@ -124,7 +129,7 @@ export function Resources({ client, ...overlay }: OverlayState & { client: Proxy
     const label = download ? t("更新到最新版本", "Download latest")
       : source === items?.source ? t("恢复内置版本", "Restore bundled") : t("使用内置版本", "Use bundled files");
     return <Button size="lg" variant={download ? "default" : "outline"} className="resource-action"
-      disabled={locked || done} aria-busy={working} aria-live="polite" onClick={() => void apply(download)}>
+      disabled={locked || done || (download && !!proxyHint)} aria-busy={working} aria-live="polite" onClick={() => void apply(download)}>
       <RequestIcon state={working ? "pending" : done ? "success" : "idle"}>
         {download ? <Download data-icon="inline-start" /> : <RotateCcw data-icon="inline-start" />}
       </RequestIcon>
@@ -174,8 +179,10 @@ export function Resources({ client, ...overlay }: OverlayState & { client: Proxy
       <FieldDescription id="resource-hint">{invalid ? t("请填写两个有效的 HTTPS 直链。", "Enter two direct HTTPS URLs.")
         : t("所有配置共用这两份数据库。更新后会自动重启正在运行的代理。",
           "All profiles share these databases. Applying changes restarts an active connection.")}</FieldDescription>
+      <FieldDescription>{proxyHint || t("在线下载使用 GLOBAL 选中的代理节点，失败时不会改用直连。",
+        "Downloads use the proxy selected in GLOBAL and never fall back to a direct connection.")}</FieldDescription>
       {custom ? <SaveActionButton material="tinted" size="lg" className="w-full justify-center bg-glacier text-accent"
-        disabled={client.locked || invalid} onAction={() => apply(true)} icon={<Download />}
+        disabled={client.locked || invalid || !!proxyHint} onAction={() => apply(true)} icon={<Download />}
         pendingLabel={t("正在下载并校验", "Downloading")} successLabel={t("资源已更新", "Updated")}
         resetKey={revision} resetAfter={successDuration}>
         {t("下载并保存", "Download and save")}

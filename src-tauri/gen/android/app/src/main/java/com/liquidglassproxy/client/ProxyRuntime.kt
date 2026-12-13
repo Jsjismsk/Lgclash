@@ -58,8 +58,11 @@ internal object ProxyRuntime {
 
     fun updateResource(context: Context, kind: String, args: JSONObject) {
         if (kind == "Geo") {
+            val options = args.getJSONObject("options")
+            val online = options.optBoolean("download") || options.optString("source") == "custom"
+            if (online && service == null) throw ProxyError(resourceDownloadMessage("geo:stopped"))
             applyChange { restart ->
-                ResourceFiles.update(context, args.getJSONObject("options"), profiles.resourceHome()) {
+                ResourceFiles.update(context, options, profiles.resourceHome()) {
                     profiles.validateCurrent(service != null)
                     restart()
                 }

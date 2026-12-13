@@ -42,6 +42,15 @@ const errors: Record<string, string> = {
   "重启失败，已恢复原配置。请检查网络或系统代理授权后重新连接。": "The previous settings were restored. Check the network and VPN permission before reconnecting.",
   "新配置启动失败，已恢复原连接。": "The new settings failed to start. The previous connection was restored.",
   "资源下载或校验失败，请检查链接和文件格式。": "Download or validation failed. Check the URLs and file formats.",
+  "在线更新资源前，请先在主页启动代理。": "Start the proxy on Home before downloading resources.",
+  "当前没有可用的代理出口。请切换到全局模式，在 GLOBAL 组选择代理节点。": "No proxy route is selected. Switch to Global mode and select a proxy in the GLOBAL group.",
+  "通过代理下载资源失败，请检查节点和链接后重试。": "Proxy download failed. Check the proxy and links, then retry.",
+  "通过代理下载资源超时，请切换节点后重试。": "Proxy download timed out. Try another proxy.",
+  "资源链接或重定向无效，请使用 HTTPS 直链。": "Invalid resource URL or redirect. Use a direct HTTPS link.",
+  "资源服务器证书校验失败，请检查链接和系统时间。": "Resource server certificate verification failed. Check the URL and device time.",
+  "资源 SHA-256 校验失败，已保留原有资源。": "SHA-256 verification failed. The existing databases are unchanged.",
+  "资源文件格式无效，请检查 GeoIP 和 GeoSite 的 DAT 文件。": "Check that both links provide valid GeoIP and GeoSite DAT files.",
+  "资源文件为空或超过大小限制。": "A resource is empty or exceeds the size limit.",
   "无法写入分流数据库。": "Could not write the routing databases.",
   "无法启动本机 DNS 监听，请检查地址和端口占用。": "Could not bind the DNS listener. Check the address and port.",
   "系统无法请求代理权限，请检查设备的系统代理设置。": "Check the VPN permissions in Android settings.",
@@ -90,6 +99,7 @@ const errors: Record<string, string> = {
 export function nativeMessage(message: string) {
   if (active === "zh" || !/[\u4e00-\u9fff]/u.test(message)) return message;
   const status = message.match(/HTTP (\d+)/);
+  if (status && message.startsWith("资源下载")) return "Resource download failed. HTTP " + status[1];
   if (status) return "Profile download failed. HTTP " + status[1];
   if (message.includes("Mihomo 校验失败")) return "Check the Mihomo YAML, proxy nodes and routing rules.";
   if (message.startsWith("已更新")) return "Some updates failed. Previous versions were kept.";
