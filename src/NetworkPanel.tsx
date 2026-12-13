@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppWindow, Search } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
-import { Category, Lines, OptionList } from "@/OverrideFields";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import {
+  GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger,
+} from "@/components/liquid-glass/glass-accordion";
 import { DetailHeader } from "@/Detail";
 import { android, request, trafficLabel, type NetworkSettings, type ProxyClient } from "@/proxy";
 import { Choices, Note, Toggle } from "@/SettingControls";
@@ -155,6 +158,38 @@ function Access({ value, update }: Editor) {
       <p className="hint">{t("仅列出系统允许查看的应用。共享同一 UID 的应用会使用相同规则。", "Only apps visible to Android are listed. Apps with a shared UID follow the same rule.")}</p>
     </>}
   </>;
+}
+
+function Category({ title, summary, children }: {
+  title: string; summary?: string; children: ReactNode;
+}) {
+  return <GlassAccordion variant="tiles" className="override-section" bounce={false} tempo="quick"
+    tint={0.52} blur={5} optics={{ bendDepth: 0.18, refraction: 0.2, shadow: 0.1, fresnel: 0.25 }}>
+    <GlassAccordionItem value={title} className="px-4!">
+      <GlassAccordionTrigger className="items-center! gap-2! min-h-14 text-ink! hover:no-underline!">
+        <span className="flex-1">{title}</span>
+        {summary && <span className="text-xs font-normal text-muted">{summary}</span>}
+      </GlassAccordionTrigger>
+      <GlassAccordionContent className="override-content text-ink!">{children}</GlassAccordionContent>
+    </GlassAccordionItem>
+  </GlassAccordion>;
+}
+
+function OptionList({ label, value, set, choices }: {
+  label: string; value: string; set: (next: string) => void; choices: [string, string][];
+}) {
+  return <GlassSelect className="settings-select w-full!" label={label} value={value}
+    options={choices.map(([value, label]) => ({ value, label }))} onValueChange={v => { if (v !== null) set(v); }} />;
+}
+
+function Lines({ label, value, set, example }: {
+  label: string; value: string; set: (text: string) => void; example: string;
+}) {
+  return <div className="override-lines">
+    <span className="text-sm font-medium">{label}</span>
+    <textarea aria-label={label} rows={2} spellCheck={false} autoCapitalize="none" autoCorrect="off"
+      autoComplete="off" value={value} placeholder={example} onChange={e => set(e.target.value)} />
+  </div>;
 }
 
 type AdvancedEditor = Editor & { saved: NetworkSettings };

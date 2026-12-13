@@ -1,4 +1,5 @@
 import { t } from "@/locale";
+import "@/profile-controls.css";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Field, FieldLabel } from "@ui-sdk/react/field";
 import {
@@ -14,12 +15,16 @@ import {
 import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input";
 import {
   GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem,
-  GlassDropdownMenuSeparator, GlassDropdownMenuTrigger,
+  GlassDropdownMenuTrigger,
 } from "@/components/liquid-glass/glass-dropdown-menu";
 import {
   GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter,
   GlassDialogTitle,
 } from "@/components/liquid-glass/glass-dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { DetailHeader, useBack } from "@/Detail";
 import { request, type Profile, type ProxyClient } from "@/proxy";
 
@@ -55,7 +60,7 @@ const ProfileRow = memo(function ProfileRow({
   id, name, updatedAt, overridden, selected, syncState, locked, open, setMenu, run, view, editOverrides, remove,
 }: Profile & RowActions & { selected: boolean; syncState: RequestState; locked: boolean; open: boolean }) {
   return (
-    <GlassDropdownMenu
+    <DropdownMenu modal={false}
       open={open}
       onOpenChange={show => setMenu(show ? id : null)}
     >
@@ -88,23 +93,28 @@ const ProfileRow = memo(function ProfileRow({
           <RequestIcon state={syncState}><RefreshCw /></RequestIcon>
         </GlassButtonGroupItem>
         <GlassButtonGroupSeparator />
-        <GlassDropdownMenuTrigger asChild>
+        <DropdownMenuTrigger asChild>
           <GlassButtonGroupItem aria-label={`${t("更多操作", "More actions for")} ${name}`} className="px-3!">
             <Ellipsis />
           </GlassButtonGroupItem>
-        </GlassDropdownMenuTrigger>
+        </DropdownMenuTrigger>
       </GlassButtonGroup>
-      <GlassDropdownMenuContent align="end" aria-label={name}>
-        <GlassDropdownMenuItem disabled={locked} onSelect={() => editOverrides(id)}>
-          <SlidersHorizontal />{t("配置覆写", "Overrides")}
-        </GlassDropdownMenuItem>
-        <GlassDropdownMenuItem onSelect={() => view(id)}><FileCode2 />{t("查看原文", "View source")}</GlassDropdownMenuItem>
-        <GlassDropdownMenuSeparator />
-        <GlassDropdownMenuItem destructive disabled={locked} onSelect={() => remove(id)}>
-          <Trash2 />{t("删除配置", "Delete profile")}
-        </GlassDropdownMenuItem>
-      </GlassDropdownMenuContent>
-    </GlassDropdownMenu>
+      <DropdownMenuContent align="end" sideOffset={8} collisionPadding={12} aria-label={name}
+        className="profile-popup" data-glass-skip="">
+        <DropdownMenuGroup>
+          <DropdownMenuItem disabled={locked} onSelect={() => editOverrides(id)}>
+            <SlidersHorizontal />{t("配置覆写", "Overrides")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => view(id)}><FileCode2 />{t("查看原文", "View source")}</DropdownMenuItem>
+        </DropdownMenuGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuGroup>
+          <DropdownMenuItem variant="destructive" disabled={locked} onSelect={() => remove(id)}>
+            <Trash2 />{t("删除配置", "Delete profile")}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 });
 

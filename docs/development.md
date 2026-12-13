@@ -58,9 +58,15 @@ mise exec -- pnpm android:release
 
 配置导入和资源下载使用 `GlassActionButton`。配置行和顶部按钮组在原位播放相同的转圈与画勾动效，批量更新按 Android 返回的失败 ID 分别显示结果。保存成功时按钮变绿并画勾，gatherPage 从按钮中心播放全屏波纹。仅失败时使用 GlassToast。系统开启减少动态效果时，等待图标改用呼吸动画。
 
+配置行的「⋯」和配置覆写使用 [shadcn/ui](../src/components/ui)。弹层通过 Portal 挂载到 body，从这里继承 `--glass-surface-alpha`。在[配置控件样式](../src/profile-controls.css)里，折叠分组展开时一次完成布局，后续动画只改变位移和不透明度。主题缩略图使用 GlassBadge 的 `composited` 选项，文字在玻璃层上独立移动。
+
 `components.json` 已注册 `@react-bits`。如需在另一台机器上通过 Codex 检索组件，可运行 `codex mcp add shadcn -- npx shadcn@latest mcp` 并重启 Codex。构建应用无需启动 MCP 服务。
 
-性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。分别检查点按首帧、连续动画帧和长帧数。首页滑块有提示动画，整段测试的总帧数受页面内容和空闲时间影响。
+### Android 渲染与测试
+
+Android 清单显式启用[窗口硬件加速](https://developer.android.com/develop/ui/views/graphics/hardware-accel)。可以用 `adb shell dumpsys window windows` 核对应用窗口的 `HARDWARE_ACCELERATED` 标记，用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client` 查看 HWUI 渲染管线。另在 WebView 内检查实际背景画布所用的图形上下文。[WebView 的硬件绘制](https://chromium.googlesource.com/chromium/src/+/main/android_webview/docs/software_draw_deprecated.md)仍需要主线程执行脚本、测量布局和准备纹理。
+
+性能对照应固定设备、分辨率、刷新率、订阅状态与点按间隔。用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client reset` 清零，切换四页后用 `adb shell dumpsys gfxinfo com.liquidglassproxy.client framestats` 记录耗时。用 Perfetto 对照 SurfaceFlinger 的实际呈现时间，分别检查点按首帧、连续动画帧和长帧数。整段测试的总帧数受页面内容和空闲时间影响。
 
 启动滑块静置时只在文字上缓慢扫光。检查拖动流畅度时应分别记录短拖回弹和滑到底确认的帧间隔。切换代理模式时滑块或断开按钮应保持原亮度，选节点时观察「测试延迟」，同步一份配置时观察其他配置行。点「更多」后当前配置名应始终可见。
 

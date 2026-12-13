@@ -1,6 +1,6 @@
 /* Keep text and touch targets fully opaque. The existing glass canvases are
    composited over the live wallpaper, so scrolling needs no new snapshot. */
-#root {
+body {
   --glass-track-color: var(--color-glacier);
   --glass-line: color-mix(in srgb, var(--color-ink) 12%, transparent);
 }
@@ -15,7 +15,7 @@
   box-shadow: inset 0 0 0 1px var(--glass-line), 0 1px 3px rgb(0 0 0 / .06);
 }
 
-:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-anchor]) > canvas {
+:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-host]) > canvas {
   opacity: var(--glass-surface-alpha);
 }
 
@@ -24,7 +24,7 @@
   opacity: calc(.28 * var(--glass-surface-alpha));
 }
 
-:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-anchor]) {
+:is(.glass-preview, .proxy-group, .profiles [role="listitem"] [data-glass-host]) {
   outline: 1px solid var(--glass-line);
   outline-offset: -1px;
 }

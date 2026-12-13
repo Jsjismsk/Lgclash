@@ -79,7 +79,7 @@ function useSettings() {
   useLayoutEffect(() => {
     // The glass engine watches root theme changes. Compositing an existing
     // surface needs no new lighting pass or backdrop snapshot while dragging.
-    document.getElementById("root")?.style.setProperty("--glass-surface-alpha", String((100 - prefs.glassTransparency) / 100));
+    document.body.style.setProperty("--glass-surface-alpha", String((100 - prefs.glassTransparency) / 100));
   }, [prefs.glassTransparency]);
 
   useEffect(() => {

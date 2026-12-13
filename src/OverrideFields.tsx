@@ -1,16 +1,17 @@
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronUp, Plus, Trash2 } from "lucide-react";
-import { GlassButton, GlassCard } from "@/components/liquid-glass";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
-import { GlassSelect } from "@/components/liquid-glass/glass-select";
-import { Checkbox } from "@/components/liquid-glass/controls/Checkbox";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
-  GlassAccordion, GlassAccordionContent, GlassAccordionItem, GlassAccordionTrigger,
-} from "@/components/liquid-glass/glass-accordion";
+  Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/locale";
 import type { NetworkPlan, ProfileOverrides } from "@/proxy";
-import { Toggle } from "@/SettingControls";
-import { useAppearance } from "@/theme/appearance";
 
 export const defaults: ProfileOverrides = {
   enabled: false, bypassLan: false, yaml: "", sniffer: "profile",
@@ -21,36 +22,18 @@ export const defaults: ProfileOverrides = {
   proxyServerNameserver: "", directNameserver: "", prependRules: "",
 };
 
-export function Category({ title, summary, children }: {
+function Category({ title, summary, children }: {
   title: string; summary?: string; children: ReactNode;
 }) {
-  return <GlassAccordion variant="tiles" className="override-section" bounce={false} tempo="quick"
-    tint={0.52} blur={5} optics={{ bendDepth: 0.18, refraction: 0.2, shadow: 0.1, fresnel: 0.25 }}>
-    <GlassAccordionItem value={title} className="px-4!">
-      <GlassAccordionTrigger className="items-center! gap-2! min-h-14 text-ink! hover:no-underline!">
-        <span className="flex-1">{title}</span>
-        {summary && <span className="text-xs font-normal text-muted">{summary}</span>}
-      </GlassAccordionTrigger>
-      <GlassAccordionContent className="override-content text-ink!">{children}</GlassAccordionContent>
-    </GlassAccordionItem>
-  </GlassAccordion>;
-}
-
-export function OptionList({ label, value, set, choices, disabled }: {
-  label: string; value: string; set: (next: string) => void; choices: [string, string][]; disabled?: boolean;
-}) {
-  return <GlassSelect className="settings-select w-full!" label={label} disabled={disabled} value={value}
-    options={choices.map(([value, label]) => ({ value, label }))} onValueChange={v => { if (v !== null) set(v); }} />;
-}
-
-export function Lines({ label, value, set, example, readOnly, hideLabel }: {
-  label: string; value: string; set: (text: string) => void; example: string; readOnly?: boolean; hideLabel?: boolean;
-}) {
-  return <div className="override-lines">
-    {!hideLabel && <span className="text-sm font-medium">{label}</span>}
-    <textarea aria-label={label} rows={2} spellCheck={false} autoCapitalize="none" autoCorrect="off"
-      autoComplete="off" readOnly={readOnly} value={value} placeholder={example} onChange={e => set(e.target.value)} />
-  </div>;
+  return <AccordionItem value={title} className="override-section">
+    <AccordionTrigger aria-label={title}>
+      <span className="flex-1">{title}</span>
+      {summary && <span className="override-summary">{summary}</span>}
+    </AccordionTrigger>
+    <AccordionContent>
+      <FieldGroup className="override-content">{children}</FieldGroup>
+    </AccordionContent>
+  </AccordionItem>;
 }
 
 function RuleEditor({ value, set }: { value: string; set: (text: string) => void }) {
@@ -62,28 +45,29 @@ function RuleEditor({ value, set }: { value: string; set: (text: string) => void
     setInput("");
   };
   return <>
-    <p className="hint">{t("新规则插到首行，按从上到下的顺序优先匹配。策略可以填策略组名、DIRECT 或 REJECT。",
-      "New rules go first. Enter a policy group, DIRECT or REJECT as the target.")}</p>
-    <div className="flex min-w-0 items-center gap-2">
-      <GlassInput material="tinted" className="min-w-0 flex-1 bg-ice text-ink" value={input}
+    <FieldDescription>{t("新规则插到首行，按从上到下的顺序优先匹配。策略可以填策略组名、DIRECT 或 REJECT。",
+      "New rules go first. Enter a policy group, DIRECT or REJECT as the target.")}</FieldDescription>
+    <Field orientation="horizontal">
+      <Input className="min-w-0 flex-1" value={input}
         aria-label={t("新规则", "New rule")} placeholder="DOMAIN,example.org,DIRECT"
         autoCapitalize="none" spellCheck={false} autoComplete="off" maxLength={4096}
-        onValueChange={setInput} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }} />
-      <GlassButton aria-label={t("添加规则", "Add rule")} material="tinted" className="bg-glacier text-accent px-3!"
-        disabled={!input.trim()} onClick={add} icon={<Plus />} />
-    </div>
-    {rules.map((rule, i) => <div className="override-rule" key={i}>
-      <input aria-label={t("规则", "Rule") + " " + (i + 1)} spellCheck={false} autoCapitalize="none"
+        onChange={event => setInput(event.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) add(); }} />
+      <Button type="button" size="icon-lg" aria-label={t("添加规则", "Add rule")} disabled={!input.trim()} onClick={add}>
+        <Plus aria-hidden />
+      </Button>
+    </Field>
+    {rules.map((rule, i) => <Field orientation="horizontal" className="override-rule" key={i}>
+      <Input aria-label={t("规则", "Rule") + " " + (i + 1)} spellCheck={false} autoCapitalize="none"
         value={rule} onChange={e => set(rules.map((r, j) => i === j ? e.target.value : r).join("\n"))} />
-      <button type="button" aria-label={t("上移", "Move up")} disabled={!i} onClick={() => {
+      <Button type="button" variant="ghost" size="icon-lg" aria-label={t("上移", "Move up")} disabled={!i} onClick={() => {
         const copy = [...rules];
         copy.splice(i, 1);
         copy.splice(i - 1, 0, rule);
         set(copy.join("\n"));
-      }}><ChevronUp size={17} /></button>
-      <button type="button" aria-label={t("删除规则", "Remove rule")} onClick={() =>
-        set(rules.filter((_, j) => i !== j).join("\n"))}><Trash2 size={16} /></button>
-    </div>)}
+      }}><ChevronUp aria-hidden /></Button>
+      <Button type="button" variant="ghost" size="icon-lg" aria-label={t("删除规则", "Remove rule")} onClick={() =>
+        set(rules.filter((_, j) => i !== j).join("\n"))}><Trash2 aria-hidden /></Button>
+    </Field>)}
   </>;
 }
 
@@ -96,14 +80,17 @@ type FieldKey = Flag | GroupChoice | ListKey | "mtu" | "dnsListen";
 function OverrideCheck({ label, checked, disabled, set }: {
   label: string; checked: boolean; disabled: boolean; set: (value: boolean) => void;
 }) {
-  const { ink, dark } = useAppearance();
-  return <Checkbox label={label} theme={dark ? "dark" : "light"} color={ink}
-    checked={checked} disabled={disabled} onChange={set} />;
+  const id = useId();
+  return <div className="override-check">
+    <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={next => set(next === true)} />
+    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+  </div>;
 }
 
-export function OverrideFields({ value, inherited, effective, update }: {
+export function OverrideFields({ value, inherited, effective, update, picker, setPicker }: {
   value: ProfileOverrides; inherited: ProfileOverrides; effective: NetworkPlan;
   update: (patch: Partial<ProfileOverrides>) => void;
+  picker: string | null; setPicker: (key: string | null) => void;
 }) {
   // Blank text is never stored as an override. Track the editing state separately
   // so clearing the last character does not immediately lock the field again.
@@ -125,80 +112,87 @@ export function OverrideFields({ value, inherited, effective, update }: {
     }} />
   );
   const flag = (key: Flag, label: string) => (
-    <div className="override-flag">
+    <Field orientation="horizontal" className="override-flag" data-disabled={!enabled}>
       {field(key, label)}
-      <div className="override-value">
-        <Toggle label={label} disabled={!checked(key)} checked={(checked(key) ? value : inherited)[key] === "on"}
-          set={on => update({ [key]: on ? "on" : "off" })} />
-      </div>
-    </div>
+      <Switch aria-label={label} disabled={!checked(key)} checked={(checked(key) ? value : inherited)[key] === "on"}
+        onCheckedChange={on => update({ [key]: on ? "on" : "off" })} />
+    </Field>
   );
   const choice = (key: GroupChoice, label: string, choices: [string, string][]) => (
-    <div className="override-option">
+    <Field className="override-option" data-disabled={!enabled}>
       {field(key, label)}
-      <OptionList label={label} disabled={!checked(key)} value={(checked(key) ? value : inherited)[key]}
-        set={next => update({ [key]: next })} choices={choices} />
-    </div>
+      <Select disabled={!checked(key)} value={(checked(key) ? value : inherited)[key]}
+        open={picker === key} onOpenChange={open => setPicker(open ? key : null)}
+        onValueChange={next => update({ [key]: next })}>
+        <SelectTrigger aria-label={label} className="w-full"><SelectValue /></SelectTrigger>
+        <SelectContent className="profile-popup" position="popper" sideOffset={4} collisionPadding={12} data-glass-skip="">
+          <SelectGroup>
+            {choices.map(([id, text]) => <SelectItem key={id} value={id}>{text}</SelectItem>)}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </Field>
   );
   const list = (key: ListKey, label: string) => {
     const custom = checked(key);
     const text = custom ? value[key] : inherited[key];
     const empty = custom && text === "[]";
-    return <div key={key} className="override-option">
+    return <Field key={key} className="override-option" data-disabled={!enabled}>
       <div className="flex items-center justify-between gap-1">
         {field(key, label)}
         {custom && key !== "nameserver" && key !== "defaultNameserver" &&
-          <GlassButton material="tinted" size="sm" className="bg-ice px-3! text-accent"
+          <Button type="button" variant="outline" size="sm"
             onClick={() => update({ [key]: empty ? "" : "[]" })}>
             {empty ? t("编辑列表", "Edit list") : t("设为空列表", "Use empty list")}
-          </GlassButton>}
+          </Button>}
       </div>
-      <Lines label={label} hideLabel readOnly={!custom || empty} value={empty ? "" : text}
-        example={empty ? t("空列表", "Empty list") : custom ? t("留空使用配置值", "Blank inherits the profile") : t("未设置", "Not set")}
-        set={next => update({ [key]: next })} />
-    </div>;
+      <Textarea aria-label={label} rows={2} readOnly={!custom || empty} value={empty ? "" : text}
+        autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+        placeholder={empty ? t("空列表", "Empty list") : custom ? t("留空使用配置值", "Blank inherits the profile") : t("未设置", "Not set")}
+        onChange={event => update({ [key]: event.target.value })} />
+    </Field>;
   };
   const ruleCount = value.prependRules.split("\n").filter(Boolean).length;
   const dns = (checked("dnsEnabled") ? value : inherited).dnsEnabled === "on";
   const listen = t("监听地址", "Listen");
   const readonly = t("启用覆写后可编辑。", "Enable overrides to edit.");
-  return <div className="tool-fields override-groups">
+  return <Accordion type="multiple" className="override-groups">
     <Category title={t("常规", "General")} summary="IPv6 · TCP · MTU">
       {flag("ipv6", t("IPv6 流量", "IPv6 traffic"))}
       {flag("concurrent", t("TCP 并发连接", "Concurrent TCP dialing"))}
       {flag("sniffer", t("域名嗅探", "Domain sniffing"))}
-      <div className="override-option">
+      <Field className="override-option" data-disabled={!enabled}>
         {field("mtu", "TUN MTU")}
-        <GlassInput aria-label="TUN MTU" material="tinted" className="w-full bg-ice text-ink" readOnly={!checked("mtu")}
+        <Input aria-label="TUN MTU" readOnly={!checked("mtu")}
           inputMode="numeric" value={String((checked("mtu") ? value : inherited).mtu || "")}
-          placeholder={String(inherited.mtu)} clearLabel={t("清空 MTU", "Clear MTU")} maxLength={4}
-          onValueChange={text => { if (/^\d*$/.test(text)) update({ mtu: Number(text) }); }} />
-        <p className="hint">{t("1280–9000 字节，留空使用配置值。", "1280–9000 bytes. Blank inherits the profile.")}</p>
-      </div>
+          placeholder={String(inherited.mtu)} maxLength={4}
+          onChange={e => { if (/^\d*$/.test(e.target.value)) update({ mtu: Number(e.target.value) }); }} />
+        <FieldDescription>{t("1280–9000 字节，留空使用配置值。", "1280–9000 bytes. Blank inherits the profile.")}</FieldDescription>
+      </Field>
       <OverrideCheck label={t("局域网直连", "Direct LAN access")} checked={enabled && value.bypassLan} disabled={!enabled}
         set={bypassLan => update({ bypassLan })} />
     </Category>
     <Category title="DNS" summary={dns ? t("内置 DNS 已开启", "Built-in DNS on") : t("内置 DNS 已关闭", "Built-in DNS off")}>
       {flag("dnsEnabled", t("内置 DNS", "Built-in DNS"))}
-      <p className="hint">{!dns
+      <FieldDescription>{!dns
         ? t("关闭时使用系统 DNS，TUN 的 DNS 劫持不生效。", "System DNS is used. TUN DNS interception is inactive.")
         : t("开启后处理虚拟 DNS 地址的查询。若在 TUN 配置里同时开启劫持，还会处理所有经 TUN 发往 53 端口的请求。",
-          "Handles the virtual DNS address. Enable interception in TUN settings to include all port 53 traffic in the tunnel.")}</p>
-      <div className="override-option">
+          "Handles the virtual DNS address. Enable interception in TUN settings to include all port 53 traffic in the tunnel.")}</FieldDescription>
+      <Field className="override-option" data-disabled={!enabled}>
         {field("dnsListen", listen)}
-        <GlassInput aria-label={listen} className="w-full bg-ice text-ink" material="tinted" autoCapitalize="none"
+        <Input aria-label={listen} autoCapitalize="none"
           placeholder={checked("dnsListen") ? "127.0.0.1:1053" : t("未设置", "Not set")} autoComplete="off"
           readOnly={!checked("dnsListen")} value={(checked("dnsListen") ? value : inherited).dnsListen}
-          onValueChange={dnsListen => update({ dnsListen })} />
-        <p className="hint">{t("订阅中的监听地址仅供查看。勾选后可指定本机回环地址和 1024–65535 端口。",
-          "The profile listener is shown for reference. Check to bind a loopback address on port 1024–65535.")}</p>
-      </div>
+          onChange={e => update({ dnsListen: e.target.value })} />
+        <FieldDescription>{t("订阅中的监听地址仅供查看。勾选后可指定本机回环地址和 1024–65535 端口。",
+          "The profile listener is shown for reference. Check to bind a loopback address on port 1024–65535.")}</FieldDescription>
+      </Field>
       {flag("dnsUseHosts", t("使用 Hosts", "Use hosts"))}
       {flag("dnsUseSystemHosts", t("使用系统 Hosts", "Use system hosts"))}
       {flag("dnsIpv6", "DNS IPv6")}
-      <p className="hint">{t("IPv6 流量和 DNS IPv6 同时开启时才返回 AAAA 记录。", "AAAA replies require both IPv6 traffic and DNS IPv6.")}</p>
+      <FieldDescription>{t("IPv6 流量和 DNS IPv6 同时开启时才返回 AAAA 记录。", "AAAA replies require both IPv6 traffic and DNS IPv6.")}</FieldDescription>
       {flag("dnsRespectRules", t("遵循分流规则", "Respect rules"))}
-      <p className="hint">{t("开启时需在配置或覆写中指定代理节点 DNS。", "Requires a proxy server nameserver in the profile or overrides.")}</p>
+      <FieldDescription>{t("开启时需在配置或覆写中指定代理节点 DNS。", "Requires a proxy server nameserver in the profile or overrides.")}</FieldDescription>
       {flag("dnsPreferH3", t("优先使用 HTTP/3", "Prefer H3"))}
       {choice("dnsCacheAlgorithm", t("缓存算法", "Cache algorithm"), [["lru", "LRU"], ["arc", "ARC"]])}
       {choice("dnsMode", t("DNS 模式", "DNS mode"), [["fake-ip", "Fake IP"], ["redir-host", "Redir Host"], ["normal", "Normal"]])}
@@ -209,7 +203,7 @@ export function OverrideFields({ value, inherited, effective, update }: {
       {list("fakeIpFilter", t("Fake IP 过滤列表", "Fake-IP filter"))}
     </Category>
     <Category title={t("DNS 服务器", "Nameservers")}>
-      <p className="hint">{t("每行一个地址。留空继承配置，选择空列表可移除该项。", "One server per line. Leave blank to inherit, or use an empty list to remove entries.")}</p>
+      <FieldDescription>{t("每行一个地址。留空继承配置，选择空列表可移除该项。", "One server per line. Leave blank to inherit, or use an empty list to remove entries.")}</FieldDescription>
       {list("defaultNameserver", t("默认 DNS", "Default nameserver"))}
       {list("nameserver", t("主 DNS", "Nameserver"))}
       {list("fallback", t("备用 DNS", "Fallback"))}
@@ -217,23 +211,23 @@ export function OverrideFields({ value, inherited, effective, update }: {
       {list("directNameserver", t("直连 DNS", "Direct nameserver"))}
     </Category>
     <Category title={t("前置规则", "Prepend rules")} summary={enabled && ruleCount ? String(ruleCount) : undefined}>
-      {enabled ? <RuleEditor value={value.prependRules} set={prependRules => update({ prependRules })} /> : <p className="hint">{readonly}</p>}
+      {enabled ? <RuleEditor value={value.prependRules} set={prependRules => update({ prependRules })} /> : <FieldDescription>{readonly}</FieldDescription>}
     </Category>
     <Category title={t("高级 YAML 覆写", "Advanced YAML")}>
       {enabled ? <>
-        <p className="hint">{t("在订阅上合并 YAML，再应用已勾选的单项。列表整体替换，前置规则最后插入开头。",
-          "YAML merges over the profile. Checked fields take precedence. Lists are replaced and prepended rules run first.")}</p>
-        <GlassCard material="tinted" className="bg-ice p-3">
-          <textarea aria-label={t("覆写内容", "Override YAML")} rows={8}
-            className="block w-full resize-none font-mono text-sm select-text"
+        <FieldDescription>{t("在订阅上合并 YAML，再应用已勾选的单项。列表整体替换，前置规则最后插入开头。",
+          "YAML merges over the profile. Checked fields take precedence. Lists are replaced and prepended rules run first.")}</FieldDescription>
+        <Field>
+          <Textarea aria-label={t("覆写内容", "Override YAML")} rows={8}
+            className="override-yaml"
             autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false}
             value={value.yaml} onChange={e => update({ yaml: e.target.value })}
             placeholder={"dns:\n  ipv6: true\n  ipv6-timeout: 100"} />
-        </GlassCard>
-        <p className="hint">{t("上限 128 KB。支持 DNS、嗅探、Hosts、规则、节点、策略组、提供器及 tun.mtu。",
-          "Up to 128 KB. Supports DNS, sniffing, hosts, rules, proxies, groups, providers and tun.mtu.")}</p>
-      </> : <p className="hint">{readonly}</p>}
-      {enabled && value.yaml && <p className="hint">{t("当前生效的内置 DNS", "Saved built-in DNS")} · {effective.dnsEnabled ? t("开", "On") : t("关", "Off")}</p>}
+        </Field>
+        <FieldDescription>{t("上限 128 KB。支持 DNS、嗅探、Hosts、规则、节点、策略组、提供器及 tun.mtu。",
+          "Up to 128 KB. Supports DNS, sniffing, hosts, rules, proxies, groups, providers and tun.mtu.")}</FieldDescription>
+      </> : <FieldDescription>{readonly}</FieldDescription>}
+      {enabled && value.yaml && <FieldDescription>{t("当前生效的内置 DNS", "Saved built-in DNS")} · {effective.dnsEnabled ? t("开", "On") : t("关", "Off")}</FieldDescription>}
     </Category>
-  </div>;
+  </Accordion>;
 }

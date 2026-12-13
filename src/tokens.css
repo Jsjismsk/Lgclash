@@ -36,6 +36,14 @@
   --color-card-foreground: var(--color-ink);
   --color-muted-foreground: var(--color-muted);
   --color-border: var(--color-rule);
+  --color-input: color-mix(in srgb, var(--color-ink) 24%, var(--color-paper));
+  --color-ring: var(--color-focus);
+  --color-primary: var(--accent-fill);
+  --color-primary-foreground: #fff;
+  --color-accent-foreground: var(--color-paper);
+  --color-popover: var(--color-paper);
+  --color-popover-foreground: var(--color-ink);
+  --color-destructive: var(--danger-ink);
 }
 
 :root {
@@ -53,6 +61,7 @@
   --text-18: calc(1.125rem * var(--font-scale));
   --text-20: calc(1.25rem * var(--font-scale));
   color-scheme: light;
+  --danger-ink: #b72636;
   --marks: #b4bcc7;
   --list-base: #f5f6f8;
   --glass-light: #ffe0b3;
@@ -72,6 +81,7 @@
   --color-rule: #394250;
   --color-chevron: #929db1;
   --color-success: #62debf;
+  --danger-ink: #ff989d;
   --marks: #78889f;
   --list-base: #1d2430;
 }

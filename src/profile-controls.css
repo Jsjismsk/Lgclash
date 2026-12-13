@@ -1,0 +1,126 @@
+/* Radix portals are attached to body, outside the scrolling pane. Only their
+   surface fades with the theme. Text and hit targets stay fully opaque. */
+.profile-popup,
+.overrides .override-section,
+.overrides .override-mode {
+  background-color: color-mix(in srgb, var(--color-list) calc(100% * var(--glass-surface-alpha)), transparent);
+  border: 1px solid var(--glass-line);
+  border-radius: 18px;
+  color: var(--color-ink);
+  text-shadow: 0 0 3px var(--color-paper);
+}
+
+.profile-popup {
+  max-width: calc(100vw - 24px);
+  background-color: color-mix(in srgb, var(--color-paper) calc(100% * var(--glass-surface-alpha)), transparent);
+  box-shadow: 0 8px 28px rgb(0 0 0 / .12);
+  backdrop-filter: blur(14px);
+  font-family: var(--font-body);
+  overscroll-behavior: contain;
+}
+.profile-popup[role="menu"] { min-width: 11.5rem; padding: 5px; }
+.profile-popup :is([role="menuitem"], [role="option"]) {
+  min-height: 44px;
+  gap: 12px;
+  padding-inline-start: 13px;
+  border-radius: 12px;
+  font-size: var(--text-15);
+  line-height: 1.35;
+}
+.profile-popup [data-highlighted] {
+  color: var(--color-ink);
+  background-color: var(--color-accent-2);
+}
+.profile-popup [data-variant="destructive"] { color: var(--danger-ink); }
+.profile-popup [role="separator"] { margin: 3px 9px; }
+.profile-popup [role="menuitem"] > svg { color: inherit; }
+.profile-popup :is([role="menuitem"], [role="option"])::selection { background: transparent; }
+
+.overrides .override-mode { gap: 12px; padding: 16px; }
+.overrides .override-groups { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.overrides .override-section { padding-inline: 16px; }
+.overrides [data-slot="accordion-trigger"] {
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 54px;
+  font-weight: 600;
+  font-size: var(--text-md);
+  text-decoration: none;
+  transition-property: color;
+}
+.overrides [data-slot="accordion-trigger"][data-state="open"] { color: var(--color-accent); }
+.overrides .override-summary {
+  max-width: 52%;
+  color: var(--color-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-align: end;
+}
+.overrides [data-slot="accordion-content"] { overflow: clip; }
+.overrides .override-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--glass-line);
+}
+.overrides [data-slot="field"] { min-width: 0; gap: 9px; }
+.overrides .override-check {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 10px;
+}
+.overrides .override-flag { justify-content: space-between; }
+.overrides [data-slot="field-label"] {
+  min-height: 40px;
+  font-size: var(--text-15);
+  opacity: 1;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.overrides .override-mode [data-slot="field-label"] { font-size: var(--text-md); font-weight: 600; }
+.overrides [data-slot="field-description"] { margin: 0; line-height: 1.6; }
+.overrides [data-slot="button"] { min-height: 40px; border-radius: 999px; transition-property: background-color, color; }
+.overrides [data-slot="button"][data-variant="outline"] {
+  background-color: color-mix(in srgb, var(--color-ice) calc(100% * var(--glass-surface-alpha)), transparent);
+  border-color: var(--glass-line);
+  color: var(--color-accent);
+}
+.overrides [data-slot="button"][aria-busy="true"] { opacity: 1; }
+.overrides [data-slot="checkbox"] { width: 21px; height: 21px; border-radius: 6px; }
+.overrides [data-slot="switch"] { width: 46px; height: 26px; padding-inline: 1px; transition-property: background-color; }
+.overrides [data-slot="switch-thumb"] {
+  width: 22px;
+  height: 22px;
+  background-color: var(--accent-contrast, white);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .15);
+}
+.overrides :is([data-slot="checkbox"], [data-slot="switch"]):disabled { opacity: .66; }
+.overrides :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 12px;
+  border-color: var(--color-rule);
+  background: color-mix(in srgb, var(--color-paper) calc(30% + 65% * var(--glass-surface-alpha)), transparent);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  user-select: text;
+}
+.overrides [data-slot="textarea"] { min-height: 68px; field-sizing: fixed; resize: vertical; }
+.overrides .override-yaml { font-family: ui-monospace, monospace; tab-size: 2; }
+.overrides :is(input, textarea):read-only, .overrides [role="combobox"]:disabled { color: var(--color-muted); opacity: 1; }
+.overrides .override-rule { gap: 3px; }
+.overrides .override-rule input { flex: 1; }
+
+/* One layout change per fold. Only fade/translate the content, never tween
+   the height of the whole DNS editor on each animation frame. */
+@media (prefers-reduced-motion: no-preference) {
+  .profile-popup[data-state="open"] { animation: profile-menu-in 140ms var(--ease-glide); }
+  .profile-popup[data-state="closed"] { animation: profile-menu-out 95ms ease-out; }
+  .overrides [data-slot="accordion-content"][data-state="open"] { animation: profile-content-in 150ms var(--ease-glide); }
+}
+@keyframes profile-menu-in { from { opacity: 0; transform: scale(.965) translateY(-3px); } }
+@keyframes profile-menu-out { to { opacity: 0; transform: scale(.98); } }
+@keyframes profile-content-in { from { opacity: 0; transform: translateY(-5px); } }
