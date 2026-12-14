@@ -41,6 +41,7 @@ final class MacProxyRuntime {
             "state": state,
             "mixedPort": mixedPort,
             "systemProxy": systemProxy.enabled,
+            "tun": state == "connected" && child?.process.isRunning == true && child?.tun == true,
             "mode": mode.rawValue,
             "version": coreVersion,
         ]
@@ -59,6 +60,7 @@ final class MacProxyRuntime {
         guard let selectedMode = RoutingMode(rawValue: args["mode"] as? String ?? mode.rawValue) else {
             throw MacError("未知的代理模式。")
         }
+        let tun = args["tun"] as? Bool == true
         let binary = try coreBinary()
         let run = CoreProcess()
         state = "connecting"
@@ -68,7 +70,7 @@ final class MacProxyRuntime {
         entries = []
         child = run
         do {
-            try run.launch(binary: binary, home: storage.coreDirectory, config: data, port: port,
+            try run.launch(binary: binary, home: storage.coreDirectory, config: data, port: port, tun: tun,
                            mode: selectedMode, receive: { [weak self, weak run] events in
                 guard let self, let run, self.child === run else { return }
                 self.receive(events, from: run)
@@ -76,7 +78,7 @@ final class MacProxyRuntime {
                 guard let self, let run, self.child === run, self.state == "connected" else { return }
                 self.unexpectedExit(run)
             })
-            let deadline = ContinuousClock.now.advanced(by: .seconds(45))
+            let deadline = ContinuousClock.now.advanced(by: .seconds(tun ? 165 : 45))
             while run.controllerPort == nil && run.failure == nil && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(80))
                 guard child === run else { throw MacError("连接已取消。") }
@@ -90,6 +92,7 @@ final class MacProxyRuntime {
             guard run.controllerPort != nil, run.process.isRunning else {
                 throw MacError(run.process.isRunning ? "代理内核启动超时。" : "代理内核在启动时退出。")
             }
+            guard tun == run.tun else { throw MacError("Concord 未确认 TUN 网卡已启动。") }
             _ = try await api("GET", "/version", run: run)
             guard child === run, run.process.isRunning else { throw MacError("连接已取消。") }
             if args["systemProxy"] as? Bool == true { try systemProxy.enable(port: port) }
@@ -190,6 +193,7 @@ final class MacProxyRuntime {
             switch event.kind {
             case "ready":
                 run.controllerPort = event.port
+                run.tun = event.tun == true
                 if let version = event.version { coreVersion = "Concord \(version)" }
             case "error":
                 run.failure = event.message
@@ -277,6 +281,7 @@ private struct CoreEvent: Decodable {
     var message: String?
     var port: Int?
     var version: String?
+    var tun: Bool?
     var level: String?
     var time: Double?
 }
@@ -287,12 +292,21 @@ private final class CoreProcess {
     let secret = UUID().uuidString + UUID().uuidString
     var controllerPort: Int?
     var failure: String?
+    var tun = false
+    private var requestsTun = false
 
-    func launch(binary: URL, home: URL, config: Data, port: Int, mode: RoutingMode,
+    func launch(binary: URL, home: URL, config: Data, port: Int, tun: Bool, mode: RoutingMode,
                 receive: @escaping @MainActor ([CoreEvent]) -> Void, exit: @escaping @MainActor () -> Void) throws {
         process.executableURL = binary
         var arguments = ["-home", home.path, "-port", String(port), "-mode", mode.rawValue,
                          "-parent", String(getpid())]
+        if tun {
+            guard let manifest = Bundle.main.url(forResource: "TUN", withExtension: "sha256") else {
+                throw MacError("应用缺少 TUN 签名清单，请重新安装 Lgclash。")
+            }
+            requestsTun = true
+            arguments += ["-tun", "-tun-manifest", manifest.path]
+        }
         if let directory = Bundle.main.resourceURL?.appendingPathComponent("Geo", isDirectory: true),
            FileManager.default.fileExists(atPath: directory.path) {
             arguments += ["-geo-assets", directory.path]
@@ -336,7 +350,9 @@ private final class CoreProcess {
     func stop() async {
         guard process.isRunning else { return }
         process.terminate()
-        for _ in 0..<20 {
+        // Concord's authorized supervisor must finish restoring routes and DNS
+        // before a restart can bring up another interface.
+        for _ in 0..<(requestsTun ? 200 : 20) {
             if !process.isRunning { return }
             try? await Task.sleep(for: .milliseconds(80))
         }

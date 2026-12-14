@@ -9,15 +9,14 @@ const frames = import.meta.glob<string>("../../../../../src/assets/backgrounds/*
   import: "default",
 })
 
-const applePalette = ["#8867eb", "#a989fd", "#d3c3ff", "#fce0ec", "#eda5cc", "#89c4ff", "#423d9e"]
-
-type SceneProps = { name: Effect; dark: boolean }
+type StillProps = { name: Effect; dark: boolean }
+type SceneProps = StillProps & { colors: string[] }
 
 export function backgroundFrame(name: Effect, dark: boolean) {
   return frames[`../../../../../src/assets/backgrounds/${name}-${dark ? "dark" : "light"}.webp`]
 }
 
-function StillScene({ name, dark }: SceneProps) {
+function StillScene({ name, dark }: StillProps) {
   return <img className="wallpaper-still" src={backgroundFrame(name, dark)} alt="" />
 }
 
@@ -52,12 +51,12 @@ class SceneBoundary extends Component<SceneProps, { failed: boolean }> {
   }
 
   render() {
-    const { name, dark } = this.props
+    const { name, dark, colors } = this.props
     const webGPUScene = name === "AeroShards" || name === "ShapeWaves"
     if (webGPUScene && (this.state.failed || !navigator.gpu)) {
       return (
         <div className="wallpaper-scene">
-          <CanvasScene name={name} colors={applePalette} dpr={window.devicePixelRatio} />
+          <CanvasScene name={name} colors={colors} dpr={window.devicePixelRatio} />
         </div>
       )
     }
@@ -67,7 +66,7 @@ class SceneBoundary extends Component<SceneProps, { failed: boolean }> {
     }
     return (
       <div className="wallpaper-scene" ref={this.watch}>
-        <EffectScene name={name} dark={dark} colors={applePalette} full cinematic onError={this.fail} />
+        <EffectScene name={name} dark={dark} colors={colors} full cinematic onError={this.fail} />
       </div>
     )
   }
@@ -85,11 +84,11 @@ function useReducedMotion() {
   return reduced
 }
 
-export const WallpaperScene = memo(function WallpaperScene({ name, dark }: SceneProps) {
+export const WallpaperScene = memo(function WallpaperScene({ name, dark, colors }: SceneProps) {
   if (useReducedMotion()) return <StillScene name={name} dark={dark} />
   return (
     <Suspense fallback={<StillScene name={name} dark={dark} />}>
-      <SceneBoundary key={name} name={name} dark={dark} />
+      <SceneBoundary key={name} name={name} dark={dark} colors={colors} />
     </Suspense>
   )
 })

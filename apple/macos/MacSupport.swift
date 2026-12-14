@@ -225,16 +225,25 @@ func normalizeSubscription(_ content: String, encoding: String?, ageSecretKey: S
     return ["content": try await normalizeSubscriptionData(data, ageSecretKey: ageSecretKey)]
 }
 
-private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?) async throws -> String {
+func previewProfileOverrides(_ content: String, overrides: [String: Any]) async throws -> [String: String] {
+    guard JSONSerialization.isValidJSONObject(overrides) else { throw MacError("配置覆写格式无效或超出大小限制。") }
+    let settings = try JSONSerialization.data(withJSONObject: overrides)
+    guard settings.count <= 128 * 1024 else { throw MacError("配置覆写格式无效或超出大小限制。") }
+    let result = try await normalizeSubscriptionData(Data(content.utf8), ageSecretKey: nil, overrides: settings)
+    return ["content": result]
+}
+
+private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?, overrides: Data? = nil) async throws -> String {
     guard data.count <= maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
     let binary = try coreBinary()
+    let payload = overrides.map { $0 + Data([0x0a]) + data } ?? data
     return try await Task.detached(priority: .userInitiated) {
         let task = Process()
         let input = Pipe()
         let output = Pipe()
         let failure = Pipe()
         task.executableURL = binary
-        task.arguments = ["--normalize-profile"]
+        task.arguments = [overrides == nil ? "--normalize-profile" : "--merge-profile"]
         var environment = ProcessInfo.processInfo.environment
         environment["LGCLASH_SUBSCRIPTION_AGE_KEY"] = ageSecretKey
         task.environment = environment
@@ -245,7 +254,7 @@ private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?) asyn
         let sink = input.fileHandleForWriting
         DispatchQueue.global(qos: .userInitiated).async {
             defer { try? sink.close() }
-            try? sink.write(contentsOf: data)
+            try? sink.write(contentsOf: payload)
         }
         let result = try output.fileHandleForReading.readToEnd() ?? Data()
         let details = try failure.fileHandleForReading.readToEnd() ?? Data()

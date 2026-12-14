@@ -221,7 +221,8 @@ button:enabled { cursor: pointer; }
 .connection-hero {
   position: relative;
   display: grid;
-  min-height: clamp(274px, 42vh, 402px);
+  --hero-height: clamp(336px, 54vh, 538px);
+  min-height: var(--hero-height);
   align-items: center;
   background: transparent;
   color: var(--foreground);
@@ -238,7 +239,7 @@ button:enabled { cursor: pointer; }
   position: absolute;
   inset-block: 50% auto;
   right: clamp(10px, 7vw, 101px);
-  width: min(45%, clamp(243px, 38vh, 342px));
+  width: min(46%, clamp(275px, 47vh, 410px));
   aspect-ratio: 1;
   transform: translateY(-50%);
   display: grid;
@@ -373,14 +374,22 @@ button:enabled { cursor: pointer; }
   inset: 5px 0 auto auto;
 }
 .hero-art-photo {
-  inset: -7% -2% -7% auto;
-  display: block;
+  --art-height: calc(var(--hero-height) + 33px);
+  inset: 50% -1% auto auto;
+  display: grid;
+  height: var(--art-height);
   width: 74%;
   aspect-ratio: auto;
-  transform: none;
-  pointer-events: auto;
+  pointer-events: none;
   mix-blend-mode: multiply;
-  mask-image: radial-gradient(ellipse 56% 48% at 62% 50%, #000 24%, #000b 55%, transparent 95%);
+}
+.hero-art-photo > :is(.halftone-reveal, .dither-veil) {
+  width: min(100%, calc(var(--art-height) * var(--art-aspect, .67)));
+  height: auto;
+  aspect-ratio: var(--art-aspect, .67);
+  max-height: 100%;
+  pointer-events: auto;
+  mask-image: radial-gradient(ellipse 55% 54%, #000 64%, #000c 77%, transparent 91%);
 }
 .dark .hero-art-photo { mix-blend-mode: screen; }
 .traffic-metric[data-glass-host] { border-radius: 18px; }
@@ -407,11 +416,10 @@ button:enabled { cursor: pointer; }
 @media (max-width: 540px) {
   .hero-art-control { inset: 9px 9px auto auto; }
   .hero-art-photo {
+    --art-height: 242px;
     inset: 0 0 auto;
     width: auto;
-    height: 71%;
     transform: none;
-    mask-image: radial-gradient(ellipse 64% 52% at 56% 45%, #000 19%, #000b 52%, transparent 95%);
   }
 }
 
@@ -421,3 +429,20 @@ button:enabled { cursor: pointer; }
 @media (max-width: 380px) {
   .header-appearance { display: none; }
 }
+
+.tun-control { display: flex; min-width: 0; align-items: center; gap: 10px; }
+.tun-control > svg { flex: none; color: var(--primary); }
+.tun-control-caption { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.tun-control-caption strong { font-size: 12px; font-weight: 700; }
+.tun-control-caption span { color: var(--muted-foreground); font-size: 11px; }
+.dashboard .tun-control { padding: 3px 0 6px; }
+
+.tun-glass-toggle label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.tun-glass-toggle canvas { opacity: var(--glass-optics-opacity); }

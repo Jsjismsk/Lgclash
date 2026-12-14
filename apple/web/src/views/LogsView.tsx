@@ -1,5 +1,6 @@
+import { useI18n } from "@/i18n";
 import { ListFilter, Pause, Play, ScrollText, SearchX } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Badge } from "@/components/ui/badge";
@@ -11,10 +12,9 @@ import { useRuntimeResource } from "./useRuntimeResource";
 const readLogs = () => runtime.logs();
 const pageSize = 80;
 const levelOptions = [
-  { value: "all", label: "全部" }, { value: "info", label: "信息" }, { value: "warning", label: "警告" },
-  { value: "error", label: "错误" }, { value: "debug", label: "调试" },
+  { value: "all", label: "全部", english: "All" }, { value: "info", label: "信息", english: "Info" }, { value: "warning", label: "警告", english: "Warning" },
+  { value: "error", label: "错误", english: "Error" }, { value: "debug", label: "调试", english: "Debug" },
 ];
-const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 
 function levelKey(level: string) {
   const key = level.toLowerCase();
@@ -25,6 +25,11 @@ function levelKey(level: string) {
 }
 
 export function LogsView({ status }: { status: RuntimeStatus }) {
+  const { t, language } = useI18n();
+  const clock = useMemo(() => new Intl.DateTimeFormat(language, {
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  }), [language]);
+  const options = levelOptions.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }));
   const [level, setLevel] = useState("all");
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(pageSize);
@@ -37,13 +42,13 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
     .sort((first, second) => second.entry.time - first.entry.time || second.index - first.index);
 
   return (
-    <section className="apple-view" aria-label="核心日志">
+    <section className="apple-view" aria-label={t("核心日志", "Core logs")}>
       <div className="apple-view-toolbar">
-        <ViewSearch query={filter} label="搜索日志内容" setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
+        <ViewSearch query={filter} label={t("搜索日志内容", "Search log messages")} setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
         <div className="apple-view-actions">
-          <span className="apple-view-count">{paused ? "已暂停" : `${logs.length} 条日志`}</span>
+          <span className="apple-view-count">{paused ? t("已暂停", "Paused") : t(`${logs.length} 条日志`, `${logs.length} ${logs.length === 1 ? "entry" : "entries"}`)}</span>
           <GlassButton material="tinted" className="apple-glass-button apple-glass-icon" icon={paused ? <Play /> : <Pause />}
-            aria-label={paused ? "继续刷新日志" : "暂停刷新日志"}
+            aria-label={paused ? t("继续刷新日志", "Resume log updates") : t("暂停刷新日志", "Pause log updates")}
             disabled={status.platform === "web" || loading} onClick={() => {
               if (paused) { setPaused(undefined); reload(); }
               else setPaused(logs);
@@ -52,26 +57,26 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
       </div>
       <div className="apple-log-filters">
         <ListFilter aria-hidden />
-        <GlassTabs size="sm" className="apple-glass-segments" aria-label="日志级别" highlightClassName="bg-glass-highlight" options={levelOptions} value={level} onValueChange={(value) => {
+        <GlassTabs size="sm" className="apple-glass-segments" aria-label={t("日志级别", "Log level")} highlightClassName="bg-glass-highlight" options={options} value={level} onValueChange={(value) => {
           setLevel(value);
           setLimit(pageSize);
         }} />
       </div>
       <ViewError message={paused ? undefined : error} />
       {!filtered.length ? (
-        <ViewEmpty icon={logs.length ? SearchX : ScrollText} title={logs.length ? "没有匹配的日志" : loading ? "正在读取日志" : "暂无核心日志"}>
-          {logs.length ? "试试其他关键词或日志级别。" : "代理核心写入的运行与诊断信息会显示在这里。"}
+        <ViewEmpty icon={logs.length ? SearchX : ScrollText} title={logs.length ? t("没有匹配的日志", "No matching logs") : loading ? t("正在读取日志", "Loading logs") : t("暂无核心日志", "No core logs yet")}>
+          {logs.length ? t("试试其他关键词或日志级别。", "Try a different keyword or log level.") : t("代理核心写入的运行与诊断信息会显示在这里。", "Runtime messages and diagnostics from the proxy core appear here.")}
         </ViewEmpty>
       ) : (
         <Card className="apple-pane apple-reading-pane">
-          <CardHeader><CardTitle>运行记录</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t("运行记录", "Log entries")}</CardTitle></CardHeader>
           <CardContent className="apple-view-card-list">
             <ol className="apple-view-list">
               {filtered.slice(0, limit).map(({ entry, index, normalized }) => (
                 <li className="apple-view-row apple-log-row" key={`${entry.time}:${index}`}>
                   <time className="apple-log-time">{Number.isFinite(entry.time) ? clock.format(entry.time) : "—"}</time>
                   <Badge variant={normalized === "error" ? "destructive" : "outline"}>
-                    {levelOptions.find((option) => option.value === normalized)?.label || entry.level}
+                    {options.find((option) => option.value === normalized)?.label || entry.level}
                   </Badge>
                   <code className="apple-log-message">{entry.message}</code>
                 </li>

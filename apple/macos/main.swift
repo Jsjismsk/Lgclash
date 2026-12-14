@@ -10,11 +10,13 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
     private var storage: PrivateStorage?
     private var webRoot: URL?
     private var window: NSWindow?
+    private var english = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         do {
             let storage = try PrivateStorage()
             self.storage = storage
+            if let saved = try? storage.load() { english = usesEnglish(saved) }
             runtime = MacProxyRuntime(storage: storage)
             guard let root = Bundle.main.resourceURL?.appendingPathComponent("Web", isDirectory: true) else {
                 throw MacError("无法定位应用界面。")
@@ -85,7 +87,7 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             return
         }
         let panel = NSOpenPanel()
-        panel.title = "选择文件"
+        panel.title = localized("选择文件", "Choose File")
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.allowedContentTypes = [.yaml, .json, .plainText, .image, .gzip]
@@ -142,13 +144,32 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         case "normalizeProfile":
             return try await normalizeSubscription(string("content"), encoding: args["encoding"] as? String,
                                                    ageSecretKey: args["ageSecretKey"] as? String)
+        case "previewProfile":
+            guard let overrides = args["overrides"] as? [String: Any] else {
+                throw MacError("配置覆写格式无效或超出大小限制。")
+            }
+            return try await previewProfileOverrides(string("content"), overrides: overrides)
         case "loadData": return try storage.load()
         case "saveData":
             guard let data = args["data"] else { throw MacError("缺少应用数据。") }
             try storage.save(data)
+            let preferredEnglish = usesEnglish(data)
+            if english != preferredEnglish {
+                english = preferredEnglish
+                installMenus()
+            }
             return NSNull()
         default: throw MacError("此版本不支持请求的操作。")
         }
+    }
+
+    private func usesEnglish(_ data: Any) -> Bool {
+        let settings = (data as? [String: Any])?["preferences"] as? [String: Any]
+        return settings?["language"] as? String == "en"
+    }
+
+    private func localized(_ chinese: String, _ englishText: String) -> String {
+        english ? englishText : chinese
     }
 
     private func installMenus() {
@@ -157,24 +178,24 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         let appMenu = NSMenu(title: "Lgclash")
         bar.addItem(NSMenuItem(title: "Lgclash", action: nil, keyEquivalent: ""))
         bar.items[0].submenu = appMenu
-        appMenu.addItem(withTitle: "关于 Lgclash", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+        appMenu.addItem(withTitle: localized("关于 Lgclash", "About Lgclash"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
                         keyEquivalent: "")
         appMenu.addItem(.separator())
-        let show = appMenu.addItem(withTitle: "显示窗口", action: #selector(showWindow), keyEquivalent: "1")
+        let show = appMenu.addItem(withTitle: localized("显示窗口", "Show Window"), action: #selector(showWindow), keyEquivalent: "1")
         show.target = self
-        appMenu.addItem(withTitle: "隐藏 Lgclash", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: localized("隐藏 Lgclash", "Hide Lgclash"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "退出 Lgclash", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: localized("退出 Lgclash", "Quit Lgclash"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
-        let edit = NSMenu(title: "编辑")
-        let editItem = NSMenuItem(title: "编辑", action: nil, keyEquivalent: "")
+        let edit = NSMenu(title: localized("编辑", "Edit"))
+        let editItem = NSMenuItem(title: localized("编辑", "Edit"), action: nil, keyEquivalent: "")
         editItem.submenu = edit
         bar.addItem(editItem)
-        edit.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
-        edit.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        edit.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        edit.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        edit.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: localized("撤销", "Undo"), action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: localized("剪切", "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: localized("复制", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: localized("粘贴", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: localized("全选", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
     }
 
     @objc private func showWindow() {

@@ -338,20 +338,8 @@ func mergedConfig(text string, opts networkOptions) (*config.RawConfig, bool, er
 		return nil, false, errProfile
 	}
 	root := doc.Content[0]
-	bypass := opts.Overrides.BypassLAN
-	if patch := strings.TrimSpace(opts.Overrides.YAML); patch != "" {
-		node, err := readPatch(patch)
-		if err != nil {
-			return nil, false, err
-		}
-		for i := 0; i < len(node.Content); i += 2 {
-			if node.Content[i].Value == "rules" {
-				bypass = false
-			}
-		}
-		mergeMapping(root, node)
-	}
-	if err := opts.Overrides.overlay(root); err != nil {
+	bypass, err := mergeRoutingFields(root, opts.Overrides)
+	if err != nil {
 		return nil, false, err
 	}
 	raw := config.DefaultRawConfig()
@@ -363,4 +351,87 @@ func mergedConfig(text string, opts networkOptions) (*config.RawConfig, bool, er
 		return nil, false, errProfile
 	}
 	return raw, bypass, nil
+}
+
+// MergeProfileOverrides produces a configuration for another platform's
+// runtime. The patch rules and typed fields match Android's editor, while
+// application-owned listeners and routes are set by each native runtime.
+func MergeProfileOverrides(text, settings string) (string, error) {
+	var overrides profileOverrides
+	if len(settings) > 128<<10 || json.Unmarshal([]byte(settings), &overrides) != nil {
+		return "", errPatch
+	}
+	if !overrides.Enabled {
+		return text, nil
+	}
+	if !overrides.valid() {
+		return "", errPatch
+	}
+	decoder := yaml.NewDecoder(strings.NewReader(text))
+	var doc yaml.Node
+	if decoder.Decode(&doc) != nil || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode ||
+		decoder.Decode(new(yaml.Node)) != io.EOF {
+		return "", errProfile
+	}
+	root := doc.Content[0]
+	if _, err := mergeRoutingFields(root, overrides); err != nil {
+		return "", err
+	}
+	if rules := lines(overrides.PrependRules); len(rules) > 0 {
+		if err := insertPrependRules(root, rules); err != nil {
+			return "", err
+		}
+	}
+	normalizeRealityShortIDs(root)
+	var output strings.Builder
+	encoder := yaml.NewEncoder(&output)
+	encoder.SetIndent(2)
+	if err := encoder.Encode(&doc); err != nil {
+		return "", errPatch
+	}
+	return output.String(), nil
+}
+
+func mergeRoutingFields(root *yaml.Node, overrides profileOverrides) (bool, error) {
+	bypass := overrides.BypassLAN
+	if patch := strings.TrimSpace(overrides.YAML); patch != "" {
+		node, err := readPatch(patch)
+		if err != nil {
+			return false, err
+		}
+		for index := 0; index < len(node.Content); index += 2 {
+			if node.Content[index].Value == "rules" {
+				bypass = false
+			}
+		}
+		mergeMapping(root, node)
+	}
+	return bypass, overrides.overlay(root)
+}
+
+func insertPrependRules(root *yaml.Node, rules []string) error {
+	var prefix yaml.Node
+	if err := prefix.Encode(rules); err != nil {
+		return errPatch
+	}
+	for i := 0; i < len(root.Content); i += 2 {
+		if root.Content[i].Value != "rules" {
+			continue
+		}
+		base := root.Content[i+1]
+		if base.Kind == yaml.AliasNode {
+			base = base.Alias
+		}
+		switch {
+		case base.Kind == yaml.SequenceNode:
+			prefix.Content = append(prefix.Content, base.Content...)
+		case base.Kind == yaml.ScalarNode && base.ShortTag() == "!!null":
+		default:
+			return errPatch
+		}
+		root.Content[i+1] = &prefix
+		return nil
+	}
+	root.Content = append(root.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: "rules"}, &prefix)
+	return nil
 }

@@ -5,29 +5,40 @@ import { GlassLayer } from "@/components/liquid-glass/glass-layer";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
+import { useI18n, type Language } from "@/i18n";
+import { localizeError } from "@/i18n/errors";
 import { cn } from "@/lib/utils";
 
-const timestamp = new Intl.DateTimeFormat("zh-CN", {
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-const expiryDate = new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "short", hourCycle: "h23" });
+const dateFormats = new Map<Language, { timestamp: Intl.DateTimeFormat; expiry: Intl.DateTimeFormat }>();
+
+function formatters(language: Language) {
+  const present = dateFormats.get(language);
+  if (present) return present;
+  const format = {
+    timestamp: new Intl.DateTimeFormat(language, {
+      month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }),
+    expiry: new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short", hourCycle: "h23" }),
+  };
+  dateFormats.set(language, format);
+  return format;
+}
 
 const byteUnits = ["B", "KB", "MB", "GB", "TB"];
 
-export function formatBytes(value?: number) {
+export function formatBytes(value?: number, language: Language = "zh-CN") {
   if (value == null || !Number.isFinite(value) || value < 0) return "—";
   const exponent = value >= 1 ? Math.min(Math.floor(Math.log(value) / Math.log(1024)), byteUnits.length - 1) : 0;
-  return `${(value / 1024 ** exponent).toFixed(exponent === 0 ? 0 : 1)} ${byteUnits[exponent]}`;
+  const digits = exponent === 0 ? 0 : 1;
+  const number = new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${number.format(value / 1024 ** exponent)} ${byteUnits[exponent]}`;
 }
 
-export function formatTimestamp(value?: number | string, includeYear = false) {
+export function formatTimestamp(value?: number | string, includeYear = false, language: Language = "zh-CN") {
   if (!value) return "";
   const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? "" : (includeYear ? expiryDate : timestamp).format(date);
+  const { timestamp, expiry } = formatters(language);
+  return Number.isNaN(date.valueOf()) ? "" : (includeYear ? expiry : timestamp).format(date);
 }
 
 export function matchesSearch(query: string, ...fields: (number | string | undefined)[]) {
@@ -50,12 +61,13 @@ export function ViewEmpty({ icon: Icon, title, children, action }: {
 }
 
 export function ViewError({ message }: { message?: string }) {
+  const { t } = useI18n();
   if (!message) return null;
   return (
     <Alert variant="destructive" className="apple-view-error">
       <CircleAlert aria-hidden />
-      <AlertTitle>操作失败</AlertTitle>
-      <AlertDescription className="wrap-anywhere">{message}</AlertDescription>
+      <AlertTitle>{t("操作失败", "Something went wrong")}</AlertTitle>
+      <AlertDescription className="wrap-anywhere">{localizeError(message)}</AlertDescription>
     </Alert>
   );
 }
@@ -82,10 +94,11 @@ export function ViewSearch({ query, setQuery, label }: {
 }
 
 export function MoreRows({ remaining, showMore }: { remaining: number; showMore: () => void }) {
+  const { t } = useI18n();
   if (remaining <= 0) return null;
   return (
     <div className="apple-view-more">
-      <GlassButton material="tinted" className="apple-glass-button" size="sm" onClick={showMore}>显示更多 · 还有 {remaining} 条</GlassButton>
+      <GlassButton material="tinted" className="apple-glass-button" size="sm" onClick={showMore}>{t(`显示更多 · 还有 ${remaining} 条`, `Show more · ${remaining} remaining`)}</GlassButton>
     </div>
   );
 }

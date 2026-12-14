@@ -1,0 +1,34 @@
+.app-toaster .app-toast {
+  --toast-color: var(--toast-info, var(--primary));
+  --glass-tint: color-mix(in srgb, var(--toast-color) 16%, var(--glass-popover));
+}
+
+.app-toaster .app-toast[data-type="success"] { --toast-color: var(--toast-success, var(--success)); }
+.app-toaster .app-toast[data-type="warning"] { --toast-color: var(--toast-warning, var(--warning)); }
+.app-toaster .app-toast[data-type="error"] { --toast-color: var(--toast-error, var(--destructive)); }
+
+.app-toaster .app-toast > div > svg {
+  color: var(--toast-color);
+}
+
+.app-toaster .app-toast > button[aria-label="Close"] {
+  display: none;
+}
+
+.app-toast-dismiss:has(> svg) {
+  width: 2rem;
+  padding-inline: 0;
+}
+
+@media (max-width: 765px) {
+  .app-toaster {
+    bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + 80px) !important;
+    inset-inline-end: max(12px, env(safe-area-inset-right, 0px)) !important;
+  }
+}
+
+@media (max-width: 765px) {
+  body:has(.mobile-tools) .app-toaster {
+    bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + 132px) !important;
+  }
+}

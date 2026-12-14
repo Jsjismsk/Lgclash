@@ -26,6 +26,7 @@ type event struct {
 	Kind    string `json:"kind"`
 	Port    int    `json:"port,omitempty"`
 	Version string `json:"version,omitempty"`
+	TUN     bool   `json:"tun,omitempty"`
 	Level   string `json:"level,omitempty"`
 	Message string `json:"message,omitempty"`
 	Time    int64  `json:"time,omitempty"`
@@ -37,45 +38,54 @@ func main() {
 	port := flag.Int("port", 7897, "localhost HTTP and SOCKS port")
 	mode := flag.String("mode", "rule", "proxy mode")
 	parent := flag.Int("parent", 0, "parent application process ID")
+	tun := flag.Bool("tun", false, "start session-scoped macOS TUN routing")
+	tunManifest := flag.String("tun-manifest", "", "signed hashes for the bundled Concord and TUN supervisor")
 	showVersion := flag.Bool("version", false, "show the packaged Concord version")
 	normalizeProfile := flag.Bool("normalize-profile", false, "normalize and validate a subscription read from stdin")
+	mergeProfile := flag.Bool("merge-profile", false, "merge overrides and validate the configuration read from stdin")
 	flag.Parse()
+	validationMode := *normalizeProfile || *mergeProfile
 
 	self, err := os.Executable()
 	if err != nil {
-		fail(err, *normalizeProfile)
+		fail(err, validationMode)
 	}
 	binary := filepath.Join(filepath.Dir(self), "concord")
 	if *showVersion {
 		rpc, err := openConcord(binary)
 		if err != nil {
-			fail(err, *normalizeProfile)
+			fail(err, validationMode)
 		}
 		defer rpc.close()
 		temporary, err := os.MkdirTemp("", "lgclash-version-")
 		if err != nil {
-			fail(err, *normalizeProfile)
+			fail(err, validationMode)
 		}
 		defer os.RemoveAll(temporary)
 		version, err := rpc.initialize(temporary)
 		if err != nil {
-			fail(err, *normalizeProfile)
+			fail(err, validationMode)
 		}
 		fmt.Println("Concord", version)
 		return
 	}
 
-	input, err := readProfile()
-	if err != nil {
-		fail(err, *normalizeProfile)
+	var input []byte
+	if *mergeProfile {
+		input, err = mergeOverrideInput(os.Stdin)
+	} else {
+		input, err = readProfile()
 	}
-	if *normalizeProfile {
+	if err != nil {
+		fail(err, validationMode)
+	}
+	if validationMode {
 		err = runNormalize(binary, input, os.Getenv("LGCLASH_SUBSCRIPTION_AGE_KEY"))
 	} else {
-		err = run(binary, *home, *assets, *port, *mode, *parent, input)
+		err = run(binary, *home, *assets, *port, *mode, *parent, input, *tun, *tunManifest)
 	}
 	if err != nil {
-		fail(err, *normalizeProfile)
+		fail(err, validationMode)
 	}
 }
 
@@ -110,7 +120,7 @@ func runNormalize(binary string, input []byte, key string) error {
 	return err
 }
 
-func run(binary, home, assets string, port int, mode string, parent int, input []byte) error {
+func run(binary, home, assets string, port int, mode string, parent int, input []byte, tun bool, tunManifest string) error {
 	secret := os.Getenv("LGCLASH_CONTROLLER_SECRET")
 	if home == "" || len(secret) < 32 || port < 1024 || port > 65535 {
 		return errors.New("代理启动参数无效。")
@@ -129,6 +139,12 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 	prepared, err := prepareProfile(root, port, mode)
 	if err != nil {
 		return err
+	}
+	if tun {
+		prepared, err = enableTUN(prepared, root)
+		if err != nil {
+			return err
+		}
 	}
 	if err := os.MkdirAll(home, 0700); err != nil {
 		return err
@@ -149,8 +165,11 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 		return err
 	}
 
-	rpc, err := openConcord(binary)
+	rpc, err := openConcordSession(stop, binary, tunManifest, tun)
 	if err != nil {
+		if tun {
+			return err
+		}
 		return errors.New("无法打开 Concord 内核。")
 	}
 	defer rpc.close()
@@ -167,6 +186,9 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 	version, err := rpc.initialize(home)
 	if err != nil {
 		return err
+	}
+	if tun && !rpc.privileged {
+		return errors.New("Concord 没有获得创建 TUN 网卡所需的权限。")
 	}
 	var logs struct {
 		Sub uint64 `json:"sub"`
@@ -214,11 +236,14 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 		if fault.Service == "mixed" {
 			return fmt.Errorf("无法绑定本地 HTTP / SOCKS 端口 %d。", port)
 		}
+		if tun && fault.Service == "tun" {
+			return errors.New("Concord 未能创建 TUN 网卡或设置系统路由。请检查管理员权限以及其他 VPN。")
+		}
 	}
 	if err := waitForController(stop, controller, secret); err != nil {
 		return err
 	}
-	emit(event{Kind: "ready", Port: controller, Version: version})
+	emit(event{Kind: "ready", Port: controller, Version: version, TUN: tun})
 
 	for {
 		message, err := rpc.read()

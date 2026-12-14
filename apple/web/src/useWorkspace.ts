@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from "react"
+import { effectiveContent, type ProfileOverrides } from "@/profileOverrides"
+import { normalizeColors } from "@/effects/palette/theme"
 import { normalizeCursorEffect } from "@/effects/cursors/catalog"
+import { normalizeLanguage, translate } from "@/i18n"
 import { toast } from "@/components/liquid-glass/glass-toast"
 import {
   appVersion, cleanProfileURL, defaultPreferences, messageOf, prepareImportedProfile, runtime,
@@ -47,7 +50,8 @@ export function useWorkspace() {
             : defaultPreferences.glassTransparency
           setData({
             ...stored,
-            preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor) },
+            preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor), colors: normalizeColors(preferences.colors), tun: preferences.tun === true,
+              language: normalizeLanguage(preferences.language) },
           })
         }
         if (active) setReady(true)
@@ -67,6 +71,7 @@ export function useWorkspace() {
     }
   }, [])
 
+  const t = (chinese: string, english: string) => translate(data.preferences.language, chinese, english)
   const activeProfile = data.profiles.find(({ id }) => id === data.activeId)
 
   async function save(next: AppData) {
@@ -75,8 +80,8 @@ export function useWorkspace() {
   }
 
   async function exclusive<T>(kind: NonNullable<typeof pending>, operation: () => Promise<T>) {
-    if (transaction.current) throw new Error("另一项更改正在进行，请稍候。")
-    if (!ready) throw new Error(loadError ?? "配置正在载入。")
+    if (transaction.current) throw new Error(t("另一项更改正在进行，请稍候。", "Another change is in progress. Please wait."))
+    if (!ready) throw new Error(loadError ?? t("配置正在载入。", "Profiles are loading."))
     transaction.current = true
     statusEpoch.current++
     setPending(kind)
@@ -89,7 +94,7 @@ export function useWorkspace() {
   }
 
   async function connect(profile: Profile, preferences: Preferences) {
-    const next = await runtime.start(profile.content, preferences)
+    const next = await runtime.start(effectiveContent(profile), preferences)
     setStatus(next)
   }
 
@@ -99,7 +104,7 @@ export function useWorkspace() {
 
   async function applyProfile(next: AppData) {
     const profile = next.profiles.find(({ id }) => id === next.activeId)
-    if (!status.running || (activeProfile && profile?.content === activeProfile.content)) {
+    if (!status.running || (activeProfile && profile && effectiveContent(profile) === effectiveContent(activeProfile))) {
       await save(next)
       return
     }
@@ -112,7 +117,7 @@ export function useWorkspace() {
         await disconnect()
         if (activeProfile) await connect(activeProfile, data.preferences)
       } catch (rollbackError) {
-        toast.error("恢复原配置失败", { description: messageOf(rollbackError) })
+        toast.error(t("恢复原配置失败", "Could not restore the previous profile"), { description: messageOf(rollbackError) })
       }
       throw error
     }
@@ -122,12 +127,12 @@ export function useWorkspace() {
     await exclusive("change", async () => {
       const url = input.source ? cleanProfileURL(input.source) : undefined
       if (url && data.profiles.some(({ source }) => source === url.href)) {
-        throw new Error("这条订阅链接已经添加。")
+        throw new Error(t("这条订阅链接已经添加。", "This subscription URL has already been added."))
       }
       const fetched = url ? await runtime.fetchProfile(url.href, input.ageSecretKey) : undefined
       const profile: Profile = {
         id: crypto.randomUUID(),
-        name: input.name?.trim().slice(0, 96) || fetched?.name?.slice(0, 96) || url?.hostname || "本地配置",
+        name: input.name?.trim().slice(0, 96) || fetched?.name?.slice(0, 96) || url?.hostname || t("本地配置", "Local profile"),
         source: url?.href,
         content: fetched?.content ?? await prepareImportedProfile(input.content ?? "", input.ageSecretKey, input.encoding),
         updatedAt: Date.now(),
@@ -135,14 +140,17 @@ export function useWorkspace() {
         ageSecretKey: url ? input.ageSecretKey : undefined,
       }
       await save({ ...data, profiles: [...data.profiles, profile], activeId: data.activeId ?? profile.id })
-      toast.success("已导入配置", { description: profile.name })
+      toast.success(t("已导入配置", "Profile imported"), { description: profile.name })
     })
   }
 
   async function refreshed(profile: Profile): Promise<Profile> {
-    if (!profile.source) throw new Error("本地文件无需同步。")
+    if (!profile.source) throw new Error(t("本地文件无需同步。", "Local files do not need subscription updates."))
     const result = await runtime.fetchProfile(profile.source, profile.ageSecretKey)
-    return { ...profile, content: result.content, userInfo: result.userInfo, updatedAt: Date.now() }
+    const effectiveConfig = profile.overrides?.enabled
+      ? await runtime.previewOverrides(result.content, profile.overrides)
+      : undefined
+    return { ...profile, content: result.content, effectiveConfig, userInfo: result.userInfo, updatedAt: Date.now() }
   }
 
   async function refreshProfile(id: string) {
@@ -151,7 +159,7 @@ export function useWorkspace() {
       if (!profile) return
       const update = await refreshed(profile)
       await applyProfile({ ...data, profiles: data.profiles.map((item) => item.id === id ? update : item) })
-      toast.success("订阅已同步", { description: profile.name })
+      toast.success(t("订阅已同步", "Subscription updated"), { description: profile.name })
     })
   }
 
@@ -167,9 +175,28 @@ export function useWorkspace() {
         await applyProfile({ ...data, profiles: data.profiles.map((profile) => updates.get(profile.id) ?? profile) })
       }
       if (updates.size !== remote.length) {
-        throw new Error(`已更新 ${updates.size} 项，${remote.length - updates.size} 项订阅同步失败。`)
+        throw new Error(t(`已更新 ${updates.size} 项，${remote.length - updates.size} 项订阅同步失败。`, `Updated ${updates.size} subscriptions. ${remote.length - updates.size} failed.`))
       }
-      toast.success(`已同步 ${updates.size} 项订阅`)
+      toast.success(t(`已同步 ${updates.size} 项订阅`, `${updates.size} ${updates.size === 1 ? "subscription" : "subscriptions"} updated`))
+    })
+  }
+
+  async function previewOverrides(id: string, overrides: ProfileOverrides) {
+    const profile = data.profiles.find((item) => item.id === id)
+    if (!profile) throw new Error(translate(data.preferences.language, "配置已不存在。", "This profile no longer exists."))
+    return runtime.previewOverrides(profile.content, overrides)
+  }
+
+  async function saveOverrides(id: string, overrides: ProfileOverrides) {
+    await exclusive("change", async () => {
+      const effectiveConfig = await previewOverrides(id, overrides)
+      await applyProfile({
+        ...data,
+        profiles: data.profiles.map((profile) => profile.id === id
+          ? { ...profile, overrides, effectiveConfig: overrides.enabled ? effectiveConfig : undefined }
+          : profile),
+      })
+      toast.success(translate(data.preferences.language, "配置覆写已保存", "Profile overrides saved"))
     })
   }
 
@@ -185,14 +212,15 @@ export function useWorkspace() {
       const profiles = data.profiles.filter((profile) => profile.id !== id)
       const activeId = data.activeId === id ? profiles[0]?.id ?? null : data.activeId
       await applyProfile({ ...data, profiles, activeId })
-      toast.success("配置已删除")
+      toast.success(t("配置已删除", "Profile removed"))
     })
   }
 
   async function savePreferences(preferences: Preferences) {
     await exclusive("change", async () => {
       const previous = data.preferences
-      const restart = status.running && status.platform === "macos" && preferences.mixedPort !== previous.mixedPort
+      const restart = status.running && status.platform === "macos" &&
+        (preferences.mixedPort !== previous.mixedPort || preferences.tun !== previous.tun)
       const changeRunningMode = status.running && preferences.mode !== previous.mode
       const changeSystemProxy = status.platform === "macos" && (status.running || status.systemProxy) &&
         preferences.systemProxy !== previous.systemProxy && preferences.systemProxy !== Boolean(status.systemProxy)
@@ -215,7 +243,7 @@ export function useWorkspace() {
             if (changeSystemProxy) await runtime.setSystemProxy(Boolean(status.systemProxy))
           }
         } catch (rollbackError) {
-          toast.error("恢复代理设置失败", { description: messageOf(rollbackError) })
+          toast.error(t("恢复代理设置失败", "Could not restore proxy settings"), { description: messageOf(rollbackError) })
         }
         throw error
       }
@@ -226,11 +254,11 @@ export function useWorkspace() {
   return {
     data, status, ready, loadError, pending, activeProfile,
     start: () => exclusive("start", async () => {
-      if (!activeProfile) throw new Error("请先导入一份配置。")
+      if (!activeProfile) throw new Error(t("请先导入一份配置。", "Import a profile first."))
       await connect(activeProfile, data.preferences)
     }),
     stop: () => exclusive("stop", disconnect),
     setMode: (mode: Mode) => savePreferences({ ...data.preferences, mode }),
-    savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, deleteProfile,
+    savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, deleteProfile, previewOverrides, saveOverrides,
   }
 }

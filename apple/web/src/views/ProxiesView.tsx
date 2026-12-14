@@ -4,36 +4,38 @@ import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useI18n } from "@/i18n";
 import { messageOf, parseProfile, runtime, type Profile, type ProxyEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
+import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const perPage = 40;
 const selectableTypes = new Set(["selector", "select", "urltest", "fallback"]);
-const groupLabels: Record<string, string> = {
-  fallback: "故障转移", loadbalance: "负载均衡", relay: "链式代理", selector: "手动选择", urltest: "最低延迟", select: "手动选择",
+const groupLabels: Record<string, [string, string]> = {
+  catalog: ["独立节点", "Standalone nodes"],
+  fallback: ["故障转移", "Fallback"],
+  loadbalance: ["负载均衡", "Load balance"],
+  relay: ["链式代理", "Relay"],
+  selector: ["手动选择", "Manual selection"],
+  urltest: ["最低延迟", "Lowest latency"],
+  select: ["手动选择", "Manual selection"],
 };
+const specialTypes = new Set(["direct", "reject", "rejectdrop", "compatible", "pass", "passrule"]);
 const readProxies = () => runtime.proxies();
 
 function typeKey(type: string) { return type.toLowerCase().replace(/-/g, ""); }
 
-function getConfiguredProxies(profile?: Profile): Record<string, ProxyEntry> {
-  if (!profile) return {};
-  try {
-    const config = parseProfile(profile.content);
-    const nodes = (config.proxies ?? []).map(({ name, type }) => [name, { name, type: type ?? "" }] as const);
-    const groups = (config["proxy-groups"] ?? []).map(({ name, type, proxies }) => [name, {
-      name, type: typeof type === "string" ? type : "", all: Array.isArray(proxies) ? proxies.filter((proxy) => typeof proxy === "string") : [],
-    }] as const);
-    return Object.fromEntries([...nodes, ...groups]);
-  } catch {
-    return {};
-  }
-}
-
-function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
-  group: ProxyEntry; nodes: Record<string, ProxyEntry>; query: string; running: boolean; initiallyOpen: boolean; reload: () => void;
+function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, reload }: {
+  group: CatalogEntry;
+  nodes: Record<string, ProxyEntry>;
+  liveNodes: Record<string, ProxyEntry>;
+  query: string;
+  running: boolean;
+  initiallyOpen: boolean;
+  reload: () => void;
 }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(initiallyOpen);
   const [limit, setLimit] = useState(perPage);
   const [selecting, setSelecting] = useState("");
@@ -43,6 +45,8 @@ function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
   const canSelect = running && selectableTypes.has(typeKey(group.type));
   const expanded = open || !!query;
   const all = group.all ?? [];
+  const translatedType = groupLabels[typeKey(group.type)];
+  const groupLabel = translatedType ? t(...translatedType) : group.type || t("策略组", "Policy group");
   const visible = matchesSearch(query, group.name) ? all : all.filter((name) => matchesSearch(query, name, nodes[name]?.type));
 
   async function select(name: string) {
@@ -79,7 +83,7 @@ function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
             <span className="apple-view-icon"><Layers3 aria-hidden /></span>
             <span className="apple-row-copy">
               <span className="apple-row-name">{group.name}</span>
-              <span className="apple-row-caption">{groupLabels[typeKey(group.type)] || group.type || "策略组"} · {all.length} 个选项</span>
+              <span className="apple-row-caption">{groupLabel} · {t(`${all.length} 个选项`, `${all.length} options`)}</span>
             </span>
             <span className="apple-group-current" title={group.now}>{group.now || ""}</span>
             <ChevronDown aria-hidden className="apple-group-chevron" data-expanded={expanded} />
@@ -90,12 +94,13 @@ function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
         <CardContent className="apple-group-content">
           <ViewError message={error} />
           {visible.length ? (
-            <ul className="apple-view-list" aria-label={`${group.name} 节点`}>
+            <ul className="apple-view-list" aria-label={t(`${group.name} 节点`, `${group.name} nodes`)}>
               {visible.slice(0, limit).map((name) => {
                 const node = nodes[name];
                 const selected = name === group.now;
                 const delay = delays[name] ?? node?.history?.at(-1)?.delay;
                 const isTesting = testing.includes(name);
+                const loaded = Object.hasOwn(liveNodes, name);
                 return (
                   <li className="apple-view-row apple-node-row" key={name}>
                     <span className="apple-row-copy">
@@ -103,22 +108,23 @@ function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
                       {node?.type && <span className="apple-row-caption">{node.type}{node.udp ? " · UDP" : ""}</span>}
                     </span>
                     <span className="apple-node-status" aria-live="polite">
-                      {isTesting ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-label="测速中" /> :
+                      {isTesting ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-label={t("测速中", "Testing latency")} /> :
                         delay == null ? <span className="text-muted-foreground">—</span> : delay > 0 ? <span
-                          className={delay < 250 ? "text-success" : "text-warning"}>{delay} ms</span> : <span className="text-warning">未响应</span>}
+                          className={delay < 250 ? "text-success" : "text-warning"}>{delay} ms</span> : <span className="text-warning">{t("未响应", "No response")}</span>}
                     </span>
                     <div className="apple-view-actions">
-                      {running && <Button variant="ghost" size="icon" className="apple-row-action" disabled={isTesting} aria-label={`测试 ${name} 延迟`}
+                      {running && loaded && <Button variant="ghost" size="icon" className="apple-row-action" disabled={isTesting} aria-label={t(`测试 ${name} 延迟`, `Test latency for ${name}`)}
                         onClick={() => void test(name)}><Gauge /></Button>}
-                      {selected ? <Badge variant="secondary"><Check data-icon="inline-start" />当前</Badge> : canSelect &&
-                        <Button variant="outline" size="sm" className="apple-row-action" disabled={!!selecting} aria-label={`选择 ${name}`}
-                          onClick={() => void select(name)}>{selecting === name ? "切换中" : "选择"}</Button>}
+                      {selected ? <Badge variant="secondary"><Check data-icon="inline-start" />{t("当前", "Selected")}</Badge> : canSelect &&
+                        <Button variant="outline" size="sm" className="apple-row-action" disabled={!!selecting} aria-label={t(`选择 ${name}`, `Select ${name}`)}
+                          onClick={() => void select(name)}>{selecting === name ? t("切换中", "Switching") : t("选择", "Select")}</Button>}
                     </div>
                   </li>
                 );
               })}
             </ul>
-          ) : <p className="apple-view-note">{running ? "此策略组当前没有可用节点。" : "远程节点集将在代理启动后加载。"}</p>}
+          ) : !group.pendingMembers && <p className="apple-view-note">{t("此策略组当前没有匹配的节点。", "This group has no matching nodes.")}</p>}
+          {group.pendingMembers && <p className="apple-view-note">{t("连接后由内核加载剩余的节点和筛选条件。", "Concord resolves remaining nodes and filters after connection.")}</p>}
           <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + perPage)} />
         </CardContent>
       )}
@@ -127,39 +133,63 @@ function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
 }
 
 export function ProxiesView({ status, profile }: { status: RuntimeStatus; profile?: Profile }) {
+  const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
-  const configured = useMemo(() => getConfiguredProxies(profile), [profile]);
+  const configured = useMemo(() => {
+    try {
+      return getConfiguredProxies(profile ? parseProfile(profile.content) : undefined);
+    } catch {
+      return getConfiguredProxies();
+    }
+  }, [profile]);
   const { data, error, loading, reload } = useRuntimeResource(readProxies, status.running, 2_500, scope);
-  const live = !!data && status.running;
-  const proxies = live ? data.proxies : configured;
-  const groups = Object.values(proxies).filter((proxy) => proxy.all && (proxy.name !== "GLOBAL" || status.mode === "global"));
-  const configuredOrder = new Map(Object.values(configured).filter((proxy) => proxy.all).map((proxy, index) => [proxy.name, index]));
-  groups.sort((first, second) => (configuredOrder.get(first.name) ?? Number.MAX_SAFE_INTEGER) -
-    (configuredOrder.get(second.name) ?? Number.MAX_SAFE_INTEGER));
+  const live = Boolean(data && status.running);
+  const liveNodes = live && data ? data.proxies : {};
+  const groupSource = live ? liveNodes : configured.proxies;
+  const proxies = live ? { ...configured.proxies, ...liveNodes } : configured.proxies;
+  const configuredOrder = new Map(Object.values(configured.proxies).filter((proxy) => proxy.all).map((proxy, index) => [proxy.name, index]));
+  const groups = Object.values(groupSource).filter((entry: CatalogEntry) =>
+    entry.all && !entry.hidden && (entry.name !== "GLOBAL" || status.mode === "global"));
+  groups.sort((first, second) => (configuredOrder.get(first.name) ?? Number.MAX_SAFE_INTEGER) - (configuredOrder.get(second.name) ?? Number.MAX_SAFE_INTEGER));
+  const grouped = new Set(groups.flatMap((group) => group.all ?? []));
+  const liveLeaves = Object.values(liveNodes)
+    .filter((node) => !node.all && !specialTypes.has(typeKey(node.type)))
+    .map((node) => node.name);
+  const standalone = [...new Set([...configured.nodes, ...liveLeaves])].filter((name) => !grouped.has(name));
+  const catalogGroup: CatalogEntry = { name: t("未分组节点", "Ungrouped nodes"), type: "catalog", all: standalone };
+  const cards = standalone.length ? [...groups, catalogGroup] : groups;
   const query = filter.trim().toLocaleLowerCase();
-  const filtered = groups.filter((group) => matchesSearch(query, group.name) ||
+  const filtered = cards.filter((group) => matchesSearch(query, group.name) ||
     group.all?.some((name) => matchesSearch(query, name, proxies[name]?.type)));
 
   return (
-    <section className="apple-view" aria-label="代理策略组">
+    <section className="apple-view" aria-label={t("代理策略组", "Proxy groups")}>
       <div className="apple-view-toolbar">
-        <ViewSearch query={filter} setQuery={setFilter} label="搜索策略组或节点" />
+        <ViewSearch query={filter} setQuery={setFilter} label={t("搜索策略组或节点", "Search groups or nodes")} />
         <div className="apple-view-actions">
-          <span className="apple-view-count">{groups.length} 个策略组</span>
+          <span className="apple-view-count">{t(`${groups.length} 个策略组`, `${groups.length} groups`)}</span>
           {status.running && <GlassButton material="tinted" className="apple-glass-button apple-glass-icon"
-            aria-label="刷新代理策略组" disabled={loading} onClick={reload}
+            aria-label={t("刷新代理策略组", "Refresh proxy groups")} disabled={loading} onClick={reload}
             icon={<RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />} />}
         </div>
       </div>
       <ViewError message={error} />
-      {!status.running && !!groups.length && <p className="apple-view-note">连接后可切换可用节点并测试延迟。</p>}
-      {loading && !groups.length ? <ViewEmpty icon={Activity} title="正在读取策略组">等待代理核心返回节点状态。</ViewEmpty> :
-        !groups.length ? <ViewEmpty icon={Network} title={profile ? "没有可用的策略组" : "先导入一份配置"}>
-          {profile ? "启动代理后，可在此查看核心加载的策略组。" : "配置中定义的策略组与节点会显示在这里。"}
-        </ViewEmpty> : !filtered.length ? <ViewEmpty icon={SearchX} title="没有匹配的节点">试试其他策略组或节点名称。</ViewEmpty> :
-          filtered.map((group, index) => <GroupCard key={`${scope}:${group.name}`} group={group} nodes={proxies} query={query}
-            running={live} initiallyOpen={index === 0} reload={reload} />)}
+      {!status.running && Boolean(cards.length) && <p className="apple-view-note">{t("连接后可切换可用节点并测试延迟。", "Connect to select proxies and test latency.")}</p>}
+      {loading && !cards.length ? (
+        <ViewEmpty icon={Activity} title={t("正在读取策略组", "Loading policy groups")}>{t("等待代理核心返回节点状态。", "Waiting for the proxy core.")}</ViewEmpty>
+      ) : !cards.length ? (
+        <ViewEmpty icon={Network} title={profile ? t("没有可用的节点", "No available nodes") : t("先导入一份配置", "Import a profile first")}>
+          {profile
+            ? t("连接后，可在此查看核心加载的策略组。", "Connect to see the groups loaded by the core.")
+            : t("配置中的策略组与节点会显示在这里。", "Groups and nodes from your profile appear here.")}
+        </ViewEmpty>
+      ) : !filtered.length ? (
+        <ViewEmpty icon={SearchX} title={t("没有匹配的节点", "No matching nodes")}>{t("试试其他策略组或节点名称。", "Try a different group or node name.")}</ViewEmpty>
+      ) : filtered.map((group, index) => (
+        <GroupCard key={`${scope}:${group.type === "catalog" ? "catalog" : group.name}`} group={group} nodes={proxies}
+          liveNodes={liveNodes} query={query} running={live} initiallyOpen={index === 0 || group.type === "catalog"} reload={reload} />
+      ))}
     </section>
   );
 }

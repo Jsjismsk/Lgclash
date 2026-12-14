@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { ArrowDown, ArrowUp, Cable, LoaderCircle, SearchX, X } from "lucide-react";
 import { useState } from "react";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
@@ -13,14 +14,16 @@ import { useRuntimeResource } from "./useRuntimeResource";
 const readConnections = () => runtime.connections();
 const pageSize = 60;
 
-function destination(connection: Connection) {
+function destination(connection: Connection, unknown: string) {
   const { host, destinationIP, destinationPort } = connection.metadata;
-  const target = host || destinationIP || "未知目标";
+  const target = host || destinationIP || unknown;
   const address = target.includes(":") && !target.startsWith("[") ? `[${target}]` : target;
   return destinationPort ? `${address}:${destinationPort}` : address;
 }
 
 export function ConnectionsView({ status }: { status: RuntimeStatus }) {
+  const { t, language } = useI18n();
+  const unknown = t("未知目标", "Unknown destination");
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(pageSize);
   const [closing, setClosing] = useState<string>();
@@ -28,7 +31,7 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
   const { data, error, loading, reload } = useRuntimeResource(readConnections, status.running, 1_400, `${status.startedAt ?? ""}`);
   const connections = data?.connections ?? [];
   const query = filter.trim().toLocaleLowerCase();
-  const filtered = connections.filter((item) => matchesSearch(query, destination(item), item.metadata.sourceIP,
+  const filtered = connections.filter((item) => matchesSearch(query, destination(item, unknown), item.metadata.sourceIP,
     item.metadata.network, item.rule, item.rulePayload, item.chains?.join(" "))).sort((first, second) => second.start.localeCompare(first.start));
 
   async function close(id?: string) {
@@ -45,51 +48,51 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
   }
 
   return (
-    <section className="apple-view" aria-label="活动连接">
+    <section className="apple-view" aria-label={t("活动连接", "Active connections")}>
       <div className="apple-view-toolbar">
-        <ViewSearch query={filter} setQuery={(value) => { setFilter(value); setLimit(pageSize); }} label="搜索目标、来源或规则" />
+        <ViewSearch query={filter} setQuery={(value) => { setFilter(value); setLimit(pageSize); }} label={t("搜索目标、来源或规则", "Search destinations, sources, or rules")} />
         <div className="apple-view-actions">
-          <span className="apple-view-count">{connections.length} 条连接</span>
+          <span className="apple-view-count">{t(`${connections.length} 条连接`, `${connections.length} ${connections.length === 1 ? "connection" : "connections"}`)}</span>
           {!!connections.length && <GlassDialog alert>
             <GlassDialogTrigger material="tinted" className="apple-glass-button" icon={<X />}
-              disabled={!!closing}>关闭全部</GlassDialogTrigger>
+              disabled={!!closing}>{t("关闭全部", "Close all")}</GlassDialogTrigger>
             <GlassDialogContent>
-              <GlassDialogTitle>关闭所有连接？</GlassDialogTitle>
-              <GlassDialogDescription>当前经过代理的连接会立即断开。</GlassDialogDescription>
+              <GlassDialogTitle>{t("关闭所有连接？", "Close all connections?")}</GlassDialogTitle>
+              <GlassDialogDescription>{t("当前经过代理的连接会立即断开。", "Active proxied connections will disconnect immediately.")}</GlassDialogDescription>
               <GlassDialogFooter>
-                <GlassDialogClose>取消</GlassDialogClose>
-                <GlassDialogClose variant="solid" onClick={() => void close()}>关闭所有连接</GlassDialogClose>
+                <GlassDialogClose>{t("取消", "Cancel")}</GlassDialogClose>
+                <GlassDialogClose variant="solid" onClick={() => void close()}>{t("关闭所有连接", "Close all connections")}</GlassDialogClose>
               </GlassDialogFooter>
             </GlassDialogContent>
           </GlassDialog>}
         </div>
       </div>
       <ViewError message={closeError || error} />
-      {data && <div className="apple-connection-summary" aria-label="连接流量累计">
+      {data && <div className="apple-connection-summary" aria-label={t("连接流量累计", "Total connection traffic")}>
         <GlassCard className="apple-stat-glass rounded-2xl" tint={0.14} blur={6} live>
-          <dl><dt><ArrowDown aria-hidden />下载</dt><dd>{formatBytes(data.downloadTotal)}</dd></dl>
+          <dl><dt><ArrowDown aria-hidden />{t("下载", "Download")}</dt><dd>{formatBytes(data.downloadTotal, language)}</dd></dl>
         </GlassCard>
         <GlassCard className="apple-stat-glass rounded-2xl" tint={0.14} blur={6} live>
-          <dl><dt><ArrowUp aria-hidden />上传</dt><dd>{formatBytes(data.uploadTotal)}</dd></dl>
+          <dl><dt><ArrowUp aria-hidden />{t("上传", "Upload")}</dt><dd>{formatBytes(data.uploadTotal, language)}</dd></dl>
         </GlassCard>
       </div>}
       {!filtered.length ? (
         <ViewEmpty icon={query && connections.length ? SearchX : Cable}
-          title={loading ? "正在读取连接" : query && connections.length ? "没有匹配的连接" : "没有活动连接"}>
-          {!status.running ? "启动代理后，经过核心的连接会显示在这里。" :
-            loading ? "等待代理核心返回连接状态。" : query && connections.length ? "试试其他地址或分流规则。" : "当前没有流量经过代理核心。"}
+          title={loading ? t("正在读取连接", "Loading connections") : query && connections.length ? t("没有匹配的连接", "No matching connections") : t("没有活动连接", "No active connections")}>
+          {!status.running ? t("启动代理后，经过核心的连接会显示在这里。", "Connections routed through the proxy appear here once it is running.") :
+            loading ? t("等待代理核心返回连接状态。", "Waiting for the proxy core to report connections.") : query && connections.length ? t("试试其他地址或分流规则。", "Try a different address or rule.") : t("当前没有流量经过代理核心。", "No traffic is passing through the proxy core.")}
         </ViewEmpty>
       ) : (
         <Card className="apple-pane apple-reading-pane">
-          <CardHeader><CardTitle>连接明细</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t("连接明细", "Connection details")}</CardTitle></CardHeader>
           <CardContent className="apple-view-card-list">
             <ul className="apple-view-list">
               {filtered.slice(0, limit).map((item) => {
-                const target = destination(item);
+                const target = destination(item, unknown);
                 const route = item.chains?.join(" → ");
                 const rule = [item.rule, item.rulePayload].filter(Boolean).join(" · ");
                 const network = item.metadata.network?.toUpperCase();
-                const startedAt = formatTimestamp(item.start);
+                const startedAt = formatTimestamp(item.start, false, language);
                 return (
                   <li className="apple-view-row apple-connection-row" key={item.id}>
                     <div className="apple-row-copy">
@@ -103,10 +106,10 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
                       <span className="apple-row-caption">{startedAt}</span>
                     </div>
                     <div className="apple-connection-bytes">
-                      <span><ArrowDown aria-label="下载" />{formatBytes(item.download)}</span>
-                      <span><ArrowUp aria-label="上传" />{formatBytes(item.upload)}</span>
+                      <span><ArrowDown aria-label={t("下载", "Download")} />{formatBytes(item.download, language)}</span>
+                      <span><ArrowUp aria-label={t("上传", "Upload")} />{formatBytes(item.upload, language)}</span>
                     </div>
-                    <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!closing} aria-label={`关闭到 ${target} 的连接`}
+                    <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!closing} aria-label={t(`关闭到 ${target} 的连接`, `Close connection to ${target}`)}
                       onClick={() => void close(item.id)}>
                       {closing === item.id ? <LoaderCircle className="motion-safe:animate-spin" /> : <X />}
                     </Button>

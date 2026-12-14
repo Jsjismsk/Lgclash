@@ -3,14 +3,20 @@
 Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧栏，iPhone 使用底栏，共享代理组、规则、连接、日志和 Liquid Glass 界面。原生应用沿用 Concord 和 FlClash 的配置验证、订阅转换和 Age 解密流程，支持 Clash 配置、节点数组、常见分享链接及 Base64 节点列表，并展示服务端提供的流量及到期信息。 [Concord](https://github.com/concord-net/concord) · [FlClash](https://github.com/concord-net/FlClash)
 
 - `web/` 是共享界面，复用项目原有的 Strands 光球与应用标志。
-- `macos/` 提供 AppKit、WKWebView 和独立 Concord 进程。应用支持本地 HTTP / SOCKS 代理，以及经管理员授权的 macOS 系统代理。系统代理作用于遵循系统代理设置的应用。
+- `macos/` 提供 AppKit、WKWebView 和独立 Concord 进程。应用支持本地 HTTP / SOCKS 代理、macOS 系统代理和 Concord TUN。系统代理作用于遵循系统代理设置的应用，TUN 通过虚拟网卡接管设备流量。
 - `ios/` 提供 UIKit、WKWebView 和 Network Extension 数据包隧道。应用和扩展使用同一 App Group，真机安装需要分别签名。
 
 ## 外观
 
-从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览仪表与动态背景共用画布上的空间，连接状态、流量与路由控件浮在背景上。仪表可切换 Halftone Reveal、Dither Veil 和 Strands。前两种分别保存自选图片，也可以恢复内置示例。图片保存在本机，示例可离线播放。
+从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览仪表与动态背景共用画布上的空间，连接状态、流量与路由控件浮在背景上。仪表可切换 Halftone Reveal、Dither Veil 和 Strands。前两种分别保存自选图片，也可以恢复内置示例。图片保存在本机，示例可离线播放。照片仪表使用完整图片比例，适配不同尺寸。外观页可以创建 1–7 色的主题配色，第一位为主色，应用的玻璃材质、光标、仪表、动态背景、流量图和通知会随之更新。设置页可以随时切换简体中文或 English。
 
 动态背景收录 67 款可无素材运行的 React Bits 效果。光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair，页面、弹窗及菜单均显示所选自定义指针。原生文件选择器由 macOS 管理。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+
+## 代理与配置
+
+- 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Concord 下载，在线时以 Concord 返回的策略组为准。
+- 在配置页打开「查看配置」可检查订阅或生效 YAML。打开「配置覆写」可设置 DNS、IPv6、TCP 并发、嗅探、TUN MTU、前置规则及高级 YAML。覆写以订阅为底稿，显式字段在高级 YAML 之后应用，前置规则放在最前。保存和更新订阅时会校验覆写后的配置。
+- 可以从首页或设置页启用 TUN。Mac 会在启动 TUN 会话时请求管理员授权。应用仅为本次会话临时启动 Concord 的 TUN 进程，关闭代理会结束该会话。
 
 ## macOS 安装包
 

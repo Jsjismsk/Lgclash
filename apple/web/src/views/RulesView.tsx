@@ -1,3 +1,4 @@
+import { useI18n } from "@/i18n";
 import { ListChecks, RefreshCw, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
@@ -36,6 +37,7 @@ function profileRules(profile?: Profile): Rule[] {
 }
 
 export function RulesView({ status, profile }: { status: RuntimeStatus; profile?: Profile }) {
+  const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(pageSize);
   const configured = useMemo(() => profileRules(profile), [profile]);
@@ -47,32 +49,32 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
     matchesSearch(query, entry.type, entry.payload, entry.proxy));
 
   return (
-    <section className="apple-view" aria-label="分流规则">
+    <section className="apple-view" aria-label={t("分流规则", "Routing rules")}>
       <div className="apple-view-toolbar">
-        <ViewSearch query={filter} label="搜索规则或目标策略" setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
+        <ViewSearch query={filter} label={t("搜索规则或目标策略", "Search rules or target policies")} setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
         <div className="apple-view-actions">
-          <span className="apple-view-count">{rules.length} 条规则</span>
+          <span className="apple-view-count">{t(`${rules.length} 条规则`, `${rules.length} ${rules.length === 1 ? "rule" : "rules"}`)}</span>
           {status.running && <GlassButton material="tinted" className="apple-glass-button apple-glass-icon"
-            aria-label="刷新分流规则" disabled={loading} onClick={reload}
+            aria-label={t("刷新分流规则", "Refresh routing rules")} disabled={loading} onClick={reload}
             icon={<RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />} />}
         </div>
       </div>
       <ViewError message={error} />
-      {!data && !!rules.length && <p className="apple-view-note">正在查看配置中声明的规则。</p>}
+      {!data && !!rules.length && <p className="apple-view-note">{t("正在查看配置中声明的规则。", "Showing rules defined in the profile.")}</p>}
       {!visible.length ? (
-        <ViewEmpty icon={rules.length ? SearchX : ListChecks} title={loading ? "正在读取规则" : rules.length ? "没有匹配的规则" : "没有可用的分流规则"}>
-          {rules.length ? "试试其他域名、规则类型或策略名称。" : "导入或启动含有规则的配置后，即可查看分流顺序。"}
+        <ViewEmpty icon={rules.length ? SearchX : ListChecks} title={loading ? t("正在读取规则", "Loading rules") : rules.length ? t("没有匹配的规则", "No matching rules") : t("没有可用的分流规则", "No routing rules available")}>
+          {rules.length ? t("试试其他域名、规则类型或策略名称。", "Try a different domain, rule type, or policy name.") : t("导入或启动含有规则的配置后，即可查看分流顺序。", "Import or start a profile with rules to view their matching order.")}
         </ViewEmpty>
       ) : (
         <Card className="apple-pane apple-reading-pane">
-          <CardHeader><CardTitle>匹配顺序</CardTitle></CardHeader>
+          <CardHeader><CardTitle>{t("匹配顺序", "Matching order")}</CardTitle></CardHeader>
           <CardContent className="apple-view-card-list">
             <ol className="apple-view-list">
               {visible.slice(0, limit).map(({ entry, index }) => (
                 <li className="apple-view-row apple-rule-row" key={index} value={index + 1}>
                   <span className="apple-rule-index" aria-hidden>{index + 1}</span>
                   <span className="apple-row-copy">
-                    <span className="apple-row-name apple-rule-match">{entry.payload || "所有未匹配流量"}</span>
+                    <span className="apple-row-name apple-rule-match">{entry.payload || t("所有未匹配流量", "All unmatched traffic")}</span>
                     <span className="apple-row-caption">{entry.type}</span>
                   </span>
                   <Badge variant="secondary" className="apple-rule-target" title={entry.proxy}>{entry.proxy}</Badge>

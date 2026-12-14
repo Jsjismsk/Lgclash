@@ -210,3 +210,7 @@
   .wallpaper-tile { transition: none; }
   .wallpaper-tile:hover:not(:disabled) { transform: none; }
 }
+
+.wallpaper-tile-image img, .wallpaper-still {
+  filter: hue-rotate(var(--wallpaper-hue, 0deg));
+}

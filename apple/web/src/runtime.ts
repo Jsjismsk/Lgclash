@@ -1,7 +1,11 @@
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
 import appPackage from "../package.json"
 import type { BackgroundID } from "@/effects/backgrounds"
+import { translateCurrent, type Language } from "@/i18n"
+import { localizeError } from "@/i18n/errors"
 import { defaultCursorEffect, type CursorEffect } from "@/effects/cursors/catalog"
+import { defaultColors } from "@/effects/palette/theme"
+import type { ProfileOverrides } from "@/profileOverrides"
 import type { ArtImages, DashboardArt } from "@/effects/illustrations/artwork"
 
 export const appVersion = appPackage.version
@@ -13,6 +17,7 @@ export interface RuntimeStatus {
   running: boolean
   mixedPort?: number
   systemProxy?: boolean
+  tun?: boolean
   version: string
   error?: string
   mode?: Mode
@@ -27,6 +32,8 @@ export interface Profile {
   updatedAt: number
   userInfo?: string
   ageSecretKey?: string
+  overrides?: ProfileOverrides
+  effectiveConfig?: string
 }
 
 export interface ProfileInput {
@@ -41,12 +48,15 @@ export interface Preferences {
   mode: Mode
   mixedPort: number
   systemProxy: boolean
+  tun: boolean
   appearance: "system" | "light" | "dark"
+  language: Language
   background: BackgroundID
   dashboardArt: DashboardArt
   artImages: ArtImages
   cursor: CursorEffect
   glassTransparency: number
+  colors: string[]
 }
 
 export interface AppData {
@@ -111,12 +121,15 @@ export const defaultPreferences: Preferences = {
   mode: "rule",
   mixedPort: 7897,
   systemProxy: false,
+  tun: false,
   appearance: "system",
+  language: "zh-CN",
   background: "SoftAurora",
   dashboardArt: "halftone",
   artImages: {},
   cursor: defaultCursorEffect,
   glassTransparency: 62,
+  colors: defaultColors,
 }
 
 const webDataKey = "lgclash.apple.data.v1"
@@ -132,7 +145,7 @@ function handler() {
 async function invoke<T>(action: string, args: Record<string, unknown> = {}): Promise<T> {
   const bridge = handler()
   if (!bridge) {
-    throw new Error("请在 Lgclash 应用中使用此功能。")
+    throw new Error(translateCurrent("请在 Lgclash 应用中使用此功能。", "Open Lgclash to use this feature."))
   }
   try {
     return (await bridge.postMessage({ action, ...args })) as T
@@ -142,32 +155,32 @@ async function invoke<T>(action: string, args: Record<string, unknown> = {}): Pr
 }
 
 export function messageOf(error: unknown): string {
-  if (typeof error === "string" && error.trim()) return error
-  if (error instanceof Error && error.message) return error.message
-  return "操作失败，请重试。"
+  if (typeof error === "string" && error.trim()) return localizeError(error)
+  if (error instanceof Error && error.message) return localizeError(error.message)
+  return translateCurrent("操作失败，请重试。", "The operation failed. Try again.")
 }
 
 export function parseProfile(content: string): ParsedProfile {
-  const parsed = parseDocument(content, { prettyErrors: false })
-  if (parsed.errors.length || !isMap(parsed.contents)) throw new Error("配置需要采用 Clash YAML 或 JSON 格式。")
+  const parsed = parseDocument(content, { prettyErrors: false, merge: true })
+  if (parsed.errors.length || !isMap(parsed.contents)) throw new Error(translateCurrent("配置需要采用 Clash YAML 或 JSON 格式。", "The profile must be in Clash YAML or JSON format."))
   return parsed.toJS({ maxAliasCount: 100 }) as ParsedProfile
 }
 
 export function prepareProfile(content: string): string {
   const config = content.trimStart().replace(/^\uFEFF/, "")
   if (new TextEncoder().encode(config).byteLength > maxProfileBytes) {
-    throw new Error("配置文件大小上限为 4 MiB。")
+    throw new Error(translateCurrent("配置文件大小上限为 4 MiB。", "Profile files must be 4 MiB or smaller."))
   }
 
   const document: Document = parseDocument(config, { prettyErrors: false })
   if (document.errors.length || (!isMap(document.contents) && !isSeq(document.contents))) {
-    throw new Error("配置需要采用 Clash YAML 或 JSON 格式。")
+    throw new Error(translateCurrent("配置需要采用 Clash YAML 或 JSON 格式。", "The profile must be in Clash YAML or JSON format."))
   }
   let raw: ParsedProfile | NonNullable<ParsedProfile["proxies"]>
   try {
     raw = document.toJS({ maxAliasCount: 100 })
   } catch {
-    throw new Error("无法解析配置中的 YAML 引用。")
+    throw new Error(translateCurrent("无法解析配置中的 YAML 引用。", "Could not resolve the YAML aliases in the profile."))
   }
 
   if (Array.isArray(raw)) {
@@ -187,12 +200,12 @@ export function prepareProfile(content: string): string {
       !Array.isArray(groups) || !groups.every(isNamedEntry) ||
       !Array.isArray(rules) || !rules.every((rule) => typeof rule === "string") ||
       typeof providers !== "object" || Array.isArray(providers)) {
-    throw new Error("请检查节点、策略组、代理提供者和规则的格式。")
+    throw new Error(translateCurrent("请检查节点、策略组、代理提供者和规则的格式。", "Check the format of the proxies, groups, providers, and rules."))
   }
 
   const providerNames = Object.keys(providers)
   if (!proxies.length && !groups.length && !rules.length && !providerNames.length) {
-    throw new Error("配置中没有节点、代理提供者、策略组或分流规则。")
+    throw new Error(translateCurrent("配置中没有节点、代理提供者、策略组或分流规则。", "The profile contains no proxies, providers, groups, or routing rules."))
   }
 
   if (isMap(document.contents) && (rules.length > 0 || groups.length > 0)) return config
@@ -224,10 +237,10 @@ export function cleanProfileURL(source: string): URL {
   try {
     url = new URL(source.trim())
   } catch {
-    throw new Error("请输入有效的 HTTPS 订阅链接。")
+    throw new Error(translateCurrent("请输入有效的 HTTPS 订阅链接。", "Enter a valid HTTPS subscription URL."))
   }
   if (url.protocol !== "https:") {
-    throw new Error("请输入有效的 HTTPS 订阅链接。")
+    throw new Error(translateCurrent("请输入有效的 HTTPS 订阅链接。", "Enter a valid HTTPS subscription URL."))
   }
   url.hash = ""
   return url
@@ -252,6 +265,11 @@ export const runtime = {
     }
   },
 
+  async previewOverrides(content: string, overrides: ProfileOverrides): Promise<string> {
+    if (!overrides.enabled) return content
+    const result = await invoke<{ content: string }>("previewProfile", { content, overrides })
+    return result.content
+  },
   fetchProfile: (url: string, ageSecretKey?: string): Promise<{ name: string; content: string; userInfo?: string }> =>
     invoke("fetchProfile", { url, ...(ageSecretKey ? { ageSecretKey } : {}) }),
   start: (config: string, preferences: Preferences): Promise<RuntimeStatus> =>
@@ -260,6 +278,7 @@ export const runtime = {
       mode: preferences.mode,
       mixedPort: preferences.mixedPort,
       systemProxy: preferences.systemProxy,
+      tun: preferences.tun,
     }),
   stop: (): Promise<RuntimeStatus> => invoke("stop"),
   setMode: (mode: Mode): Promise<void> => invoke("setMode", { mode }),

@@ -16,6 +16,7 @@ architectures="${MAC_ARCHS:-arm64 x86_64}"
 native_binaries=()
 core_binaries=()
 concord_binaries=()
+tun_binaries=()
 architecture_count=0
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
@@ -48,6 +49,8 @@ for architecture in $architectures; do
   "$apple_dir/macos/build-concord.sh" "$rust_target" "$build_dir/concord-$architecture"
   xcrun swiftc -O -swift-version 5 -target "${architecture}-apple-macosx13.0" \
     "$apple_dir"/macos/*.swift -o "$build_dir/Lgclash-$architecture"
+  xcrun clang -O2 -Wall -Wextra -Werror -arch "$architecture" -mmacosx-version-min=13.0 \
+    "$apple_dir/macos/tun-launcher.c" -o "$build_dir/lgclash-tun-$architecture"
   (
     cd "$repo_dir/mobile-core"
     GOOS=darwin GOARCH="$go_arch" CGO_ENABLED=0 go build -trimpath -buildvcs=false \
@@ -56,6 +59,7 @@ for architecture in $architectures; do
   native_binaries+=("$build_dir/Lgclash-$architecture")
   core_binaries+=("$build_dir/lgclash-core-$architecture")
   concord_binaries+=("$build_dir/concord-$architecture")
+  tun_binaries+=("$build_dir/lgclash-tun-$architecture")
 done
 if [[ "$architecture_count" == 0 ]]; then
   echo "Specify at least one Mac architecture." >&2
@@ -64,14 +68,16 @@ elif [[ "$architecture_count" == 1 ]]; then
   cp "${native_binaries[0]}" "$contents/MacOS/Lgclash"
   cp "${core_binaries[0]}" "$contents/MacOS/lgclash-core"
   cp "${concord_binaries[0]}" "$contents/MacOS/concord"
+  cp "${tun_binaries[0]}" "$contents/MacOS/lgclash-tun"
   image_arch="$architectures"
 else
   xcrun lipo -create "${native_binaries[@]}" -output "$contents/MacOS/Lgclash"
   xcrun lipo -create "${core_binaries[@]}" -output "$contents/MacOS/lgclash-core"
   xcrun lipo -create "${concord_binaries[@]}" -output "$contents/MacOS/concord"
+  xcrun lipo -create "${tun_binaries[@]}" -output "$contents/MacOS/lgclash-tun"
   image_arch="universal"
 fi
-chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core" "$contents/MacOS/concord"
+chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core" "$contents/MacOS/concord" "$contents/MacOS/lgclash-tun"
 
 iconset="$build_dir/Lgclash.iconset"
 mkdir -p "$iconset"
@@ -106,14 +112,17 @@ cat > "$contents/Info.plist" <<PLIST
 PLIST
 
 if [[ "$signing_identity" == "-" ]]; then
-  codesign --force --sign - "$contents/MacOS/concord"
-  codesign --force --sign - "$contents/MacOS/lgclash-core"
-  codesign --force --sign - "$application"
+  sign_options=(--sign -)
 else
-  codesign --force --timestamp --options runtime --sign "$signing_identity" "$contents/MacOS/concord"
-  codesign --force --timestamp --options runtime --sign "$signing_identity" "$contents/MacOS/lgclash-core"
-  codesign --force --timestamp --options runtime --sign "$signing_identity" "$application"
+  sign_options=(--timestamp --options runtime --sign "$signing_identity")
 fi
+for executable in concord lgclash-core lgclash-tun; do
+  codesign --force "${sign_options[@]}" "$contents/MacOS/$executable"
+done
+# Seal the exact signed Mach-O bytes before allowing a privileged TUN launch.
+/usr/bin/shasum -a 256 "$contents/MacOS/concord" "$contents/MacOS/lgclash-tun" |
+  /usr/bin/awk '{print $1}' > "$resources/TUN.sha256"
+codesign --force "${sign_options[@]}" "$application"
 codesign --verify --deep --strict "$application"
 ln -s /Applications "$stage_dir/Applications"
 name="Lgclash-${app_version}-macOS-${image_arch}.dmg"

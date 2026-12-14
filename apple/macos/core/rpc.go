@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -21,12 +22,14 @@ const concordRPCTimeout = 30 * time.Second
 const maxRPCFrame = 24 << 20
 
 type concordRPC struct {
-	conn     *net.TCPConn
-	process  *os.Process
-	finished chan struct{}
-	exitErr  error
-	nextID   int
-	logs     uint64
+	conn            *net.TCPConn
+	process         *os.Process
+	finished        chan struct{}
+	exitErr         error
+	nextID          int
+	logs            uint64
+	privileged      bool
+	shutdownTimeout time.Duration
 }
 
 type rpcMessage struct {
@@ -38,32 +41,72 @@ type rpcMessage struct {
 }
 
 func openConcord(binary string) (*concordRPC, error) {
+	return openConcordSession(context.Background(), binary, "", false)
+}
+
+func openConcordSession(ctx context.Context, binary, manifest string, tun bool) (*concordRPC, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	listener, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
 		return nil, err
 	}
 	defer listener.Close()
-	if err := listener.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	timeout := 5 * time.Second
+	if tun {
+		timeout = tunAuthorizationTimeout
+	}
+	if err := listener.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
 	}
 
 	var key [16]byte
 	rand.Read(key[:])
 	token := hex.EncodeToString(key[:])
-	task := exec.Command(binary, strconv.Itoa(listener.Addr().(*net.TCPAddr).Port))
-	task.Stdin = strings.NewReader(token + "\n")
-	task.Env = childEnvironment()
+	address := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
+	var task *exec.Cmd
+	if tun {
+		var removeInput func()
+		task, removeInput, err = requestTUN(binary, manifest, address, token)
+		if err != nil {
+			return nil, err
+		}
+		defer removeInput()
+		task.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LANG=en_US.UTF-8"}
+	} else {
+		task = exec.Command(binary, address)
+		task.Stdin = strings.NewReader(token + "\n")
+		task.Env = childEnvironment()
+	}
 	if err := task.Start(); err != nil {
 		return nil, err
 	}
-	rpc := &concordRPC{process: task.Process, finished: make(chan struct{})}
+	rpc := &concordRPC{process: task.Process, finished: make(chan struct{}), shutdownTimeout: time.Second}
+	if tun {
+		rpc.shutdownTimeout = 12 * time.Second
+	}
 	go func() {
 		rpc.exitErr = task.Wait()
 		close(rpc.finished)
 	}()
+	accepted := make(chan struct{})
+	defer close(accepted)
+	go func() {
+		select {
+		case <-ctx.Done():
+		case <-rpc.finished:
+		case <-accepted:
+			return
+		}
+		_ = listener.Close()
+	}()
 	rpc.conn, err = listener.AcceptTCP()
 	if err != nil {
 		rpc.close()
+		if tun && ctx.Err() == nil {
+			return nil, errors.New("TUN 管理员授权已取消，或 Concord 无法以授权权限启动。")
+		}
 		return nil, err
 	}
 	if err := rpc.authenticate([]byte(token)); err != nil {
@@ -91,9 +134,12 @@ func (rpc *concordRPC) close() {
 	}
 	select {
 	case <-rpc.finished:
-	case <-time.After(time.Second):
+	case <-time.After(rpc.shutdownTimeout):
 		_ = rpc.process.Kill()
-		<-rpc.finished
+		select {
+		case <-rpc.finished:
+		case <-time.After(time.Second):
+		}
 	}
 }
 
@@ -203,6 +249,9 @@ func (rpc *concordRPC) initialize(home string) (string, error) {
 		Server struct {
 			Version string `json:"version"`
 		} `json:"server"`
+		Platform struct {
+			Privileged bool `json:"privileged"`
+		} `json:"platform"`
 	}
 	if err := rpc.call("core.hello", map[string]any{
 		"protocol": map[string]int{"min": 1, "max": 1},
@@ -213,6 +262,7 @@ func (rpc *concordRPC) initialize(home string) (string, error) {
 	if err := rpc.call("core.init", map[string]string{"home": home}, nil); err != nil {
 		return "", err
 	}
+	rpc.privileged = hello.Platform.Privileged
 	return hello.Server.Version, nil
 }
 
