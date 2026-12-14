@@ -20,8 +20,8 @@ export default defineConfig({
   ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
-    // Strands is shared with the Android app. Both trees must use the same React instance.
-    dedupe: ["react", "react-dom", "ogl", "three", "vgpu"],
+    // Shared Android scenes use the Apple app’s copies of React and its renderers.
+    dedupe: ["react", "react-dom", "ogl", "three", "vgpu", "virtual-webgl"],
   },
   build: {
     target: "safari16.4",

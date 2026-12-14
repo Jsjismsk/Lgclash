@@ -6,7 +6,6 @@ import { localizeError } from "@/i18n/errors"
 import { defaultCursorEffect, type CursorEffect } from "@/effects/cursors/catalog"
 import { defaultColors } from "@/effects/palette/theme"
 import type { ProfileOverrides } from "@/profileOverrides"
-import type { ArtImages, DashboardArt } from "@/effects/illustrations/artwork"
 
 export const appVersion = appPackage.version
 
@@ -52,8 +51,6 @@ export interface Preferences {
   appearance: "system" | "light" | "dark"
   language: Language
   background: BackgroundID
-  dashboardArt: DashboardArt
-  artImages: ArtImages
   cursor: CursorEffect
   glassTransparency: number
   colors: string[]
@@ -125,8 +122,6 @@ export const defaultPreferences: Preferences = {
   appearance: "system",
   language: "zh-CN",
   background: "SoftAurora",
-  dashboardArt: "halftone",
-  artImages: {},
   cursor: defaultCursorEffect,
   glassTransparency: 62,
   colors: defaultColors,
@@ -252,9 +247,16 @@ export const runtime = {
     : Promise.resolve({ platform: "web", running: false, version: appVersion }),
 
   async loadData(): Promise<AppData | null> {
-    if (handler()) return invoke("loadData")
-    const saved = localStorage.getItem(webDataKey)
-    return saved ? JSON.parse(saved) as AppData : null
+    const saved = handler()
+      ? await invoke<AppData | null>("loadData")
+      : JSON.parse(localStorage.getItem(webDataKey) ?? "null") as AppData | null
+    if (!saved) return null
+
+    // Leave retired dashboard choices and uploaded images out of future saves.
+    const preferences: Preferences & { dashboardArt?: unknown; artImages?: unknown } = { ...saved.preferences }
+    delete preferences.dashboardArt
+    delete preferences.artImages
+    return { ...saved, preferences }
   },
 
   async saveData(data: AppData): Promise<void> {

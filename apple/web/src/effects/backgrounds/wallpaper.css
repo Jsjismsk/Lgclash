@@ -163,11 +163,23 @@
   background: var(--background);
 }
 
-.wallpaper-tile-image img {
+.wallpaper-thumbnail,
+.wallpaper-live-preview {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wallpaper-live-preview > *,
+.wallpaper-frozen-preview > canvas {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+}
+
+.wallpaper-frozen-preview * {
+  animation-play-state: paused !important;
+  transition-property: none !important;
 }
 
 .wallpaper-tile-check {
@@ -211,6 +223,6 @@
   .wallpaper-tile:hover:not(:disabled) { transform: none; }
 }
 
-.wallpaper-tile-image img, .wallpaper-still {
+.wallpaper-still {
   filter: hue-rotate(var(--wallpaper-hue, 0deg));
 }

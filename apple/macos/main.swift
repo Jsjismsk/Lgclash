@@ -90,7 +90,7 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         panel.title = localized("选择文件", "Choose File")
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.allowedContentTypes = [.yaml, .json, .plainText, .image, .gzip]
+        panel.allowedContentTypes = [.yaml, .json, .plainText, .gzip]
             + ["age", "asc", "zlib"].compactMap { UTType(filenameExtension: $0) }
         panel.beginSheetModal(for: window) { result in
             completionHandler(result == .OK ? panel.urls : nil)

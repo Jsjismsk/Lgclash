@@ -3,7 +3,7 @@
   background: var(--glass-surface);
   border-color: var(--glass-hairline);
   box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(var(--glass-blur)) saturate(1.35);
+  backdrop-filter: blur(var(--glass-blur)) saturate(calc(1 + var(--glass-density) * .85));
 }
 .glass-settings { display: grid; grid-template-columns: minmax(165px, .85fr) minmax(205px, 1.15fr); align-items: center; }
 .glass-setting-range { display: flex; align-items: flex-end; gap: 17px; min-width: 0; }
@@ -12,64 +12,10 @@
 .appearance-title { display: flex; align-items: center; gap: .5rem; }
 .appearance-title svg { width: 17px; height: 17px; color: var(--primary); }
 
-.instrument-editor {
-  display: grid;
-  grid-template-columns: minmax(225px, 1fr) minmax(330px, 1.15fr);
-  align-items: stretch;
-  gap: 17px;
-  padding: 0 17px;
-}
-.instrument-preview {
-  isolation: isolate;
-  position: relative;
-  display: grid;
-  align-items: end;
-  min-height: 220px;
-  overflow: hidden;
-  border: 1px solid #7e65915f;
-  border-radius: 15px;
-  background: radial-gradient(ellipse at 53% 48%, #342346, #181120 85%);
-  color: #f2e7ff;
-}
-.instrument-preview-shader { position: absolute; inset: 0; }
-.instrument-preview[data-art="strands"] .instrument-preview-shader {
-  inset: 0 auto 0 50%;
-  translate: -50%;
-  width: min(100%, 290px);
-}
-.instrument-preview-label {
-  position: relative;
-  justify-self: start;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 10px;
-  padding: 6px 9px;
-  border: 1px solid #ceaff546;
-  border-radius: 999px;
-  background: color-mix(in srgb, #181120 calc(55% + var(--glass-density) * 37%), transparent);
-  font-size: 11px;
-  font-weight: 550;
-  pointer-events: none;
-}
-.instrument-editor-controls { display: grid; gap: 13px; align-content: center; }
-.instrument-art-tabs { max-width: 100%; }
-.instrument-art-track { max-width: 100%; display: flex; flex-wrap: wrap; }
-.instrument-upload { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
-.appearance-error { margin: 10px 0 0; font-size: 12px; color: var(--destructive); }
+.appearance-error { margin: 0; font-size: 12px; color: var(--destructive); }
 .cursor-picker { align-items: center; justify-content: space-between; gap: 13px; }
 .cursor-select { min-width: min(45%, 190px); }
 .appearance-status { margin: 0; display: flex; gap: 6px; align-items: center; color: var(--muted-foreground); font-size: 12px; }
-
-@media (max-width: 960px) {
-  .instrument-editor { grid-template-columns: minmax(0, 1fr); }
-  .instrument-editor-controls > * { padding-inline: 0; }
-}
-@media (max-width: 460px) {
-  .instrument-editor { padding-inline: 12px; }
-  .instrument-preview { min-height: 172px; }
-  .instrument-art-track > button { padding-inline: 9px; }
-}
 
 @media (max-width: 550px) {
   .glass-settings { display: flex; flex-direction: column; align-items: stretch; }

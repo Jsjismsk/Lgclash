@@ -83,6 +83,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     const root = document.documentElement
     root.classList.toggle("dark", dark)
     root.style.setProperty("--glass-density", String(1 - glassTransparency / 100))
+    root.toggleAttribute("data-glass-transparent", glassTransparency === 100)
   }, [dark, glassTransparency])
   useEffect(() => {
     if (!ready || pending || glassDraft === undefined || glassDraft === preferences.glassTransparency) return
@@ -132,13 +133,12 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         pending={pending}
         ready={ready}
         mode={preferences.mode}
-        art={preferences.dashboardArt}
         colors={preferences.colors}
         tun={preferences.tun}
         onTunChange={(tun) => report(savePreferences({ ...preferences, tun }))}
         dark={dark}
-        artImage={preferences.dashboardArt === "strands" ? undefined : preferences.artImages[preferences.dashboardArt]}
-        onAppearance={() => navigate("appearance")}
+        systemProxy={preferences.systemProxy}
+        onSystemProxyChange={(systemProxy) => report(savePreferences({ ...preferences, systemProxy }))}
         onToggle={() => report(status.running ? workspace.stop() : workspace.start())}
         onMode={(mode) => report(workspace.setMode(mode))}
         onProfiles={() => navigate("profiles")}

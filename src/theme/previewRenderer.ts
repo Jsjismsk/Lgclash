@@ -103,17 +103,28 @@ export class PreviewRenderer {
 
   // React Bits obtains its context in a passive effect. Route only this
   // thumbnail's canvas to the shared renderer before that effect runs.
-  attach(canvas: HTMLCanvasElement) {
+  attach(canvas: HTMLCanvasElement, { shared = true, captureFrame = false } = {}) {
     const native = HTMLCanvasElement.prototype.getContext;
+    let independent: WebGLRenderingContext | WebGL2RenderingContext | null = null;
     Object.defineProperty(canvas, "getContext", {
       configurable: true,
-      value: (kind: string, options?: WebGLContextAttributes) =>
-        kind === "webgl2" ? this.context(canvas, options) : native.call(canvas, kind, options),
+      value: (kind: string, options?: WebGLContextAttributes) => {
+        if (kind === "webgl2" && shared) return this.context(canvas, options);
+        if (kind === "webgl2" || kind === "webgl" || kind === "experimental-webgl") {
+          const attributes = captureFrame ? { ...options, preserveDrawingBuffer: true } : options;
+          independent = native.call(canvas, kind, attributes) as typeof independent;
+          return independent;
+        }
+        return native.call(canvas, kind, options);
+      },
     });
     return () => {
       if (canvas.isConnected) return;
       this.contexts.get(canvas)?.dispose();
       this.contexts.delete(canvas);
+      if (independent && !independent.isContextLost()) {
+        independent.getExtension("WEBGL_lose_context")?.loseContext();
+      }
       Reflect.deleteProperty(canvas, "getContext");
     };
   }

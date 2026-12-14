@@ -1,17 +1,22 @@
-import { Network } from "lucide-react"
+import { Laptop, Network, type LucideIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Switch } from "@/components/liquid-glass/controls/Switch"
 import { useI18n } from "@/i18n"
 
-export function TunModeControl({ checked, active, disabled, running, color, onChange }: {
+type ModeControlProps = {
   checked: boolean
   active: boolean
   disabled?: boolean
   running: boolean
   color?: string
   onChange: (checked: boolean) => void | Promise<boolean>
+}
+
+function NetworkSwitch({ checked, disabled, color, onChange, label, detail, icon: Icon }: Pick<ModeControlProps, "checked" | "disabled" | "color" | "onChange"> & {
+  label: string
+  detail: string
+  icon: LucideIcon
 }) {
-  const { t } = useI18n()
   const control = useRef<HTMLDivElement>(null)
   const restoreFocus = useRef(false)
   const [revision, setRevision] = useState(0)
@@ -34,16 +39,9 @@ export function TunModeControl({ checked, active, disabled, running, color, onCh
     setRevision((current) => current + 1)
   }
 
-  const label = t("TUN 模式", "TUN mode")
-  const detail = active
-    ? t("虚拟网卡正在接管流量", "Virtual network interface is active")
-    : checked && !running
-      ? t("下次连接时请求管理员授权", "Asks for admin authorization on connect")
-      : t("通过虚拟网卡接管流量", "Route traffic through a virtual interface")
-
   return (
     <div className="tun-control">
-      <Network size={17} aria-hidden="true" />
+      <Icon size={17} aria-hidden="true" />
       <div className="tun-control-caption">
         <strong>{label}</strong>
         <span>{detail}</span>
@@ -58,4 +56,24 @@ export function TunModeControl({ checked, active, disabled, running, color, onCh
       </div>
     </div>
   )
+}
+
+export function TunModeControl({ active, running, ...props }: ModeControlProps) {
+  const { t } = useI18n()
+  const detail = active
+    ? t("虚拟网卡正在接管流量", "Virtual network interface is active")
+    : props.checked && !running
+      ? t("下次连接时请求管理员授权", "Asks for admin authorization on connect")
+      : t("通过虚拟网卡接管流量", "Route traffic through a virtual interface")
+  return <NetworkSwitch {...props} label={t("TUN 模式", "TUN mode")} detail={detail} icon={Network} />
+}
+
+export function SystemProxyControl({ active, running, ...props }: ModeControlProps) {
+  const { t } = useI18n()
+  const detail = active
+    ? t("macOS 系统代理已启用", "The macOS system proxy is active")
+    : props.checked && !running
+      ? t("连接时启用系统代理", "Enables system proxy on connect")
+      : t("接管遵循系统代理的应用", "Routes apps that use the system proxy")
+  return <NetworkSwitch {...props} label={t("系统代理", "System proxy")} detail={detail} icon={Laptop} />
 }

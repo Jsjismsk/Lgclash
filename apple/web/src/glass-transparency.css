@@ -1,0 +1,116 @@
+/* Only glass optics disappear at the endpoint. The controls keep their layout,
+   focus rings and foreground labels, and artwork keeps its own opacity. */
+:root[data-glass-transparent] :where(
+  [data-glass-host], [data-glass-highlight], [data-glass-pick],
+  [data-slot="alert"], [data-slot="badge"], [data-slot="button"], [data-slot="card"],
+  [data-slot="select-content"], [data-slot="select-item"], [data-slot="select-trigger"],
+  [data-slot="input"], [data-slot="textarea"], [data-slot="separator"],
+  [data-slot="switch"], [data-slot="switch-thumb"], [data-slot="tabs-list"], [data-slot="tabs-trigger"],
+  [data-slot="empty-icon"], [data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"],
+  .apple-glass-field, .apple-reading-pane, .profile-workbench-switch,
+  .wallpaper-tile, .wallpaper-preview-label, .profile-icon,
+  .mobile-nav button, .mobile-nav a, .mobile-tools a
+) {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-glass-transparent] :where(
+  [data-glass-host] > canvas[aria-hidden],
+  [role="switch"] > canvas[aria-hidden],
+  [data-slot="slider-track"] > canvas[aria-hidden]
+) { opacity: 0 !important; }
+
+:root[data-glass-transparent] [data-glass-host] > :where(
+  span[aria-hidden][style*="z-index: -2"],
+  span[aria-hidden][class*="-z-[3]"]
+) { box-shadow: none !important; }
+
+:root[data-glass-transparent] :where(
+  [data-glass-skip][style*="--glass-dialog-dim"],
+  [data-slot="toast-region"] [style*="backdrop-filter"]
+) {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-glass-transparent] :is(dialog, [popover])::backdrop {
+  background: transparent;
+}
+
+:root[data-glass-transparent] :where([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+:root[data-glass-transparent] .state-pill i { box-shadow: none; }
+
+:root[data-glass-transparent] input[type="file"]::file-selector-button {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+:root[data-glass-transparent] :where(
+  [data-glass-host][data-glass-tone],
+  [data-glass-pick].text-white,
+  [data-glass-host].text-primary-foreground,
+  [data-glass-host].text-glass-primary-foreground,
+  [data-slot="button"].text-primary-foreground,
+  [data-slot="badge"].text-primary-foreground
+) { color: var(--foreground); }
+
+:root[data-glass-transparent] :where(
+  [role="radio"][aria-checked="true"],
+  [role="tab"][aria-selected="true"]
+) {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+:root[data-glass-transparent] .palette-swatch { box-shadow: none; }
+:root[data-glass-transparent] .palette-swatch[aria-pressed="true"] {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Minimal value marks replace the slider and switch's material geometry, so
+   maximum transparency still leaves their current values readable. */
+:root[data-glass-transparent] [data-slot="slider-thumb"]::after {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 2px;
+  height: 11px;
+  border-radius: 1px;
+  background: var(--foreground);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+:root[data-glass-transparent] [role="switch"]:is([data-slot="switch"], :has(> canvas[aria-hidden]))::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 25%;
+  width: 8px;
+  height: 0;
+  border-block-end: 2px solid var(--muted-foreground);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+:root[data-glass-transparent] [role="switch"][aria-checked="true"]:is([data-slot="switch"], :has(> canvas[aria-hidden]))::after {
+  inset-inline-start: 70%;
+  width: 6px;
+  height: 10px;
+  border-block-end-color: var(--primary);
+  border-inline-end: 2px solid var(--primary);
+  rotate: 45deg;
+  translate: -50% -65%;
+}

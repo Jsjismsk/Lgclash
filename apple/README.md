@@ -8,9 +8,9 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 ## 外观
 
-从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览仪表与动态背景共用画布上的空间，连接状态、流量与路由控件浮在背景上。仪表可切换 Halftone Reveal、Dither Veil 和 Strands。前两种分别保存自选图片，也可以恢复内置示例。图片保存在本机，示例可离线播放。照片仪表使用完整图片比例，适配不同尺寸。外观页可以创建 1–7 色的主题配色，第一位为主色，应用的玻璃材质、光标、仪表、动态背景、流量图和通知会随之更新。设置页可以随时切换简体中文或 English。
+从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览使用 Strands 光球显示连接状态，并将流量、网络设置与代理模式分区排列。外观页可以创建 1–7 色的主题配色，第一位为主色，应用的玻璃材质、光标、仪表、动态背景、流量图和通知会随之更新。设置页可以随时切换简体中文或 English。
 
-动态背景收录 67 款可无素材运行的 React Bits 效果。光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair，页面、弹窗及菜单均显示所选自定义指针。原生文件选择器由 macOS 管理。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+动态背景收录 67 款可无素材运行的 React Bits 效果，预览缩略图使用当前选择的配色渲染。光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair，页面、弹窗及菜单均显示所选自定义指针。原生文件选择器由 macOS 管理。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
 
 ## 代理与配置
 

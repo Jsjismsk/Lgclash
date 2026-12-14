@@ -1,12 +1,14 @@
 import { Check, Search } from "lucide-react"
-import { memo, useId, useState } from "react"
+import { memo, useEffect, useId, useRef, useState } from "react"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useI18n } from "@/i18n"
 import { backgroundLabels, effects, type Effect } from "../../../../../src/theme/backgroundCatalog"
-import { backgroundFrame, WallpaperScene } from "./scene"
+import { PreviewRenderer } from "../../../../../src/theme/previewRenderer"
+import { useReducedMotion, WallpaperScene } from "./scene"
+import { WallpaperThumbnail } from "./Thumbnail"
 import "./wallpaper.css"
 
 export type BackgroundID = Effect | "solid"
@@ -53,6 +55,13 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const labelFor = (item: BackgroundID) => item === "solid" ? t("纯色", "Solid color") : t(backgroundLabels[item], englishName(item))
   const searchId = useId()
   const [search, setSearch] = useState("")
+  const [renderer] = useState(() => new PreviewRenderer())
+  const gallery = useRef<HTMLDivElement>(null)
+  const reduced = useReducedMotion()
+  useEffect(() => {
+    const host = gallery.current
+    return () => queueMicrotask(() => { if (!host?.isConnected) renderer.destroy() })
+  }, [renderer])
   const name = selectedBackground(value)
   const query = search.trim().toLowerCase()
   const options = backgrounds.filter((item) => matches(query, item))
@@ -63,10 +72,10 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
         <CardTitle>{t("动态背景", "Animated backgrounds")}</CardTitle>
         <CardDescription>{t(`${effects.length} 款 React Bits 背景`, `${effects.length} React Bits backgrounds`)}</CardDescription>
       </CardHeader>
-      <CardContent className="wallpaper-picker-content">
+      <CardContent ref={gallery} className="wallpaper-picker-content">
         <div className="wallpaper-preview" aria-hidden="true">
           <div className="wallpaper-preview-image">
-            {name === "solid" ? <span className="wallpaper-solid" /> : <WallpaperScene name={name} dark={dark} colors={colors} />}
+            {name === "solid" ? <span className="wallpaper-solid" /> : <WallpaperThumbnail key={name} name={name} dark={dark} colors={colors} renderer={renderer} reduced={reduced} />}
           </div>
           <div className="wallpaper-preview-label">
             <span>{name === "solid" ? labelFor(name) : englishName(name)}</span>
@@ -88,7 +97,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
                 aria-pressed={active} disabled={disabled} onClick={() => onChange(item)}>
                 <span className="wallpaper-tile-image">
                   {item === "solid" ? <span className="wallpaper-solid" /> :
-                    <img src={backgroundFrame(item, dark)} alt="" loading="lazy" decoding="async" />}
+                    <WallpaperThumbnail name={item} dark={dark} colors={colors} renderer={renderer} reduced={reduced} />}
                   {active && <span className="wallpaper-tile-check"><Check size={14} aria-hidden="true" /></span>}
                 </span>
                 <span className="wallpaper-tile-name">{labelFor(item)}</span>

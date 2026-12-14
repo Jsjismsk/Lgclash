@@ -1,11 +1,10 @@
-import { useEffect, useState, type CSSProperties } from "react"
+import { useEffect, useId, useState, type ReactNode } from "react"
 import {
   Activity, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, AudioLines, Clock3,
-  FileText, GitBranch, Globe2, Power, Shield, Unplug, WandSparkles,
+  FileText, GitBranch, Globe2, Power, Server, Shield, Unplug,
 } from "lucide-react"
-import { TunModeControl } from "@/components/TunModeControl"
+import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { Illustration } from "@/effects/illustrations/Illustration"
-import type { DashboardArt } from "@/effects/illustrations/artwork"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
@@ -146,20 +145,24 @@ function TrafficMetric({ down, speed, total }: { down?: boolean; speed: number; 
   )
 }
 
-function usePhotoAspect(art: DashboardArt, image?: string) {
-  const [loaded, setLoaded] = useState<{ source: string; aspect: number }>()
-  useEffect(() => {
-    if (!image) return
-    const source = new Image()
-    source.onload = () => {
-      if (source.naturalWidth && source.naturalHeight) {
-        setLoaded({ source: image, aspect: source.naturalWidth / source.naturalHeight })
-      }
-    }
-    source.src = image
-    return () => { source.onload = null }
-  }, [image])
-  return loaded && loaded.source === image ? loaded.aspect : art === "dither" ? 1400 / 1939 : 2 / 3
+function DashboardPanel({ title, icon, children, className, detail }: {
+  title: string
+  icon: ReactNode
+  children: ReactNode
+  className?: string
+  detail?: ReactNode
+}) {
+  const heading = useId()
+  return (
+    <section className={cn("dashboard-panel", className)} aria-labelledby={heading} data-glass-host="">
+      <GlassLayer material="clear" tint={0.32} blur={13} live swell={false} pull={false} />
+      <header className="panel-heading">
+        <div className="panel-title">{icon}<h2 id={heading}>{title}</h2></div>
+        {detail && <span className="dashboard-panel-detail">{detail}</span>}
+      </header>
+      <div className="panel-body">{children}</div>
+    </section>
+  )
 }
 
 interface DashboardProps {
@@ -168,38 +171,40 @@ interface DashboardProps {
   mode: Mode
   pending: null | "start" | "stop" | "change"
   ready: boolean
-  art: DashboardArt
   colors: string[]
   tun: boolean
   onTunChange: (enabled: boolean) => Promise<boolean>
+  systemProxy: boolean
+  onSystemProxyChange: (enabled: boolean) => Promise<boolean>
   dark: boolean
-  artImage?: string
-  onAppearance: () => void
   onToggle: () => void
   onMode: (mode: Mode) => void
   onProfiles: () => void
 }
 
-export function Dashboard({ status, profile, mode, pending, ready, art, dark, artImage, colors, tun, onTunChange, onAppearance, onToggle, onMode, onProfiles }: DashboardProps) {
+export function Dashboard({
+  status, profile, mode, pending, ready, dark, colors, tun, onTunChange,
+  systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles,
+}: DashboardProps) {
   const { t } = useI18n()
   const { running, startedAt, platform } = status
-  const photoAspect = usePhotoAspect(art, artImage)
   const samples = useTraffic(running, startedAt)
   const latest = samples.at(-1) ?? emptySample
   const interim = pending === "start" || pending === "stop"
+  const busy = !ready || Boolean(pending)
   const stateLabel = pending === "start" ? t("正在连接", "Connecting") : pending === "stop" ? t("正在断开", "Disconnecting") : running ? t("已连接", "Connected") : t("尚未连接", "Disconnected")
   const description = running
-    ? (status.tun || platform === "ios"
+    ? status.tun || platform === "ios"
       ? t("设备流量由虚拟网卡接管。", "Device traffic is routed through the tunnel.")
       : status.systemProxy
         ? t("系统代理已启用。", "System proxy is enabled.")
-        : t("本地 HTTP / SOCKS 代理正在运行。", "The local HTTP / SOCKS proxy is running."))
+        : t("本地 HTTP / SOCKS 代理正在运行。", "The local HTTP / SOCKS proxy is running.")
     : profile ? t("当前配置已就绪，可以开始连接。", "The active profile is ready to connect.") : t("导入 Clash 配置后即可开始连接。", "Import a Clash profile to get started.")
   const action = !profile && !running ? t("导入配置", "Import profile") : running ? t("断开连接", "Disconnect") : t("开始连接", "Connect")
 
   return (
     <div className="dashboard">
-      <section className="connection-hero" data-art={art} aria-labelledby="connection-state">
+      <section className="connection-hero" aria-labelledby="connection-state">
         <div className="hero-content">
           <div className="hero-kicker"><Shield size={15} aria-hidden="true" /> {t("代理连接", "Proxy connection")}</div>
           <h2 id="connection-state" aria-live="polite">{stateLabel}</h2>
@@ -210,7 +215,7 @@ export function Dashboard({ status, profile, mode, pending, ready, art, dark, ar
               size="lg"
               className={cn("hero-button", running ? "bg-glass-control text-foreground" : "bg-glass-primary text-glass-primary-foreground")}
               onClick={!profile && !running ? onProfiles : onToggle}
-              disabled={!ready || Boolean(pending) || Boolean(profile && platform === "web")}
+              disabled={busy || Boolean(profile && platform === "web")}
               icon={!profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
               iconPosition="start"
             >
@@ -219,64 +224,65 @@ export function Dashboard({ status, profile, mode, pending, ready, art, dark, ar
             <span className="hero-uptime"><Clock3 size={16} aria-hidden="true" /><Uptime startedAt={running ? startedAt : undefined} /></span>
           </div>
         </div>
-        <div className={cn("hero-art", art !== "strands" && "hero-art-photo")} key={art} aria-hidden="true"
-          style={art !== "strands" ? { "--art-aspect": photoAspect } as CSSProperties : undefined}>
-          {art === "strands" && <div className="hero-ticks" />}
-          <Illustration art={art} image={artImage} colors={colors} connected={running} surface={dark ? "dark" : "light"} />
+        <div className="hero-art" aria-hidden="true">
+          <div className="hero-ticks" />
+          <Illustration colors={colors} connected={running} dark={dark} />
         </div>
-        <GlassButton size="md" aria-label={t("更换仪表效果", "Change dashboard effect")} title={t("更换仪表效果", "Change dashboard effect")} icon={<WandSparkles />}
-          className="hero-art-control w-10 px-0! bg-glass-control text-foreground" material="tinted" onClick={onAppearance} />
       </section>
 
       <div className="dashboard-panels">
-        <section className="dashboard-panel" aria-labelledby="traffic-heading">
-          <header className="panel-heading">
-            <div className="panel-title"><Activity size={17} aria-hidden="true" /><h2 id="traffic-heading">{t("实时流量", "Live traffic")}</h2></div>
-            <span className="traffic-legend" aria-label={t("下载与上传图例", "Download and upload legend")}><i /> {t("下载", "Download")} <i /> {t("上传", "Upload")}</span>
-          </header>
+        <DashboardPanel title={t("网络设置", "Network settings")} icon={<Server size={18} aria-hidden="true" />}
+          detail={running && status.mixedPort ? `127.0.0.1:${status.mixedPort}` : undefined}>
+          {(platform === "macos" || platform === "web") && (
+            <div className="dashboard-network">
+              <SystemProxyControl checked={systemProxy} active={Boolean(status.systemProxy)} running={running} color={colors[0]}
+                disabled={busy || platform === "web"} onChange={onSystemProxyChange} />
+              <TunModeControl checked={tun} active={Boolean(status.tun)} running={running} color={colors[0]}
+                disabled={busy || platform === "web"} onChange={onTunChange} />
+            </div>
+          )}
+          {platform === "ios" && (
+            <p className="panel-note">{t("连接时通过系统 VPN 接管流量。", "Routes traffic through the system VPN while connected.")}</p>
+          )}
+        </DashboardPanel>
+
+        <DashboardPanel title={t("代理模式", "Proxy mode")} icon={<GitBranch size={18} aria-hidden="true" />} className="proxy-mode-panel">
+          <div className="mode-config" aria-busy={pending === "change"}>
+            <GlassTabs
+              aria-label={t("代理模式", "Proxy mode")}
+              value={mode}
+              options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
+              onValueChange={(value) => { if (!busy && value !== mode) onMode(value) }}
+              className="mode-tabs"
+              highlightClassName="bg-glass-highlight"
+            />
+            <p className="panel-note">{t(modeDescription[mode][0], modeDescription[mode][1])}</p>
+          </div>
+          <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
+            <GlassLayer material="clear" tint={0.18} blur={12} live />
+            <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
+            <span className="profile-link-text">
+              <span>{t("当前配置", "Active profile")}</span>
+              <strong>{profile?.name ?? t("未选择配置", "No profile selected")}</strong>
+            </span>
+            <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
+          </button>
+        </DashboardPanel>
+      </div>
+
+      <section className="dashboard-traffic" aria-labelledby="traffic-heading">
+        <header className="panel-heading">
+          <div className="panel-title"><Activity size={18} aria-hidden="true" /><h2 id="traffic-heading">{t("实时流量", "Live traffic")}</h2></div>
+          <span className="traffic-legend" aria-label={t("下载与上传图例", "Download and upload legend")}><i /> {t("下载", "Download")} <i /> {t("上传", "Upload")}</span>
+        </header>
+        <div className="dashboard-traffic-body">
           <div className="traffic-metrics">
             <TrafficMetric down speed={latest.down} total={latest.downloaded} />
             <TrafficMetric speed={latest.up} total={latest.uploaded} />
           </div>
           <TrafficChart samples={samples} running={running} />
-        </section>
-
-        <section className="dashboard-panel" aria-labelledby="routing-heading">
-          <header className="panel-heading">
-            <div className="panel-title"><GitBranch size={17} aria-hidden="true" /><h2 id="routing-heading">{t("路由与配置", "Routing and profile")}</h2></div>
-            {platform === "macos" && status.mixedPort && running && (
-              <span className="panel-detail tabular-nums">127.0.0.1:{status.mixedPort}</span>
-            )}
-          </header>
-          <div className="routing-content">
-            {platform === "macos" && (
-              <TunModeControl checked={tun} active={Boolean(status.tun)} running={running} color={colors[0]}
-                disabled={!ready || Boolean(pending)} onChange={onTunChange} />
-            )}
-            <div className="mode-config" aria-busy={pending === "change"}>
-              <span className="row-label">{t("代理模式", "Proxy mode")}</span>
-              <GlassTabs
-                aria-label={t("代理模式", "Proxy mode")}
-                value={mode}
-                options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
-                onValueChange={(value) => { if (ready && !pending && value !== mode) onMode(value) }}
-                className="mode-tabs"
-                highlightClassName="bg-glass-highlight"
-              />
-              <p>{t(modeDescription[mode][0], modeDescription[mode][1])}</p>
-            </div>
-            <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
-              <GlassLayer material="clear" tint={0.18} blur={12} live />
-              <span className="profile-icon"><FileText size={17} /></span>
-              <span className="profile-link-text">
-                <span>{t("当前配置", "Active profile")}</span>
-                <strong>{profile?.name ?? t("未选择配置", "No profile selected")}</strong>
-              </span>
-              <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
-            </button>
-          </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </div>
   )
 }

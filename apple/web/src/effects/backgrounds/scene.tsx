@@ -72,7 +72,7 @@ class SceneBoundary extends Component<SceneProps, { failed: boolean }> {
   }
 }
 
-function useReducedMotion() {
+export function useReducedMotion() {
   const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches)
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)")
