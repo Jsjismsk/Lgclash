@@ -25,7 +25,7 @@ type concordRPC struct {
 	conn            *net.TCPConn
 	process         *os.Process
 	finished        chan struct{}
-	exitErr         error
+	lease           *net.UnixConn
 	nextID          int
 	logs            uint64
 	privileged      bool
@@ -41,10 +41,10 @@ type rpcMessage struct {
 }
 
 func openConcord(binary string) (*concordRPC, error) {
-	return openConcordSession(context.Background(), binary, "", false)
+	return openConcordSession(context.Background(), binary, false)
 }
 
-func openConcordSession(ctx context.Context, binary, manifest string, tun bool) (*concordRPC, error) {
+func openConcordSession(ctx context.Context, binary string, tun bool) (*concordRPC, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func openConcordSession(ctx context.Context, binary, manifest string, tun bool) 
 	defer listener.Close()
 	timeout := 5 * time.Second
 	if tun {
-		timeout = tunAuthorizationTimeout
+		timeout = 10 * time.Second
 	}
 	if err := listener.SetDeadline(time.Now().Add(timeout)); err != nil {
 		return nil, err
@@ -64,32 +64,31 @@ func openConcordSession(ctx context.Context, binary, manifest string, tun bool) 
 	var key [16]byte
 	rand.Read(key[:])
 	token := hex.EncodeToString(key[:])
-	address := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
-	var task *exec.Cmd
+	port := listener.Addr().(*net.TCPAddr).Port
+	rpc := &concordRPC{finished: make(chan struct{}), shutdownTimeout: time.Second}
 	if tun {
-		var removeInput func()
-		task, removeInput, err = requestTUN(binary, manifest, address, token)
+		rpc.lease, err = requestTUN(ctx, port, token)
 		if err != nil {
 			return nil, err
 		}
-		defer removeInput()
-		task.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LANG=en_US.UTF-8"}
+		rpc.shutdownTimeout = 9 * time.Second
+		go func() {
+			_, _ = io.Copy(io.Discard, rpc.lease)
+			close(rpc.finished)
+		}()
 	} else {
-		task = exec.Command(binary, address)
+		task := exec.Command(binary, strconv.Itoa(port))
 		task.Stdin = strings.NewReader(token + "\n")
 		task.Env = childEnvironment()
+		if err := task.Start(); err != nil {
+			return nil, err
+		}
+		rpc.process = task.Process
+		go func() {
+			_ = task.Wait()
+			close(rpc.finished)
+		}()
 	}
-	if err := task.Start(); err != nil {
-		return nil, err
-	}
-	rpc := &concordRPC{process: task.Process, finished: make(chan struct{}), shutdownTimeout: time.Second}
-	if tun {
-		rpc.shutdownTimeout = 12 * time.Second
-	}
-	go func() {
-		rpc.exitErr = task.Wait()
-		close(rpc.finished)
-	}()
 	accepted := make(chan struct{})
 	defer close(accepted)
 	go func() {
@@ -105,7 +104,7 @@ func openConcordSession(ctx context.Context, binary, manifest string, tun bool) 
 	if err != nil {
 		rpc.close()
 		if tun && ctx.Err() == nil {
-			return nil, errors.New("TUN 管理员授权已取消，或 Concord 无法以授权权限启动。")
+			return nil, errors.New("TUN 服务未响应，请断开其他会话或在设置中修复服务。")
 		}
 		return nil, err
 	}
@@ -120,6 +119,7 @@ func childEnvironment() []string {
 	result := make([]string, 0, len(os.Environ()))
 	for _, value := range os.Environ() {
 		if !strings.HasPrefix(value, "LGCLASH_CONTROLLER_SECRET=") &&
+			!strings.HasPrefix(value, "LGCLASH_SELECTION_FILE=") &&
 			!strings.HasPrefix(value, "LGCLASH_SUBSCRIPTION_AGE_KEY=") &&
 			!strings.HasPrefix(value, "CONCORD_DEBUG=") {
 			result = append(result, value)
@@ -132,9 +132,16 @@ func (rpc *concordRPC) close() {
 	if rpc.conn != nil {
 		_ = rpc.conn.Close()
 	}
+	if rpc.lease != nil {
+		_ = rpc.lease.CloseWrite()
+		defer rpc.lease.Close()
+	}
 	select {
 	case <-rpc.finished:
 	case <-time.After(rpc.shutdownTimeout):
+		if rpc.process == nil {
+			return
+		}
 		_ = rpc.process.Kill()
 		select {
 		case <-rpc.finished:
@@ -285,4 +292,55 @@ func (rpc *concordRPC) receive(message rpcMessage) error {
 		emit(event{Kind: "log", Level: line.Level, Message: line.Text, Time: line.Time})
 	}
 	return rpc.request(0, "$/credit", map[string]uint64{"sub": batch.Sub, "n": 1})
+}
+
+func (p routePlan) shouldProbe(mode string) bool {
+	return p.autoGroup != "" && len(p.candidates) > 0 && (mode == "rule" || mode == "global" && p.picks["GLOBAL"] == p.autoGroup)
+}
+
+// Ask the core to probe at most three eligible nodes concurrently. Only
+// automatic choices take this path. A manual selection always wins, including
+// DIRECT. Outstanding bounded tests can finish after the first success.
+func (rpc *concordRPC) selectReachable(plan routePlan, url string) (bool, error) {
+	pending := make(map[int]string, len(plan.candidates))
+	for _, name := range plan.candidates {
+		rpc.nextID++
+		pending[rpc.nextID] = name
+		if err := rpc.request(rpc.nextID, "delay.test", map[string]any{
+			"proxy": name, "url": url, "timeout": 3000, "expected": "204",
+		}); err != nil {
+			return false, err
+		}
+	}
+	if err := rpc.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		return false, err
+	}
+	defer rpc.conn.SetReadDeadline(time.Time{})
+	for len(pending) > 0 {
+		msg, err := rpc.read()
+		if err != nil {
+			return false, err
+		}
+		name, matched := pending[msg.ID]
+		if !matched {
+			if err := rpc.receive(msg); err != nil {
+				return false, err
+			}
+			continue
+		}
+		delete(pending, msg.ID)
+		var result struct {
+			Value int `json:"value"`
+		}
+		if json.Unmarshal(msg.Result, &result) != nil || result.Value <= 0 {
+			continue
+		}
+		if name != plan.picks[plan.autoGroup] {
+			if err := rpc.call("proxy.select", map[string]string{"group": plan.autoGroup, "proxy": name}, nil); err != nil {
+				return false, err
+			}
+		}
+		return true, nil
+	}
+	return false, nil
 }

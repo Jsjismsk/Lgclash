@@ -3,7 +3,6 @@ import {
   Activity, CircleAlert, Command, FileText, GitBranch, LayoutGrid,
   ListChecks, ScrollText, Settings2, Ellipsis, ChevronRight, Sparkles, SlidersHorizontal,
 } from "lucide-react"
-import appMark from "../../../src/assets/icon.webp"
 import { AppToaster } from "@/components/AppToaster"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -20,7 +19,7 @@ import {
   BreadcrumbLabel, CompactTools, ConnectionCheck, ConnectionFlap, ProfileCount,
   RouteHeading, useSidebarProximity,
 } from "@/effects/library/shell"
-import { MetallicToolbarIcon } from "@/effects/library/metallic/MetallicToolbarIcon"
+import { MetallicBrandIcon, MetallicToolbarIcon } from "@/effects/library/metallic/MetallicToolbarIcon"
 import { CursorLayer } from "@/effects/cursors/CursorLayer"
 import { I18nProvider, useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
@@ -80,6 +79,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const { visualEffects } = preferences
   const connectionLabel = pending === "start" ? t("正在连接", "Connecting")
     : pending === "stop" ? t("正在断开", "Disconnecting")
+    : status.running && status.platform === "macos" && !status.tun && !status.systemProxy ? t("仅本地", "Local")
     : status.running ? t("在线", "Online") : t("离线", "Offline")
   const feedbackStatus = status.error ? "failed" : pending === "start" || pending === "stop" ? "running" : status.running ? "done" : "pending"
   usePaletteStyles(preferences.colors, dark)
@@ -167,7 +167,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         dark={dark}
         systemProxy={preferences.systemProxy}
         onSystemProxyChange={(systemProxy) => report(savePreferences({ ...preferences, systemProxy }))}
-        onToggle={() => report(status.running ? workspace.stop() : workspace.start())}
+        localOnlyConfirmed={preferences.localOnlyConfirmed}
+        onToggle={(route) => report(status.running ? workspace.stop() : workspace.start(route))}
         onMode={(mode) => report(workspace.setMode(mode))}
         onProfiles={() => navigate("profiles")}
       />
@@ -187,14 +188,15 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         onPreviewOverrides={status.platform === "macos" ? workspace.previewOverrides : undefined}
       />
     ),
-    proxies: <ProxiesView status={status} profile={routingProfile} />,
+    proxies: <ProxiesView status={status} profile={routingProfile} mode={preferences.mode} />,
     connections: <ConnectionsView status={status} />,
     logs: <LogsView status={status} />,
     rules: <RulesView status={status} profile={routingProfile} />,
     appearance: <AppearanceView preferences={preferences} dark={dark} busy={!ready || Boolean(pending)}
       glassTransparency={glassTransparency} glassReady={ready} onGlassChange={setGlassDraft}
       onChange={(change) => savePreferences({ ...preferences, ...change })} />,
-    settings: <SettingsView status={status} preferences={data.preferences} onSave={workspace.savePreferences} />,
+    settings: <SettingsView status={status} preferences={data.preferences} onSave={workspace.savePreferences}
+      onManageTun={workspace.manageTunService} />,
   }
 
   return (
@@ -203,7 +205,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
       <AnimatedBackground value={preferences.background} dark={dark} colors={preferences.colors} />
       <aside className="desktop-sidebar">
         <a className="brand" href="#overview" aria-label={t("Lgclash 概览", "Lgclash Overview")}>
-          <img src={appMark} alt="" draggable={false} />
+          <MetallicBrandIcon color={preferences.colors[0]} dark={dark} />
           <span><AnimatedTitle text="Lgclash" effect="shiny-text" colors={preferences.colors} /></span>
         </a>
         <nav ref={desktopNav} className="desktop-navigation" aria-label={t("主导航", "Main navigation")}>
@@ -219,7 +221,10 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
       <div className="workspace">
         <header className="app-header">
           <div className="breadcrumbs"><span>Lgclash</span><ChevronRight size={14} aria-hidden="true" /><BreadcrumbLabel title={title} /></div>
-          <div className="mobile-brand"><img src={appMark} alt="" /><span>Lgclash</span></div>
+          <a className="mobile-brand" href="#overview" aria-label={t("Lgclash 概览", "Lgclash Overview")} onClick={() => setMore(false)}>
+            <MetallicBrandIcon color={preferences.colors[0]} dark={dark} />
+            <span>Lgclash</span>
+          </a>
           <div className="header-controls">
             <MicroEffect effect={feedbackStatus === "done" ? "none" : "status-mark"} status={feedbackStatus}>
               <span className={cn("state-pill", status.running && "state-online")} role="status" data-glass-host="">

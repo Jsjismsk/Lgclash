@@ -94,9 +94,23 @@ export function useWorkspace() {
     }
   }
 
+  async function prepareTunnel(preferences: Preferences) {
+    if (status.platform !== "macos" || !preferences.tun) return
+    const snapshot = await runtime.status()
+    if (snapshot.tunConflict) {
+      throw new Error(messageOf("其他代理正在使用虚拟网卡，请先关闭它的 TUN 模式。"))
+    }
+    if (snapshot.tunService === "missing") {
+      setStatus(await runtime.manageTunService(false))
+    } else if (snapshot.tunService === "repair") {
+      throw new Error(t("请先在设置中修复 TUN 服务。", "Repair the TUN service in Settings first."))
+    }
+  }
+
   async function connect(profile: Profile, preferences: Preferences) {
-    const next = await runtime.start(effectiveContent(profile), preferences)
+    const next = await runtime.start(effectiveContent(profile), preferences, profile.id)
     setStatus(next)
+    if (next.routeWarning) toast.warning(messageOf(next.routeWarning))
   }
 
   async function disconnect() {
@@ -220,11 +234,14 @@ export function useWorkspace() {
   async function savePreferences(preferences: Preferences) {
     await exclusive("change", async () => {
       const previous = data.preferences
+      if (preferences.tun || preferences.systemProxy) preferences = { ...preferences, localOnlyConfirmed: false }
       const restart = status.running && status.platform === "macos" &&
         (preferences.mixedPort !== previous.mixedPort || preferences.tun !== previous.tun)
       const changeRunningMode = status.running && preferences.mode !== previous.mode
       const changeSystemProxy = status.platform === "macos" && (status.running || status.systemProxy) &&
         preferences.systemProxy !== previous.systemProxy && preferences.systemProxy !== Boolean(status.systemProxy)
+      // Keep the current connection if installing the service is canceled.
+      if (restart) await prepareTunnel(preferences)
       try {
         if (restart && activeProfile) {
           await disconnect()
@@ -254,9 +271,24 @@ export function useWorkspace() {
 
   return {
     data, status, ready, loadError, pending, activeProfile,
-    start: () => exclusive("start", async () => {
+    manageTunService: (remove: boolean) => exclusive("change", async () => {
+      setStatus(await runtime.manageTunService(remove))
+    }),
+    start: (route?: "system" | "tun" | "local") => exclusive("start", async () => {
       if (!activeProfile) throw new Error(t("请先导入一份配置。", "Import a profile first."))
-      await connect(activeProfile, data.preferences)
+      const preferences = route ? {
+        ...data.preferences, systemProxy: route === "system", tun: route === "tun", localOnlyConfirmed: route === "local",
+      } : data.preferences
+      await prepareTunnel(preferences)
+      await connect(activeProfile, preferences)
+      if (route) {
+        try {
+          await save({ ...data, preferences })
+        } catch (error) {
+          await disconnect()
+          throw error
+        }
+      }
     }),
     stop: () => exclusive("stop", disconnect),
     setMode: (mode: Mode) => savePreferences({ ...data.preferences, mode }),

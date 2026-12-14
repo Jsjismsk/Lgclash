@@ -49,17 +49,18 @@ for architecture in $architectures; do
   "$apple_dir/macos/build-concord.sh" "$rust_target" "$build_dir/concord-$architecture"
   xcrun swiftc -O -swift-version 5 -target "${architecture}-apple-macosx13.0" \
     "$apple_dir"/macos/*.swift -o "$build_dir/Lgclash-$architecture"
-  xcrun clang -O2 -Wall -Wextra -Werror -arch "$architecture" -mmacosx-version-min=13.0 \
-    "$apple_dir/macos/tun-launcher.c" -o "$build_dir/lgclash-tun-$architecture"
   (
     cd "$repo_dir/mobile-core"
+    sources=()
+    for file in ../apple/macos/core/*.go; do
+      [[ "$file" == *_test.go ]] || sources+=("$file")
+    done
     GOOS=darwin GOARCH="$go_arch" CGO_ENABLED=0 go build -trimpath -buildvcs=false \
-      -ldflags="-s -w" -o "$build_dir/lgclash-core-$architecture" ../apple/macos/core/*.go
+      -ldflags="-s -w" -o "$build_dir/lgclash-core-$architecture" "${sources[@]}"
   )
   native_binaries+=("$build_dir/Lgclash-$architecture")
   core_binaries+=("$build_dir/lgclash-core-$architecture")
   concord_binaries+=("$build_dir/concord-$architecture")
-  tun_binaries+=("$build_dir/lgclash-tun-$architecture")
 done
 if [[ "$architecture_count" == 0 ]]; then
   echo "Specify at least one Mac architecture." >&2
@@ -68,16 +69,14 @@ elif [[ "$architecture_count" == 1 ]]; then
   cp "${native_binaries[0]}" "$contents/MacOS/Lgclash"
   cp "${core_binaries[0]}" "$contents/MacOS/lgclash-core"
   cp "${concord_binaries[0]}" "$contents/MacOS/concord"
-  cp "${tun_binaries[0]}" "$contents/MacOS/lgclash-tun"
   image_arch="$architectures"
 else
   xcrun lipo -create "${native_binaries[@]}" -output "$contents/MacOS/Lgclash"
   xcrun lipo -create "${core_binaries[@]}" -output "$contents/MacOS/lgclash-core"
   xcrun lipo -create "${concord_binaries[@]}" -output "$contents/MacOS/concord"
-  xcrun lipo -create "${tun_binaries[@]}" -output "$contents/MacOS/lgclash-tun"
   image_arch="universal"
 fi
-chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core" "$contents/MacOS/concord" "$contents/MacOS/lgclash-tun"
+chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core" "$contents/MacOS/concord"
 
 iconset="$build_dir/Lgclash.iconset"
 mkdir -p "$iconset"
@@ -112,15 +111,34 @@ cat > "$contents/Info.plist" <<PLIST
 PLIST
 
 if [[ "$signing_identity" == "-" ]]; then
-  sign_options=(--sign -)
+  sign_options=(--options runtime --sign -)
 else
   sign_options=(--timestamp --options runtime --sign "$signing_identity")
 fi
-for executable in concord lgclash-core lgclash-tun; do
+for executable in concord lgclash-core; do
   codesign --force "${sign_options[@]}" "$contents/MacOS/$executable"
 done
-# Seal the exact signed Mach-O bytes before allowing a privileged TUN launch.
-/usr/bin/shasum -a 256 "$contents/MacOS/concord" "$contents/MacOS/lgclash-tun" |
+# Validate callers by the signed code directory of the running adapter, including
+# the Intel slice when the app is running in translation on Apple silicon.
+requirement=""
+for architecture in $architectures; do
+  hash="$(codesign -d --verbose=4 --arch "$architecture" "$contents/MacOS/lgclash-core" 2>&1 |
+    awk -F= '/^CDHash=/ {print $2}')"
+  [[ "$hash" =~ ^[a-f0-9]{40}$ ]] || { echo "Missing adapter CDHash." >&2; exit 1; }
+  requirement="${requirement:+$requirement or }cdhash H\\\"$hash\\\""
+done
+for architecture in $architectures; do
+  xcrun clang -O2 -Wall -Wextra -Werror -arch "$architecture" -mmacosx-version-min=13.0 \
+    "-DCLIENT_REQUIREMENT=\"$requirement\"" "$apple_dir/macos/tun-launcher.c" -framework Security \
+    -framework CoreFoundation -o "$build_dir/lgclash-tun-$architecture"
+  tun_binaries+=("$build_dir/lgclash-tun-$architecture")
+done
+xcrun lipo -create "${tun_binaries[@]}" -output "$contents/MacOS/lgclash-tun"
+codesign --force "${sign_options[@]}" "$contents/MacOS/lgclash-tun"
+daemon="com.liquidglassproxy.apple.tun.plist"
+plutil -lint "$apple_dir/macos/$daemon"
+cp "$apple_dir/macos/$daemon" "$resources/$daemon"
+/usr/bin/shasum -a 256 "$contents/MacOS/concord" "$contents/MacOS/lgclash-tun" "$resources/$daemon" |
   /usr/bin/awk '{print $1}' > "$resources/TUN.sha256"
 codesign --force "${sign_options[@]}" "$application"
 codesign --verify --deep --strict "$application"

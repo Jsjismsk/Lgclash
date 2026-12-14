@@ -8,6 +8,7 @@ declare const MetallicPaint: ComponentType<{
   dispersion?: number
   speed?: number
   scale?: number
+  dpr?: number
   mouseTilt?: number
   lightMode?: boolean
   intro?: boolean

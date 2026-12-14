@@ -10,6 +10,7 @@
   height: 100%;
 }
 
+.metallic-brand-icon,
 .metallic-toolbar-icon {
   display: grid;
   place-items: center;
@@ -18,20 +19,23 @@
   height: 21px;
 }
 
-.metallic-toolbar-icon > .metallic-paint {
+:is(.metallic-brand-icon, .metallic-toolbar-icon) > .metallic-paint {
   position: absolute;
   inset: 0;
+}
+
+.metallic-toolbar-icon > .metallic-paint {
   pointer-events: none;
 }
 
-.metallic-toolbar-icon > .metallic-toolbar-fallback {
+.metallic-toolbar-fallback {
   transition: opacity 140ms ease;
 }
 
-.metallic-toolbar-icon:has(> [data-metallic-ready]) > .metallic-toolbar-fallback {
+.metallic-toolbar-fallback:has(+ [data-metallic-ready]) {
   opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .metallic-toolbar-icon > .metallic-toolbar-fallback { transition: none; }
+  .metallic-toolbar-fallback { transition: none; }
 }

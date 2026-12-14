@@ -17,6 +17,7 @@ final class MacProxyRuntime {
     private var lastError: String?
     private var entries: [[String: Any]] = []
     private var coreVersion = "Concord"
+    private var managingService = false
     private let controller: URLSession
 
     init(storage: PrivateStorage) {
@@ -41,17 +42,30 @@ final class MacProxyRuntime {
             "state": state,
             "mixedPort": mixedPort,
             "systemProxy": systemProxy.enabled,
+            "tunService": MacTunService.state.rawValue,
+            "tunConflict": child?.tun != true && MacTunService.otherFakeIPTunnel,
             "tun": state == "connected" && child?.process.isRunning == true && child?.tun == true,
             "mode": mode.rawValue,
             "version": coreVersion,
         ]
         result["startedAt"] = startedAt
         result["error"] = lastError
+        result["routeWarning"] = child?.routeWarning
         return result
     }
 
+    func manageTunService(remove: Bool) async throws -> [String: Any] {
+        guard !managingService, state != "connecting", state != "disconnecting", child?.tun != true else {
+            throw MacError("请先断开 TUN，再管理服务。")
+        }
+        managingService = true
+        defer { managingService = false }
+        try await MacTunService.manage(remove: remove)
+        return status
+    }
+
     func start(_ args: [String: Any]) async throws -> [String: Any] {
-        guard child == nil, state != "disconnecting" else { throw MacError("代理正在运行或切换。") }
+        guard child == nil, !managingService, state != "disconnecting" else { throw MacError("代理正在运行或切换。") }
         guard let config = args["config"] as? String else { throw MacError("请选择一个代理配置。") }
         let data = Data(config.utf8)
         _ = try profileText(data)
@@ -61,8 +75,15 @@ final class MacProxyRuntime {
             throw MacError("未知的代理模式。")
         }
         let tun = args["tun"] as? Bool == true
+        if tun && MacTunService.otherFakeIPTunnel {
+            throw MacError("其他代理正在使用虚拟网卡，请先关闭它的 TUN 模式。")
+        }
+        if tun && MacTunService.state != .ready {
+            throw MacError("无法连接 TUN 服务，请在设置中检查或修复服务。")
+        }
         let binary = try coreBinary()
         let run = CoreProcess()
+        run.selection = MacProxySelections(storage: storage, profileID: args["profileId"] as? String)
         state = "connecting"
         mixedPort = port
         mode = selectedMode
@@ -78,7 +99,7 @@ final class MacProxyRuntime {
                 guard let self, let run, self.child === run, self.state == "connected" else { return }
                 self.unexpectedExit(run)
             })
-            let deadline = ContinuousClock.now.advanced(by: .seconds(tun ? 165 : 45))
+            let deadline = ContinuousClock.now.advanced(by: .seconds(45))
             while run.controllerPort == nil && run.failure == nil && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(80))
                 guard child === run else { throw MacError("连接已取消。") }
@@ -159,7 +180,12 @@ final class MacProxyRuntime {
     }
 
     func selectProxy(group: String, name: String) async throws -> Any {
-        try await api("PUT", "/proxies/\(pathSegment(group))", run: connected(), body: ["name": name])
+        let run = try connected()
+        let result = try await api("PUT", "/proxies/\(pathSegment(group))", run: run, body: ["name": name])
+        guard child === run, state == "connected" else { throw MacError("代理已断开。") }
+        try run.selection?.save(group: group, name: name)
+        run.routeWarning = nil
+        return result
     }
 
     func testProxy(name: String) async throws -> Any {
@@ -193,6 +219,7 @@ final class MacProxyRuntime {
             switch event.kind {
             case "ready":
                 run.controllerPort = event.port
+                run.routeWarning = event.message
                 run.tun = event.tun == true
                 if let version = event.version { coreVersion = "Concord \(version)" }
             case "error":
@@ -291,6 +318,8 @@ private final class CoreProcess {
     let process = Process()
     let secret = UUID().uuidString + UUID().uuidString
     var controllerPort: Int?
+    var selection: MacProxySelections?
+    var routeWarning: String?
     var failure: String?
     var tun = false
     private var requestsTun = false
@@ -301,11 +330,10 @@ private final class CoreProcess {
         var arguments = ["-home", home.path, "-port", String(port), "-mode", mode.rawValue,
                          "-parent", String(getpid())]
         if tun {
-            guard let manifest = Bundle.main.url(forResource: "TUN", withExtension: "sha256") else {
-                throw MacError("应用缺少 TUN 签名清单，请重新安装 Lgclash。")
-            }
             requestsTun = true
-            arguments += ["-tun", "-tun-manifest", manifest.path]
+            arguments.append("-tun")
+        } else if MacTunService.otherFakeIPTunnel {
+            arguments.append("-external-fake-ip")
         }
         if let directory = Bundle.main.resourceURL?.appendingPathComponent("Geo", isDirectory: true),
            FileManager.default.fileExists(atPath: directory.path) {
@@ -316,6 +344,7 @@ private final class CoreProcess {
         environment.removeValue(forKey: "SKIP_SAFE_PATH_CHECK")
         environment.removeValue(forKey: "SAFE_PATHS")
         environment["LGCLASH_CONTROLLER_SECRET"] = secret
+        environment["LGCLASH_SELECTION_FILE"] = selection?.file.path
         process.environment = environment
 
         let input = Pipe()

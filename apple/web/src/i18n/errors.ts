@@ -73,10 +73,14 @@ const nativeErrors: Record<string, string> = {
   "Concord IPC 身份验证失败。": "Concord IPC authentication failed.",
   "Concord 返回的消息超出大小上限。": "Concord returned a message that exceeds the size limit.",
   "应用缺少 TUN 签名清单，请重新安装 Lgclash。": "The TUN signature manifest is missing. Reinstall Lgclash.",
-  "无法读取 TUN 签名清单，请重新安装 Lgclash。": "The TUN signature manifest could not be read. Reinstall Lgclash.",
   "无法验证应用签名，TUN 未启动。请重新安装 Lgclash。": "The app signature could not be verified. Reinstall Lgclash before starting TUN.",
   "TUN 签名清单无效，请重新安装 Lgclash。": "The TUN signature manifest is invalid. Reinstall Lgclash.",
-  "TUN 管理员授权已取消，或 Concord 无法以授权权限启动。": "TUN authorization was canceled or Concord could not start with administrator privileges.",
+  "请先断开 TUN，再管理服务。": "Disconnect TUN before managing the service.",
+  "候选节点均未通过连通性测试，请到代理页手动选择其他节点。": "None of the tested proxies responded. Choose another node in Proxies.",
+  "其他代理正在使用虚拟网卡，请先关闭它的 TUN 模式。": "Another proxy is using the tunnel address range. Turn off its TUN mode first.",
+  "TUN 服务操作已取消或失败，请检查管理员权限及后台项目设置。": "The TUN service change was cancelled or failed. Check admin access and Background Items.",
+  "无法连接 TUN 服务，请在设置中检查或修复服务。": "Could not reach the TUN service. Check or repair it in Settings.",
+  "TUN 服务未响应，请断开其他会话或在设置中修复服务。": "The TUN service did not respond. End other sessions or repair it in Settings.",
   "Concord 没有获得创建 TUN 网卡所需的权限。": "Concord does not have permission to create the TUN interface.",
   "Concord 未能创建 TUN 网卡或设置系统路由。请检查管理员权限以及其他 VPN。": "Concord could not create the TUN interface or configure system routes. Check administrator access and other VPNs.",
   "Concord 未确认 TUN 网卡已启动。": "Concord did not confirm that the TUN interface started.",
@@ -96,5 +100,7 @@ export function localizeError(message: string): string {
   if (subscription) return `The subscription server returned HTTP ${subscription[1]}.`
   const port = /^无法绑定本地 HTTP \/ SOCKS 端口 (\d+)。$/.exec(message)
   if (port) return `Could not bind local HTTP / SOCKS port ${port[1]}.`
+  const greeting = /^本地代理端口 (\d+) 未通过 SOCKS 握手，请检查端口冲突。$/.exec(message)
+  if (greeting) return `SOCKS handshake failed on port ${greeting[1]}. Check for a port conflict.`
   return message
 }

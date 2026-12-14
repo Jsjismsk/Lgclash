@@ -1,0 +1,108 @@
+package main
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v3"
+)
+
+const selectorFixture = `
+proxies:
+  - {name: A, type: socks5, server: 127.0.0.1, port: 18081}
+  - {name: B, type: socks5, server: 127.0.0.1, port: 18082}
+proxy-groups:
+  - {name: Route, type: select, include-all: true, proxies: [DIRECT]}
+rules:
+  - MATCH,Route
+`
+
+func TestProfileSelections(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "selection.json")
+	for _, test := range []struct {
+		name, saved, global, group string
+	}{
+		{"first connection", "", "Route", "A"},
+		{"reconnect", `{"Route":"B"}`, "Route", "B"},
+		{"explicit direct", `{"Route":"DIRECT"}`, "Route", "DIRECT"},
+		{"explicit global direct", `{"GLOBAL":"DIRECT"}`, "DIRECT", "A"},
+		{"independent choices", `{"GLOBAL":"A","Route":"B"}`, "A", "B"},
+		{"removed proxy", `{"Route":"Removed","GLOBAL":"Removed"}`, "Route", "A"},
+		{"corrupt cache", `{"Route":`, "Route", "A"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root, err := parseProfile([]byte(selectorFixture))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.saved != "" {
+				if err := os.WriteFile(path, []byte(test.saved), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := map[string]string{"GLOBAL": test.global, "Route": test.group}
+			if got := planRoutes(root, path).picks; !maps.Equal(got, want) {
+				t.Fatalf("got %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestPreserveExplicitRouting(t *testing.T) {
+	for _, fields := range []string{
+		"proxies: [DIRECT, A]",
+		"proxies: [DIRECT], include-all: true, default-selected: DIRECT",
+		"proxies: [DIRECT], include-all: true, filter: B",
+		"proxies: [DIRECT], include-all: true, exclude-type: Socks5",
+	} {
+		root, err := parseProfile([]byte(strings.Replace(selectorFixture, "include-all: true, proxies: [DIRECT]", fields, 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if picks := planRoutes(root, "").picks; picks["Route"] != "" {
+			t.Fatalf("overrode %s with %v", fields, picks)
+		}
+	}
+	root, err := parseProfile([]byte(strings.ReplaceAll(selectorFixture, "Route", "GLOBAL")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if picks := planRoutes(root, "").picks; len(picks) != 0 {
+		t.Fatalf("overrode a declared GLOBAL group: %v", picks)
+	}
+}
+
+func TestMissingRulesAndPrivateRoutes(t *testing.T) {
+	profile, _, _ := strings.Cut(selectorFixture, "rules:")
+	root, err := parseProfile([]byte(profile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	addDefaultRouting(root)
+	var routes profileRoutes
+	if err := root.Decode(&routes); err != nil || !slices.Equal(routes.Rules, []string{"MATCH,GLOBAL"}) ||
+		planRoutes(root, "").picks["Route"] != "A" {
+		t.Fatalf("group-only profile was not routed: %+v %v", routes, err)
+	}
+	setField(root, "rules", []string{"GEOIP,private,DIRECT,no-resolve", "GEOIP,CN,DIRECT", "MATCH,Route"})
+	setField(root, "sub-rules", map[string][]string{"local": {"SRC-GEOIP,private,DIRECT"}})
+	prepared, err := prepareProfile(root, 17897, "rule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var applied struct {
+		Rules    []string            `yaml:"rules"`
+		SubRules map[string][]string `yaml:"sub-rules"`
+	}
+	if err := yaml.Unmarshal(prepared, &applied); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(applied.Rules, []string{"GEOIP,LAN,DIRECT,no-resolve", "GEOIP,CN,DIRECT", "MATCH,Route"}) ||
+		!slices.Equal(applied.SubRules["local"], []string{"SRC-GEOIP,LAN,DIRECT"}) {
+		t.Fatalf("unexpected private routing: %+v", applied)
+	}
+}

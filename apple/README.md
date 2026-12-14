@@ -14,7 +14,7 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 ## 界面动效
 
-React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。首页右上角的外观按钮使用 Metallic Paint。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
+React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。左上角应用标志和右上角外观按钮使用 Metallic Paint，设置页保留静态玻璃面板。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
 
 首页控制面板与设置页使用同一种玻璃材质，跟随「外观」中的玻璃透明度。「外观 → 首页动效」可以更换连接按钮反馈，默认使用 Magnet，可选 Glare Hover、Click Spark 或关掉反馈。
 
@@ -24,7 +24,16 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 
 - 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Concord 下载，在线时以 Concord 返回的策略组为准。
 - 在配置页打开「查看配置」可检查订阅或生效 YAML。打开「配置覆写」可设置 DNS、IPv6、TCP 并发、嗅探、TUN MTU、前置规则及高级 YAML。覆写以订阅为底稿，显式字段在高级 YAML 之后应用，前置规则放在最前。保存和更新订阅时会校验覆写后的配置。
-- 可以从首页或设置页启用 TUN。Mac 会在启动 TUN 会话时请求管理员授权。应用仅为本次会话临时启动 Concord 的 TUN 进程，关闭代理会结束该会话。
+- 如果系统代理和 TUN 都未启用，首次连接会让你选择接管方式。仅开放本地端口时，需在其他应用中手动填写首页显示的 HTTP 或 SOCKS 地址。
+- 每份配置单独保存手选节点，包括明确选择的直连。全局模式在代理页优先展示 GLOBAL 及当前出口。对于只有一个未筛选的手动组、只列出 DIRECT 并用 `include-all` 或 `include-all-proxies` 引入全部节点的兜底规则，未手选时会在连接时并行抽测前 3 个候选节点。测试使用 `https://www.gstatic.com/generate_204`，先返回 204 的节点优先。全部失败时可在代理页手动切换。
+
+## macOS TUN 服务
+
+首次使用 TUN 时，按系统提示授权安装服务。也可以在「设置 → 网络 → TUN 服务」提前安装。服务使用 [launchd 的按需启动机制](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)，不保存密码。同一版本再次连接时无需重复安装。启用系统代理可能单独触发 macOS 的网络设置授权。
+
+若其他代理已使用相同的虚拟网卡地址段，请先关闭它的 TUN。只开本地端口或系统代理时，检测到其他虚拟网卡占用 Fake-IP 地址段会临时使用 redir-host，保留订阅里的 DNS 上游和规则。
+
+安装的程序在 `/Library/PrivilegedHelperTools/com.liquidglassproxy.apple.tun`，启动配置在 `/Library/LaunchDaemons/com.liquidglassproxy.apple.tun.plist`。服务校验当前登录用户和已签名的适配程序，只能启动安装时校验的 Concord 副本。连接断开后结束内核会话。更换内核或适配程序后若显示版本不匹配，请断开 TUN 并点击「修复」。删除应用前，可在同一处卸载服务。
 
 ## macOS 安装包
 
@@ -32,6 +41,13 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 
 ```bash
 ./apple/scripts/build-mac.sh
+```
+
+运行网络回归测试时，可将 `LGCLASH_TEST_CONCORD` 指向应用内的 `Contents/MacOS/concord`，以包含真实内核与回环模拟节点的自动选线测试。
+
+```bash
+cd mobile-core
+CGO_ENABLED=0 go test -count=1 ../apple/macos/core/*.go
 ```
 
 打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。Concord 的可选 Tailscale 库需另行构建。

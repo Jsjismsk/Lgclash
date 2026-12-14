@@ -6,6 +6,7 @@ import (
 	"compress/zlib"
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -142,6 +143,13 @@ type jsonIssue struct {
 	Message string `json:"message"`
 }
 
+type profileRoutes struct {
+	Proxies   []map[string]any          `yaml:"proxies"`
+	Providers map[string]map[string]any `yaml:"proxy-providers"`
+	Groups    []map[string]any          `yaml:"proxy-groups"`
+	Rules     []string                  `yaml:"rules"`
+}
+
 func parseProfile(data []byte) (*yaml.Node, error) {
 	var document yaml.Node
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
@@ -159,12 +167,7 @@ func parseProfile(data []byte) (*yaml.Node, error) {
 		return nil, errProfile
 	}
 	restoreShortIDs(root)
-	var shape struct {
-		Proxies   []map[string]any          `yaml:"proxies"`
-		Providers map[string]map[string]any `yaml:"proxy-providers"`
-		Groups    []map[string]any          `yaml:"proxy-groups"`
-		Rules     []string                  `yaml:"rules"`
-	}
+	var shape profileRoutes
 	if root.Decode(&shape) != nil || len(shape.Proxies)+len(shape.Providers)+len(shape.Groups)+len(shape.Rules) == 0 {
 		return nil, errProfile
 	}
@@ -200,19 +203,16 @@ func field(node *yaml.Node, key string) *yaml.Node {
 }
 
 func addDefaultRouting(root *yaml.Node) {
-	if groups, rules := field(root, "proxy-groups"), field(root, "rules"); (groups != nil && len(groups.Content) > 0) || (rules != nil && len(rules.Content) > 0) {
+	var routes profileRoutes
+	if root.Decode(&routes) != nil || len(routes.Rules) > 0 {
 		return
 	}
-	var proxies []map[string]any
-	if node := field(root, "proxies"); node != nil {
-		_ = node.Decode(&proxies)
-	}
-	var providers map[string]map[string]any
-	if node := field(root, "proxy-providers"); node != nil {
-		_ = node.Decode(&providers)
+	if len(routes.Groups) > 0 {
+		setField(root, "rules", []string{"MATCH,GLOBAL"})
+		return
 	}
 	names := []string{}
-	for _, proxy := range proxies {
+	for _, proxy := range routes.Proxies {
 		if name, ok := proxy["name"].(string); ok && name != "" {
 			names = append(names, name)
 		}
@@ -225,11 +225,105 @@ func addDefaultRouting(root *yaml.Node) {
 	if len(names) > 0 {
 		selector["proxies"] = names
 	}
-	if len(providers) > 0 {
-		selector["use"] = slices.Sorted(maps.Keys(providers))
+	if len(routes.Providers) > 0 {
+		selector["use"] = slices.Sorted(maps.Keys(routes.Providers))
 	}
 	setField(root, "proxy-groups", []any{selector})
 	setField(root, "rules", []string{"MATCH," + group})
+}
+
+func readSelections(path string) map[string]string {
+	f, err := os.Open(path)
+	if err != nil {
+		return make(map[string]string)
+	}
+	defer f.Close()
+	var saved map[string]string
+	if json.NewDecoder(io.LimitReader(f, maxProfileSize)).Decode(&saved) != nil || saved == nil {
+		return make(map[string]string)
+	}
+	return saved
+}
+
+// RPC-driven Concord does not read profile.store-selected. The host must
+// provide the choices in config.apply, before any listeners start accepting.
+type routePlan struct {
+	picks      map[string]string
+	autoGroup  string
+	candidates []string
+}
+
+func planRoutes(root *yaml.Node, path string) routePlan {
+	picks := readSelections(path)
+	plan := routePlan{picks: picks}
+	var routes profileRoutes
+	if root.Decode(&routes) != nil {
+		return plan
+	}
+	// Concord's implicit GLOBAL starts with DIRECT. Follow the Android
+	// default of the first group, then the first node, for a new profile.
+	var preferred string
+	var nodes []string
+	known := map[string]bool{"DIRECT": true, "REJECT": true}
+	for _, group := range routes.Groups {
+		name, _ := group["name"].(string)
+		known[name] = true
+		if preferred == "" {
+			preferred = name
+		}
+	}
+	for _, proxy := range routes.Proxies {
+		name, _ := proxy["name"].(string)
+		known[name] = true
+		switch proxy["type"] {
+		case "direct", "reject", "pass", "dns":
+			continue
+		}
+		if name != "" {
+			nodes = append(nodes, name)
+		}
+	}
+	if preferred == "" && len(nodes) > 0 {
+		preferred = nodes[0]
+	}
+	if !known["GLOBAL"] && preferred != "" && !known[picks["GLOBAL"]] {
+		picks["GLOBAL"] = preferred
+	}
+
+	if name := routes.allNodesSelector(); name != "" && len(nodes) > 0 && !known[picks[name]] {
+		picks[name] = nodes[0]
+		if len(nodes) > 1 {
+			plan.autoGroup = name
+			plan.candidates = nodes[:min(len(nodes), 3)]
+		}
+	}
+	return plan
+}
+
+// Some subscriptions list only DIRECT and append all real nodes using
+// include-all. Only seed an unfiltered, sole selector for the catch-all rule.
+// Respect explicit defaults, mixed member lists and user-selected DIRECT.
+func (r profileRoutes) allNodesSelector() string {
+	if len(r.Groups) != 1 || len(r.Rules) == 0 || len(r.Providers) != 0 {
+		return ""
+	}
+	group := r.Groups[0]
+	name, _ := group["name"].(string)
+	if name == "GLOBAL" || group["type"] != "select" || group["default-selected"] != nil ||
+		group["include-all"] != true && group["include-all-proxies"] != true ||
+		group["filter"] != nil || group["exclude-filter"] != nil || group["exclude-type"] != nil {
+		return ""
+	}
+	members, _ := group["proxies"].([]any)
+	if len(members) != 1 || members[0] != "DIRECT" {
+		return ""
+	}
+	kind, target, _ := strings.Cut(r.Rules[len(r.Rules)-1], ",")
+	target = strings.TrimSpace(target)
+	if strings.EqualFold(strings.TrimSpace(kind), "MATCH") && (target == name || target == "GLOBAL") {
+		return name
+	}
+	return ""
 }
 
 func setField(root *yaml.Node, key string, value any) {
@@ -253,7 +347,7 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 	// listeners, controller, capture policy, geodata and private cache paths.
 	result := map[string]any{
 		"mode": mode, "mixed-port": port, "bind-address": "127.0.0.1", "allow-lan": false,
-		"log-level": "info", "geo-auto-update": false, "profile": map[string]bool{"store-selected": true},
+		"log-level": "info", "geo-auto-update": false,
 		"geox-url": map[string]string{"mmdb": "", "geosite": "", "asn": ""},
 	}
 	for _, key := range []string{
@@ -267,6 +361,12 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 	if dns, ok := result["dns"].(map[string]any); ok {
 		delete(dns, "listen")
 		delete(dns, "listen-routing-mark")
+	}
+	useLocalAddressRules(result["rules"])
+	if subRules, ok := result["sub-rules"].(map[string]any); ok {
+		for _, rules := range subRules {
+			useLocalAddressRules(rules)
+		}
 	}
 	for _, provider := range []struct{ key, kind string }{
 		{"proxy-providers", "proxy"}, {"rule-providers", "rule"},
@@ -283,6 +383,22 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 		}
 	}
 	return yaml.Marshal(result)
+}
+
+// Our country-only MMDB has no "private" country. As on Android, ask
+// Concord's built-in LAN matcher to handle these rules instead.
+func useLocalAddressRules(value any) {
+	rules, _ := value.([]any)
+	for i, raw := range rules {
+		rule, _ := raw.(string)
+		parts := strings.SplitN(rule, ",", 3)
+		if len(parts) == 3 && strings.EqualFold(strings.TrimSpace(parts[1]), "private") {
+			switch strings.ToUpper(strings.TrimSpace(parts[0])) {
+			case "GEOIP", "SRC-GEOIP":
+				rules[i] = parts[0] + ",LAN," + parts[2]
+			}
+		}
+	}
 }
 
 func configureProviders(kind string, providers map[string]map[string]any) error {

@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useI18n } from "@/i18n";
-import { messageOf, parseProfile, runtime, type Profile, type ProxyEntry, type RuntimeStatus } from "@/runtime";
+import { messageOf, parseProfile, runtime, type Mode, type Profile, type ProxyEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
 import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
@@ -28,13 +28,27 @@ const readProxies = () => runtime.proxies();
 
 function typeKey(type: string) { return type.toLowerCase().replace(/-/g, ""); }
 
-function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, reload }: {
+// Follow the choices reported by Concord. A load balancer has no single exit.
+function globalSelection(nodes: Record<string, ProxyEntry>) {
+  const path = new Set<string>();
+  let name: string | undefined = "GLOBAL";
+  while (name && !path.has(name)) {
+    path.add(name);
+    const node: ProxyEntry | undefined = Object.hasOwn(nodes, name) ? nodes[name] : undefined;
+    if (!node?.all || typeKey(node.type) === "loadbalance") break;
+    name = node.now;
+  }
+  return [...path];
+}
+
+function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, inactive, reload }: {
   group: CatalogEntry;
   nodes: Record<string, ProxyEntry>;
   liveNodes: Record<string, ProxyEntry>;
   query: string;
   running: boolean;
   initiallyOpen: boolean;
+  inactive: boolean;
   reload: () => void;
 }) {
   const { t } = useI18n();
@@ -101,6 +115,10 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, rel
         <CardContent className="apple-group-content">
           <ViewEffect effect={openedByUser.current ? "fade-content" : "none"}>
             <ViewError message={error} />
+            {inactive && <p className="apple-view-note">{t(
+              "GLOBAL 当前未使用此组。请先在 GLOBAL 中选择此组或对应的上级策略组。",
+              "GLOBAL is not using this group. Select this group or its parent in GLOBAL first.",
+            )}</p>}
             {visible.length ? (
               <ul className="apple-view-list" aria-label={t(`${group.name} 节点`, `${group.name} nodes`)}>
                 {visible.slice(0, limit).map((name) => {
@@ -145,7 +163,7 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, rel
   );
 }
 
-export function ProxiesView({ status, profile }: { status: RuntimeStatus; profile?: Profile }) {
+export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; profile?: Profile; mode?: Mode }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
@@ -161,9 +179,16 @@ export function ProxiesView({ status, profile }: { status: RuntimeStatus; profil
   const liveNodes = live && data ? data.proxies : {};
   const groupSource = live ? liveNodes : configured.proxies;
   const proxies = live ? { ...configured.proxies, ...liveNodes } : configured.proxies;
+  const global = (status.running ? status.mode ?? mode : mode ?? status.mode) === "global";
+  const path = global ? globalSelection(liveNodes) : [];
+  const exit = path.at(-1);
+  const direct = exit === "DIRECT";
+  const rejected = exit === "REJECT" || exit === "REJECT-DROP";
+  const resolvedGlobal = global && live && !error && !!exit && path.length > 1 && !liveNodes[exit]?.all;
   const configuredOrder = new Map(Object.values(configured.proxies).filter((proxy) => proxy.all).map((proxy, index) => [proxy.name, index]));
+  path.forEach((name, index) => configuredOrder.set(name, index - path.length));
   const groups = Object.values(groupSource).filter((entry: CatalogEntry) =>
-    entry.all && !entry.hidden && (entry.name !== "GLOBAL" || status.mode === "global"));
+    entry.all && (entry.name === "GLOBAL" ? global : !entry.hidden));
   groups.sort((first, second) => (configuredOrder.get(first.name) ?? Number.MAX_SAFE_INTEGER) - (configuredOrder.get(second.name) ?? Number.MAX_SAFE_INTEGER));
   const grouped = new Set(groups.flatMap((group) => group.all ?? []));
   const liveLeaves = Object.values(liveNodes)
@@ -191,6 +216,17 @@ export function ProxiesView({ status, profile }: { status: RuntimeStatus; profil
         </div>
       </div>
       <ViewError message={error} />
+      {global && live && !error && <p className="apple-view-note wrap-anywhere" role="status">
+        {!liveNodes.GLOBAL?.all ? t("内核未返回 GLOBAL 策略组，无法确认全局出口。", "Concord did not return the GLOBAL group. The global route is unknown.") : (
+          <>
+            <strong className="text-foreground">{path.join(" → ")}</strong>
+            {" · "}
+            {direct ? t("当前为直连，请选择代理节点。", "Traffic is direct. Select a node to use a proxy.")
+              : rejected ? t("当前拒绝连接，请选择其他节点。", "Connections are blocked. Select a different node.")
+                : t("全局模式使用 GLOBAL 选中的节点或策略组。", "Global mode uses the node or group selected in GLOBAL.")}
+          </>
+        )}
+      </p>}
       {!status.running && Boolean(cards.length) && <p className="apple-view-note">{t("连接后可切换可用节点并测试延迟。", "Connect to select proxies and test latency.")}</p>}
       <ViewEffect effect="animated-content">
         {loading && !cards.length ? (
@@ -205,10 +241,15 @@ export function ProxiesView({ status, profile }: { status: RuntimeStatus; profil
           <ViewEmpty icon={SearchX} title={t("没有匹配的节点", "No matching nodes")}>{t("试试其他策略组或节点名称。", "Try a different group or node name.")}</ViewEmpty>
         ) : (
           <div className="apple-view">
-            {filtered.map((group, index) => (
-              <GroupCard key={`${scope}:${group.type === "catalog" ? "catalog" : group.name}`} group={group} nodes={proxies}
-                liveNodes={liveNodes} query={query} running={live} initiallyOpen={index === 0 || group.type === "catalog"} reload={reload} />
-            ))}
+            {filtered.map((group, index) => {
+              const inPath = path.includes(group.name);
+              const catalog = group.type === "catalog";
+              return (
+                <GroupCard key={`${scope}:${inPath}:${catalog ? "catalog" : group.name}`} group={group} nodes={proxies}
+                  liveNodes={liveNodes} query={query} running={live} inactive={resolvedGlobal && !catalog && !inPath}
+                  initiallyOpen={index === 0 || catalog || inPath} reload={reload} />
+              );
+            })}
           </div>
         )}
       </ViewEffect>

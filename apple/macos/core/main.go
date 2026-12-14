@@ -39,7 +39,7 @@ func main() {
 	mode := flag.String("mode", "rule", "proxy mode")
 	parent := flag.Int("parent", 0, "parent application process ID")
 	tun := flag.Bool("tun", false, "start session-scoped macOS TUN routing")
-	tunManifest := flag.String("tun-manifest", "", "signed hashes for the bundled Concord and TUN supervisor")
+	externalFakeIP := flag.Bool("external-fake-ip", false, "another tunnel owns the fake IP range")
 	showVersion := flag.Bool("version", false, "show the packaged Concord version")
 	normalizeProfile := flag.Bool("normalize-profile", false, "normalize and validate a subscription read from stdin")
 	mergeProfile := flag.Bool("merge-profile", false, "merge overrides and validate the configuration read from stdin")
@@ -82,7 +82,7 @@ func main() {
 	if validationMode {
 		err = runNormalize(binary, input, os.Getenv("LGCLASH_SUBSCRIPTION_AGE_KEY"))
 	} else {
-		err = run(binary, *home, *assets, *port, *mode, *parent, input, *tun, *tunManifest)
+		err = run(binary, *home, *assets, *port, *mode, *parent, input, *tun, *externalFakeIP)
 	}
 	if err != nil {
 		fail(err, validationMode)
@@ -120,7 +120,7 @@ func runNormalize(binary string, input []byte, key string) error {
 	return err
 }
 
-func run(binary, home, assets string, port int, mode string, parent int, input []byte, tun bool, tunManifest string) error {
+func run(binary, home, assets string, port int, mode string, parent int, input []byte, tun, externalFakeIP bool) error {
 	secret := os.Getenv("LGCLASH_CONTROLLER_SECRET")
 	if home == "" || len(secret) < 32 || port < 1024 || port > 65535 {
 		return errors.New("代理启动参数无效。")
@@ -136,6 +136,9 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 		return err
 	}
 	addDefaultRouting(root)
+	if !tun && externalFakeIP {
+		avoidFakeIPCollision(root)
+	}
 	prepared, err := prepareProfile(root, port, mode)
 	if err != nil {
 		return err
@@ -165,7 +168,7 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 		return err
 	}
 
-	rpc, err := openConcordSession(stop, binary, tunManifest, tun)
+	rpc, err := openConcordSession(stop, binary, tun)
 	if err != nil {
 		if tun {
 			return err
@@ -204,7 +207,9 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 	}
 	controller := reservation.Addr().(*net.TCPAddr).Port
 	_ = reservation.Close()
+	plan := planRoutes(root, os.Getenv("LGCLASH_SELECTION_FILE"))
 	if err := rpc.call("config.apply", map[string]any{
+		"selection": plan.picks,
 		"host": map[string]any{
 			"externalController": net.JoinHostPort("127.0.0.1", strconv.Itoa(controller)),
 			"secret":             secret,
@@ -243,7 +248,20 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 	if err := waitForController(stop, controller, secret); err != nil {
 		return err
 	}
-	emit(event{Kind: "ready", Port: controller, Version: version, TUN: tun})
+	if err := checkMixedProxy(stop, port); err != nil {
+		return err
+	}
+	ready := event{Kind: "ready", Port: controller, Version: version, TUN: tun}
+	if parent > 0 && plan.shouldProbe(mode) {
+		found, err := rpc.selectReachable(plan, "https://www.gstatic.com/generate_204")
+		if err != nil {
+			return err
+		}
+		if !found {
+			ready.Message = "候选节点均未通过连通性测试，请到代理页手动选择其他节点。"
+		}
+	}
+	emit(ready)
 
 	for {
 		message, err := rpc.read()
@@ -354,4 +372,25 @@ func monitorParent(ctx context.Context, cancel context.CancelFunc, parent int) {
 			}
 		}
 	}
+}
+
+// A reachable controller does not imply a working data port. Require a
+// SOCKS5 negotiation on the exact listener before changing macOS settings.
+func checkMixedProxy(ctx context.Context, port int) error {
+	failure := fmt.Errorf("本地代理端口 %d 未通过 SOCKS 握手，请检查端口冲突。", port)
+	dialer := net.Dialer{Timeout: 2 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp4", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if err != nil {
+		return failure
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	if _, err = conn.Write([]byte{5, 1, 0}); err != nil {
+		return failure
+	}
+	var greeting [2]byte
+	if _, err = io.ReadFull(conn, greeting[:]); err != nil || greeting != [2]byte{5, 0} {
+		return failure
+	}
+	return nil
 }

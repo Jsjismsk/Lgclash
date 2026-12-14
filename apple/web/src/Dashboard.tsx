@@ -17,6 +17,9 @@ import { useReducedMotion } from "@/effects/backgrounds/scene"
 import { Illustration } from "@/effects/illustrations/Illustration"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
+import {
+  GlassDialog, GlassDialogContent, GlassDialogTitle, GlassDialogDescription, GlassDialogFooter, GlassDialogClose,
+} from "@/components/liquid-glass/glass-dialog"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { useI18n } from "@/i18n"
@@ -250,14 +253,15 @@ interface DashboardProps {
   systemProxy: boolean
   onSystemProxyChange: (enabled: boolean) => Promise<boolean>
   dark: boolean
-  onToggle: () => void
+  localOnlyConfirmed?: boolean
+  onToggle: (route?: "system" | "tun" | "local") => void
   onMode: (mode: Mode) => void
   onProfiles: () => void
 }
 
 export function Dashboard({
   status, profile, mode, pending, ready, dark, colors, tun, onTunChange,
-  systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles,
+  systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles, localOnlyConfirmed,
 }: DashboardProps) {
   const { t } = useI18n()
   const { visualEffects } = useVisualEffects()
@@ -269,14 +273,20 @@ export function Dashboard({
   const downloadShare = sessionBytes > 0 ? Math.round(latest.downloaded / sessionBytes * 100) : undefined
   const interim = pending === "start" || pending === "stop"
   const busy = !ready || Boolean(pending)
-  const stateLabel = pending === "start" ? t("正在连接", "Connecting") : pending === "stop" ? t("正在断开", "Disconnecting") : running ? t("已连接", "Connected") : t("尚未连接", "Disconnected")
+  const [choosingRoute, setChoosingRoute] = useState(false)
+  const localOnly = platform === "macos" && !(running ? status.systemProxy || status.tun : systemProxy || tun)
+  const stateLabel = pending === "start" ? t("正在连接", "Connecting") : pending === "stop" ? t("正在断开", "Disconnecting")
+    : !running ? t("尚未连接", "Disconnected") : localOnly ? t("仅本地代理", "Local proxy") : t("已连接", "Connected")
   const description = running
     ? status.tun || platform === "ios"
       ? t("设备流量由虚拟网卡接管。", "Device traffic is routed through the tunnel.")
       : status.systemProxy
         ? t("系统代理已启用。", "System proxy is enabled.")
-        : t("本地 HTTP / SOCKS 代理正在运行。", "The local HTTP / SOCKS proxy is running.")
-    : profile ? t("当前配置已就绪，可以开始连接。", "The active profile is ready to connect.") : t("导入 Clash 配置后即可开始连接。", "Import a Clash profile to get started.")
+        : t("系统流量未接管。可在下方开启系统代理或 TUN。", "Enable System Proxy or TUN below to route Mac traffic.")
+    : !profile ? t("导入 Clash 配置后即可开始连接。", "Import a Clash profile to get started.")
+    : localOnly && localOnlyConfirmed ? t("只开放本地 HTTP / SOCKS 端口。", "Only the local HTTP / SOCKS port will open.")
+    : localOnly ? t("连接时选择系统代理、TUN 或仅本地端口。", "Choose System Proxy, TUN or a local port when connecting.")
+    : t("当前配置已就绪，可以开始连接。", "The active profile is ready to connect.")
   const action = !profile && !running ? t("导入配置", "Import profile") : running ? t("断开连接", "Disconnect") : t("开始连接", "Connect")
 
   const profileControl = (
@@ -305,7 +315,11 @@ export function Dashboard({
                 material="tinted"
                 size="lg"
                 className={cn("hero-button", running ? "bg-glass-control text-foreground" : "bg-glass-primary text-glass-primary-foreground")}
-                onClick={!profile && !running ? onProfiles : onToggle}
+                onClick={() => {
+                  if (!profile && !running) onProfiles()
+                  else if (localOnly && !running && !localOnlyConfirmed) setChoosingRoute(true)
+                  else onToggle()
+                }}
                 disabled={busy || Boolean(profile && platform === "web")}
                 icon={interim
                   ? <span aria-hidden="true" className="hero-pending-mark"><StatusMark status="running" size={17} color="currentColor" /></span>
@@ -324,6 +338,27 @@ export function Dashboard({
         </div>
       </section>
 
+      <GlassDialog open={choosingRoute} onOpenChange={setChoosingRoute}>
+        <GlassDialogContent blur={24} tint={0.88}
+          className="before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-[inherit] before:backdrop-blur-md">
+          <GlassDialogTitle>{t("如何接管流量？", "How should traffic be routed?")}</GlassDialogTitle>
+          <GlassDialogDescription>
+            {status.tunConflict
+              ? t("检测到其他代理的虚拟网卡。使用 TUN 前，请先关闭另一款代理的 TUN。系统代理适合浏览器等应用，仅本地端口需手动配置。",
+                "Another tunnel is active. Turn it off before using TUN. System Proxy works with browsers. A local port requires manual setup.")
+              : t("系统代理适合浏览器等应用。TUN 接管设备流量，首次使用需授权安装服务。仅本地端口需在应用内手动配置。",
+                "System Proxy works with browsers. TUN routes device traffic after a one-time service installation. A local port requires manual setup.")}
+          </GlassDialogDescription>
+          <GlassDialogFooter stack>
+            <GlassDialogClose onClick={() => onToggle("local")}>{t("仅开放本地端口", "Local Port Only")}</GlassDialogClose>
+            <GlassDialogClose disabled={status.tunConflict} onClick={() => onToggle("tun")}>{t("使用 TUN", "Use TUN")}</GlassDialogClose>
+            <GlassDialogClose variant="solid" className="bg-glass-primary! text-glass-primary-foreground!" onClick={() => onToggle("system")}>
+              {t("使用系统代理", "Use System Proxy")}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
       <div className="dashboard-panels">
         <DashboardPanel title={t("网络设置", "Network settings")} icon={<Server size={18} aria-hidden="true" />}
           detail={running && status.mixedPort ? `127.0.0.1:${status.mixedPort}` : undefined}>
@@ -331,7 +366,7 @@ export function Dashboard({
             <div className="dashboard-network">
               <SystemProxyControl checked={systemProxy} active={Boolean(status.systemProxy)} running={running} color={colors[0]}
                 disabled={busy || platform === "web"} onChange={onSystemProxyChange} />
-              <TunModeControl checked={tun} active={Boolean(status.tun)} running={running} color={colors[0]}
+              <TunModeControl checked={tun} service={status.tunService} conflict={status.tunConflict} active={Boolean(status.tun)} running={running} color={colors[0]}
                 disabled={busy || platform === "web"} onChange={onTunChange} />
             </div>
           )}

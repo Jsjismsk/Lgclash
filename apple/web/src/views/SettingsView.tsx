@@ -1,6 +1,6 @@
 import { Check } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
-import { TunModeControl } from "@/components/TunModeControl";
+import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { AnimatedTitle } from "@/effects/library/text-micro";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
@@ -8,7 +8,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
-import { Switch } from "@/components/ui/switch";
 import { useI18n, type Language } from "@/i18n";
 import { messageOf, type Preferences, type RuntimeStatus } from "@/runtime";
 import { ViewError, ViewGlassField } from "./common";
@@ -26,8 +25,9 @@ const languages = [
   { value: "zh-CN", label: "简体中文" }, { value: "en", label: "English" },
 ] satisfies { value: Language; label: string }[];
 
-export function SettingsView({ status, preferences, onSave }: {
+export function SettingsView({ status, preferences, onSave, onManageTun }: {
   status: RuntimeStatus; preferences: Preferences; onSave: (preferences: Preferences) => Promise<void>;
+  onManageTun: (remove: boolean) => Promise<void>;
 }) {
   const { t } = useI18n();
   const formId = useId();
@@ -43,6 +43,18 @@ export function SettingsView({ status, preferences, onSave }: {
   const validPort = mixedPort >= 1024 && mixedPort <= 65535;
   const changed = draft.appearance !== preferences.appearance || draft.mode !== preferences.mode ||
     draft.systemProxy !== preferences.systemProxy || draft.tun !== preferences.tun || mixedPort !== preferences.mixedPort;
+
+  async function manageService(remove: boolean) {
+    setPending(true);
+    setError("");
+    try {
+      await onManageTun(remove);
+    } catch (error) {
+      setError(messageOf(error));
+    } finally {
+      setPending(false);
+    }
+  }
 
   async function changeLanguage(language: Language) {
     if (pending || language === preferences.language) return;
@@ -91,84 +103,96 @@ export function SettingsView({ status, preferences, onSave }: {
         </ViewEffect>
       </div>
       <ViewError message={error} />
-      <ViewEffect effect="border-glow">
-        <div className="apple-settings-grid">
-          <Card className="apple-pane">
-            <CardHeader>
-              <CardTitle>{t("网络", "Network")}</CardTitle>
-              <CardDescription>{t("调整代理核心的流量处理方式。", "Configure how the proxy core routes traffic.")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <FieldGroup className="gap-4">
-                <Field orientation="horizontal" className="flex-wrap">
-                  <FieldTitle className="flex-auto">{t("默认分流模式", "Default routing mode")}</FieldTitle>
-                  <GlassTabs aria-label={t("默认分流模式", "Default routing mode")} className="apple-glass-segments" highlightClassName="bg-glass-highlight" options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
-                    value={draft.mode} onValueChange={(mode) => { if (!pending) setOverrides((value) => ({ ...value, mode })); }} />
+      <div className="apple-settings-grid">
+        <Card className="apple-pane">
+          <CardHeader>
+            <CardTitle>{t("网络", "Network")}</CardTitle>
+            <CardDescription>{t("调整代理核心的流量处理方式。", "Configure how the proxy core routes traffic.")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              <Field orientation="horizontal" className="flex-wrap">
+                <FieldTitle className="flex-auto">{t("默认分流模式", "Default routing mode")}</FieldTitle>
+                <GlassTabs aria-label={t("默认分流模式", "Default routing mode")} className="apple-glass-segments" highlightClassName="bg-glass-highlight" options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
+                  value={draft.mode} onValueChange={(mode) => { if (!pending) setOverrides((value) => ({ ...value, mode })); }} />
+              </Field>
+              {status.platform !== "ios" && <>
+                <Separator />
+                <Field data-disabled={pending} data-invalid={!validPort}>
+                  <FieldLabel htmlFor={`${formId}-port`}>{t("本地混合端口", "Local mixed proxy port")}</FieldLabel>
+                  <ViewGlassField className="apple-port-field">
+                    <Input id={`${formId}-port`} disabled={pending} inputMode="numeric"
+                      value={port} aria-invalid={!validPort} aria-describedby={`${formId}-port-help`}
+                      onChange={(event) => setPortInput(event.currentTarget.value)} />
+                  </ViewGlassField>
+                  {validPort ? <FieldDescription id={`${formId}-port-help`}>
+                    {t("本机 HTTP 和 SOCKS 代理共用此端口。", "The local HTTP and SOCKS proxies use this port.")}
+                  </FieldDescription> : <FieldError id={`${formId}-port-help`}>{t("请输入 1024 到 65535 之间的端口。", "Enter a port from 1024 to 65535.")}</FieldError>}
                 </Field>
-                {status.platform !== "ios" && <>
-                  <Separator />
-                  <Field data-disabled={pending} data-invalid={!validPort}>
-                    <FieldLabel htmlFor={`${formId}-port`}>{t("本地混合端口", "Local mixed proxy port")}</FieldLabel>
-                    <ViewGlassField className="apple-port-field">
-                      <Input id={`${formId}-port`} disabled={pending} inputMode="numeric"
-                        value={port} aria-invalid={!validPort} aria-describedby={`${formId}-port-help`}
-                        onChange={(event) => setPortInput(event.currentTarget.value)} />
-                    </ViewGlassField>
-                    {validPort ? <FieldDescription id={`${formId}-port-help`}>
-                      {t("本机 HTTP 和 SOCKS 代理共用此端口。", "The local HTTP and SOCKS proxies use this port.")}
-                    </FieldDescription> : <FieldError id={`${formId}-port-help`}>{t("请输入 1024 到 65535 之间的端口。", "Enter a port from 1024 to 65535.")}</FieldError>}
-                  </Field>
-                </>}
-                {status.platform === "macos" && <>
-                  <Separator />
-                  <TunModeControl checked={draft.tun} active={Boolean(status.tun)} running={status.running} color={preferences.colors[0]} disabled={pending}
-                    onChange={(tun) => setOverrides((value) => ({ ...value, tun }))} />
-                  <Separator />
-                  <Field orientation="horizontal" data-disabled={pending}>
-                    <FieldContent>
-                      <FieldLabel htmlFor={`${formId}-system`}>{t("系统代理", "System proxy")}</FieldLabel>
-                      <FieldDescription id={`${formId}-system-description`}>{t("连接时将 macOS 系统代理指向本机。", "Point the macOS system proxy at this app when connected.")}</FieldDescription>
-                    </FieldContent>
-                    <Switch id={`${formId}-system`} className="apple-glass-switch" checked={draft.systemProxy} disabled={pending}
-                      aria-describedby={`${formId}-system-description`}
-                      onCheckedChange={(systemProxy) => setOverrides((value) => ({ ...value, systemProxy }))} />
-                  </Field>
-                </>}
-              </FieldGroup>
+              </>}
+              {status.platform === "macos" && <>
+                <Separator />
+                <TunModeControl checked={draft.tun} service={status.tunService} conflict={status.tunConflict} active={Boolean(status.tun)} running={status.running} color={preferences.colors[0]} disabled={pending}
+                  onChange={(tun) => setOverrides((value) => ({ ...value, tun }))} />
+                {status.tunService && <Field orientation="horizontal" className="flex-wrap">
+                  <FieldContent>
+                    <FieldTitle>{t("TUN 服务", "TUN service")}</FieldTitle>
+                    <FieldDescription>{status.tunService === "ready"
+                      ? status.tun ? t("运行中，断开后可管理。", "Disconnect TUN to manage the service.")
+                        : t("已安装，重连时无需再次授权。", "Installed. Reconnect without another prompt.")
+                      : status.tunService === "repair" ? t("服务不可用或版本已变更。", "Service unavailable or outdated.")
+                        : t("可提前安装，或在首次连接时安装。", "Install now or on first use.")}</FieldDescription>
+                  </FieldContent>
+                  <div className="flex flex-wrap gap-2">
+                    <GlassButton type="button" material="tinted" className="apple-glass-button" disabled={pending || !!status.tun}
+                      onClick={() => void manageService(false)}>
+                      {status.tunService === "missing" ? t("安装", "Install") : t("修复", "Repair")}
+                    </GlassButton>
+                    {status.tunService !== "missing" && <GlassButton type="button" material="tinted" className="apple-glass-button"
+                      disabled={pending || !!status.tun} onClick={() => void manageService(true)}>
+                      {t("卸载", "Uninstall")}
+                    </GlassButton>}
+                  </div>
+                </Field>}
+                <Separator />
+                <SystemProxyControl checked={draft.systemProxy} active={Boolean(status.systemProxy)} running={status.running}
+                  color={preferences.colors[0]} disabled={pending}
+                  onChange={(systemProxy) => setOverrides((value) => ({ ...value, systemProxy }))} />
+              </>}
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <div className="apple-view">
+          <Card className="apple-pane">
+            <CardHeader><CardTitle>{t("外观", "Appearance")}</CardTitle></CardHeader>
+            <CardContent>
+              <Field orientation="horizontal" className="flex-wrap">
+                <FieldTitle className="flex-auto">{t("界面主题", "Theme")}</FieldTitle>
+                <GlassTabs aria-label={t("界面主题", "Theme")} className="apple-glass-segments" highlightClassName="bg-glass-highlight" options={appearance.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
+                  value={draft.appearance} onValueChange={(appearance) => { if (!pending) setOverrides((value) => ({ ...value, appearance })); }} />
+              </Field>
+              <Separator className="my-3" />
+              <Field orientation="horizontal" className="flex-wrap">
+                <FieldTitle className="flex-auto">{t("界面语言", "Language")}</FieldTitle>
+                <GlassTabs aria-label={t("界面语言", "Language")} className="apple-glass-segments"
+                  highlightClassName="bg-glass-highlight" options={languages} value={preferences.language}
+                  onValueChange={(language) => void changeLanguage(language)} />
+              </Field>
             </CardContent>
           </Card>
-          <div className="apple-view">
-            <Card className="apple-pane">
-              <CardHeader><CardTitle>{t("外观", "Appearance")}</CardTitle></CardHeader>
-              <CardContent>
-                <Field orientation="horizontal" className="flex-wrap">
-                  <FieldTitle className="flex-auto">{t("界面主题", "Theme")}</FieldTitle>
-                  <GlassTabs aria-label={t("界面主题", "Theme")} className="apple-glass-segments" highlightClassName="bg-glass-highlight" options={appearance.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
-                    value={draft.appearance} onValueChange={(appearance) => { if (!pending) setOverrides((value) => ({ ...value, appearance })); }} />
-                </Field>
-                <Separator className="my-3" />
-                <Field orientation="horizontal" className="flex-wrap">
-                  <FieldTitle className="flex-auto">{t("界面语言", "Language")}</FieldTitle>
-                  <GlassTabs aria-label={t("界面语言", "Language")} className="apple-glass-segments"
-                    highlightClassName="bg-glass-highlight" options={languages} value={preferences.language}
-                    onValueChange={(language) => void changeLanguage(language)} />
-                </Field>
-              </CardContent>
-            </Card>
-            <Card className="apple-pane">
-              <CardHeader><CardTitle><AnimatedTitle effect="depth-text" text={t("运行环境", "Runtime")} colors={preferences.colors} /></CardTitle></CardHeader>
-              <CardContent>
-                <dl className="apple-settings-runtime">
-                  <div><dt>{t("平台", "Platform")}</dt><dd>{platform}</dd></div>
-                  {status.version && <div><dt>{t("版本", "Version")}</dt><dd>{status.version}</dd></div>}
-                  {status.running && !!status.mixedPort && status.platform === "macos" &&
-                    <div><dt>{t("代理地址", "Proxy address")}</dt><dd>127.0.0.1:{status.mixedPort}</dd></div>}
-                </dl>
-              </CardContent>
-            </Card>
-          </div>
+          <Card className="apple-pane">
+            <CardHeader><CardTitle><AnimatedTitle effect="depth-text" text={t("运行环境", "Runtime")} colors={preferences.colors} /></CardTitle></CardHeader>
+            <CardContent>
+              <dl className="apple-settings-runtime">
+                <div><dt>{t("平台", "Platform")}</dt><dd>{platform}</dd></div>
+                {status.version && <div><dt>{t("版本", "Version")}</dt><dd>{status.version}</dd></div>}
+                {status.running && !!status.mixedPort && status.platform === "macos" &&
+                  <div><dt>{t("代理地址", "Proxy address")}</dt><dd>127.0.0.1:{status.mixedPort}</dd></div>}
+              </dl>
+            </CardContent>
+          </Card>
         </div>
-      </ViewEffect>
+      </div>
     </form>
   );
 }

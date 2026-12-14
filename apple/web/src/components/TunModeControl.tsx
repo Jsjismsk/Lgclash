@@ -2,6 +2,7 @@ import { Laptop, Network, type LucideIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Switch } from "@/components/liquid-glass/controls/Switch"
 import { useI18n } from "@/i18n"
+import type { RuntimeStatus } from "@/runtime"
 
 type ModeControlProps = {
   checked: boolean
@@ -58,12 +59,15 @@ function NetworkSwitch({ checked, disabled, color, onChange, label, detail, icon
   )
 }
 
-export function TunModeControl({ active, running, ...props }: ModeControlProps) {
+export function TunModeControl({ active, running, service, conflict, ...props }: ModeControlProps & { service?: RuntimeStatus["tunService"]; conflict?: boolean }) {
   const { t } = useI18n()
   const detail = active
     ? t("虚拟网卡正在接管流量", "Virtual network interface is active")
+    : conflict ? t("请先关闭其他代理的 TUN", "Turn off the other proxy’s TUN first")
+    : service === "repair" ? t("请在设置中修复服务", "Repair the service in Settings")
+    : service === "missing" ? t("首次连接需授权安装服务", "Authorize installation on first use")
     : props.checked && !running
-      ? t("下次连接时请求管理员授权", "Asks for admin authorization on connect")
+      ? t("连接时启用虚拟网卡", "Enables the tunnel on connect")
       : t("通过虚拟网卡接管流量", "Route traffic through a virtual interface")
   return <NetworkSwitch {...props} label={t("TUN 模式", "TUN mode")} detail={detail} icon={Network} />
 }

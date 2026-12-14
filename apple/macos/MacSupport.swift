@@ -12,8 +12,10 @@ struct MacError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-struct PrivateStorage {
+@MainActor
+final class PrivateStorage {
     let directory: URL
+    private var profileIDs: Set<UUID>?
 
     init() throws {
         directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -30,7 +32,9 @@ struct PrivateStorage {
 
     func load() throws -> Any {
         guard FileManager.default.fileExists(atPath: state.path) else { return NSNull() }
-        return try JSONSerialization.jsonObject(with: Data(contentsOf: state))
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: state))
+        profileIDs = Self.ids(in: saved)
+        return saved
     }
 
     func save(_ value: Any) throws {
@@ -39,6 +43,21 @@ struct PrivateStorage {
         }
         let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
         try data.write(to: state, options: .atomic)
+        // Delete only records belonging to profiles removed by this committed
+        // save. Never infer a removal from malformed data or a missing file.
+        let retained = Self.ids(in: value)
+        if let profileIDs, let retained {
+            for removed in profileIDs.subtracting(retained) {
+                MacProxySelections(storage: self, profileID: removed.uuidString)?.remove()
+            }
+        }
+        profileIDs = retained
+    }
+
+    private static func ids(in value: Any) -> Set<UUID>? {
+        guard let profiles = (value as? [String: Any])?["profiles"] as? [[String: Any]] else { return nil }
+        let ids = profiles.compactMap { ($0["id"] as? String).flatMap(UUID.init(uuidString:)) }
+        return ids.count == profiles.count ? Set(ids) : nil
     }
 }
 

@@ -18,6 +18,9 @@ export interface RuntimeStatus {
   mixedPort?: number
   systemProxy?: boolean
   tun?: boolean
+  tunService?: "missing" | "ready" | "repair"
+  tunConflict?: boolean
+  routeWarning?: string
   version: string
   error?: string
   mode?: Mode
@@ -49,6 +52,7 @@ export interface Preferences {
   mixedPort: number
   systemProxy: boolean
   tun: boolean
+  localOnlyConfirmed?: boolean
   appearance: "system" | "light" | "dark"
   language: Language
   background: BackgroundID
@@ -277,9 +281,12 @@ export const runtime = {
   },
   fetchProfile: (url: string, ageSecretKey?: string): Promise<{ name: string; content: string; userInfo?: string }> =>
     invoke("fetchProfile", { url, ...(ageSecretKey ? { ageSecretKey } : {}) }),
-  start: (config: string, preferences: Preferences): Promise<RuntimeStatus> =>
+  manageTunService: (remove: boolean): Promise<RuntimeStatus> =>
+    invoke(remove ? "removeTunService" : "installTunService"),
+  start: (config: string, preferences: Preferences, profileId: string): Promise<RuntimeStatus> =>
     invoke("start", {
       config,
+      profileId,
       mode: preferences.mode,
       mixedPort: preferences.mixedPort,
       systemProxy: preferences.systemProxy,

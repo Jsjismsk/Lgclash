@@ -1,19 +1,30 @@
 package main
 
 import (
-	"encoding/hex"
+	"context"
+	"encoding/binary"
 	"errors"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"strconv"
-	"strings"
+	"net"
 	"time"
 
 	"go.yaml.in/yaml/v3"
+	"golang.org/x/sys/unix"
 )
 
-const tunAuthorizationTimeout = 2 * time.Minute
+const tunSocket = "/private/var/run/com.liquidglassproxy.apple.tun.sock"
+
+// A loopback proxy cannot resolve the synthetic answers owned by another
+// tunnel. Retain the profile's resolvers and policies, but do not claim its
+// address pool for the lifetime of this mixed-port session.
+func avoidFakeIPCollision(root *yaml.Node) {
+	dns := field(root, "dns")
+	if dns != nil && dns.Kind == yaml.AliasNode {
+		dns = dns.Alias
+	}
+	if mode := field(dns, "enhanced-mode"); mode != nil && mode.Value == "fake-ip" {
+		setField(dns, "enhanced-mode", "redir-host")
+	}
+}
 
 func enableTUN(profile []byte, root *yaml.Node) ([]byte, error) {
 	var prepared map[string]any
@@ -22,6 +33,7 @@ func enableTUN(profile []byte, root *yaml.Node) ([]byte, error) {
 	}
 	settings := map[string]any{
 		"enable":                true,
+		"mtu":                   1500,
 		"auto-route":            true,
 		"auto-detect-interface": true,
 	}
@@ -36,77 +48,49 @@ func enableTUN(profile []byte, root *yaml.Node) ([]byte, error) {
 			settings["mtu"] = original.MTU
 		}
 	}
+	// A node-only subscription has no DNS mapping. Capture its DNS in TUN
+	// so domain rules still see hostnames, without replacing explicit settings.
+	if prepared["dns"] == nil {
+		prepared["dns"] = map[string]any{
+			"enable": true, "enhanced-mode": "fake-ip",
+			"nameserver":              []string{"system"},
+			"proxy-server-nameserver": []string{"system"},
+			"fake-ip-filter":          []string{"localhost", "+.lan", "+.local"},
+		}
+	}
 	prepared["tun"] = settings
 	return yaml.Marshal(prepared)
 }
 
-func requestTUN(concord, manifest, address, token string) (*exec.Cmd, func(), error) {
-	if manifest == "" {
-		return nil, nil, errors.New("应用缺少 TUN 签名清单，请重新安装 Lgclash。")
-	}
-	// Verify the enclosing resource seal before trusting the hashes handed
-	// to the administrator-approved process.
-	app := filepath.Dir(filepath.Dir(filepath.Dir(manifest)))
-	if err := exec.Command("/usr/bin/codesign", "--verify", "--deep", "--strict", "--all-architectures", app).Run(); err != nil {
-		return nil, nil, errors.New("无法验证应用签名，TUN 未启动。请重新安装 Lgclash。")
-	}
-	file, err := os.ReadFile(manifest)
+// The service monitors this connection. Closing it tears down the session,
+// even if the UI or this adapter crashes without sending a stop request.
+func requestTUN(ctx context.Context, port int, token string) (*net.UnixConn, error) {
+	unavailable := errors.New("无法连接 TUN 服务，请在设置中检查或修复服务。")
+	dialer := net.Dialer{Timeout: 3 * time.Second}
+	conn, err := dialer.DialContext(ctx, "unix", tunSocket)
 	if err != nil {
-		return nil, nil, errors.New("无法读取 TUN 签名清单，请重新安装 Lgclash。")
+		return nil, unavailable
 	}
-	digests := strings.Fields(string(file))
-	if len(digests) != 2 || !validSHA256(digests[0]) || !validSHA256(digests[1]) {
-		return nil, nil, errors.New("TUN 签名清单无效，请重新安装 Lgclash。")
+	lease := conn.(*net.UnixConn)
+	raw, err := lease.SyscallConn()
+	var trusted bool
+	if err == nil {
+		err = raw.Control(func(fd uintptr) {
+			peer, check := unix.GetsockoptXucred(int(fd), unix.SOL_LOCAL, unix.LOCAL_PEERCRED)
+			trusted = check == nil && peer.Uid == 0
+		})
 	}
-	dir, err := os.MkdirTemp("", "lgclash-tun-")
-	if err != nil {
-		return nil, nil, err
+	if err != nil || !trusted {
+		lease.Close()
+		return nil, unavailable
 	}
-	cleanup := func() { _ = os.RemoveAll(dir) }
-	input := filepath.Join(dir, "token")
-	if err := os.WriteFile(input, []byte(token+"\n"), 0600); err != nil {
-		cleanup()
-		return nil, nil, err
+	var request [35]byte
+	request[0] = 1
+	binary.BigEndian.PutUint16(request[1:3], uint16(port))
+	copy(request[3:], token)
+	if _, err := lease.Write(request[:]); err != nil {
+		lease.Close()
+		return nil, unavailable
 	}
-	launcher := filepath.Join(filepath.Dir(concord), "lgclash-tun")
-	return exec.Command("/usr/bin/osascript", "-e", tunAppleScript,
-			tunLaunchScript, concord, launcher, digests[0], digests[1], input,
-			strconv.Itoa(os.Getpid()), strconv.Itoa(os.Getuid()), strconv.Itoa(os.Getgid()), address),
-		cleanup, nil
+	return lease, nil
 }
-
-func validSHA256(value string) bool {
-	digest, err := hex.DecodeString(value)
-	return err == nil && len(digest) == 32 && value == strings.ToLower(value)
-}
-
-// AppleScript asks macOS for administrator approval. The password is never read
-// by Lgclash. The arguments are individually quoted before entering the shell.
-const tunAppleScript = `
-on run argv
-	set command to "/bin/sh -c " & quoted form of (item 1 of argv) & " lgclash-tun"
-	repeat with argumentNumber from 2 to count of argv
-		set command to command & " " & quoted form of (item argumentNumber of argv)
-	end repeat
-	do shell script command with prompt "Lgclash · TUN" with administrator privileges
-end run
-`
-
-// The root process runs only the two signed executables copied into a one-use
-// private directory. The hashes cover the copy, avoiding a replacement race
-// against the application's original executable while the prompt was open.
-const tunLaunchScript = `
-set -eu
-umask 077
-directory=$(/usr/bin/mktemp -d /private/var/tmp/com.liquidglassproxy.tun.XXXXXXXX)
-trap '/bin/rm -rf "$directory"' EXIT
-/usr/bin/install -m 0700 "$1" "$directory/concord"
-/usr/bin/install -m 0700 "$2" "$directory/launcher"
-concord_hash=$(/usr/bin/shasum -a 256 "$directory/concord")
-launcher_hash=$(/usr/bin/shasum -a 256 "$directory/launcher")
-test "${concord_hash%% *}" = "$3"
-test "${launcher_hash%% *}" = "$4"
-/usr/bin/codesign --verify --strict --all-architectures "$directory/concord"
-/usr/bin/codesign --verify --strict --all-architectures "$directory/launcher"
-"$directory/launcher" "$directory/concord" "$5" "$6" "$7" "$8" "$9"
-`

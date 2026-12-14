@@ -790,6 +790,7 @@ export default function MetallicPaint({
     };
 
     const dispose = () => {
+      if (!state.alive) return;
       container.removeAttribute('data-metallic-ready');
       state.alive = false;
       cancelAnimationFrame(state.raf);
@@ -853,8 +854,7 @@ export default function MetallicPaint({
 
     const onLost = event => {
       event.preventDefault();
-      state.alive = false;
-      cancelAnimationFrame(state.raf);
+      dispose();
     };
 
     canvas.addEventListener('webglcontextlost', onLost);
@@ -926,6 +926,7 @@ export default function MetallicPaint({
   }, []);
 
   useEffect(() => {
+    if (!engineRef.current) return undefined;
     let active = true;
     const source = text ? drawTextSource(text, fontFamily, fontWeight) : imageSrc ? drawImageSource(imageSrc) : null;
     if (!source) {
