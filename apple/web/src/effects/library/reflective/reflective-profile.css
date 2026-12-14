@@ -1,7 +1,12 @@
 .reflective-profile-tile { min-width: 0; }
-.profile-reflective { user-select: auto; -webkit-user-select: auto; }
-.profile-reflective .reflective-card__body { min-height: 100%; height: auto; }
-.profile-reflective .reflective-card__canvas { opacity: var(--glass-optics-opacity); pointer-events: none; }
+.reflective-card { user-select: auto; -webkit-user-select: auto; }
+.reflective-card .reflective-card__body { min-height: 100%; height: auto; }
+.reflective-card .reflective-card__canvas { opacity: var(--glass-optics-opacity); pointer-events: none; }
+.panel-reflective { min-width: 0; }
+.panel-reflective .reflective-card__body { backdrop-filter: blur(var(--glass-blur)); }
+.panel-reflective .reflective-card__canvas { opacity: calc(var(--glass-optics-opacity) * .62); }
+.panel-reflective .reflective-card__content { height: auto; padding: 0; }
+.panel-reflective .reflective-card__rim { display: none; }
 .profile-reflective .reflective-card__content { gap: 12px; min-height: 232px; padding: 14px; height: auto; }
 .profile-reflective .reflective-profile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .reflective-profile-head .apple-view-actions { align-items: center; gap: 6px; }
@@ -40,13 +45,15 @@
   outline: 2px solid var(--ring);
   outline-offset: -2px;
 }
-:root[data-glass-transparent] .profile-reflective .reflective-card__body {
+:root[data-glass-transparent] .reflective-card .reflective-card__body {
   background: transparent;
   box-shadow: none;
   transform: none;
+  backdrop-filter: none;
+  will-change: auto;
   opacity: 1;
 }
-:root[data-glass-transparent] .profile-reflective :is(.reflective-card__canvas, .reflective-card__rim) { opacity: 0; }
+:root[data-glass-transparent] .reflective-card :is(.reflective-card__canvas, .reflective-card__rim) { opacity: 0; }
 
 @media (max-width: 420px) {
   .reflective-profile-actions .apple-profile-actions > .apple-view-actions { margin-inline-start: 0; }

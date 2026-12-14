@@ -6,6 +6,7 @@ import { localizeError } from "@/i18n/errors"
 import { defaultCursorEffect, type CursorEffect } from "@/effects/cursors/catalog"
 import { defaultVisualEffects, type VisualEffects } from "@/effects/library/preferences"
 import { defaultColors } from "@/effects/palette/theme"
+import type { AppFont } from "@/fonts"
 import type { ProfileOverrides } from "@/profileOverrides"
 
 export const appVersion = appPackage.version
@@ -55,6 +56,7 @@ export interface Preferences {
   localOnlyConfirmed?: boolean
   appearance: "system" | "light" | "dark"
   language: Language
+  font: AppFont
   background: BackgroundID
   cursor: CursorEffect
   glassTransparency: number
@@ -127,6 +129,7 @@ export const defaultPreferences: Preferences = {
   tun: false,
   appearance: "system",
   language: "zh-CN",
+  font: "system",
   background: "SoftAurora",
   cursor: defaultCursorEffect,
   glassTransparency: 62,

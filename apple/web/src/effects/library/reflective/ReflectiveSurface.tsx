@@ -23,9 +23,8 @@ const glassMaterial = {
   "--rc-muted": "var(--muted-foreground)",
 } as CSSProperties
 
-export function ReflectiveProfileSurface({ name, role, children }: {
-  name: string
-  role: string
+export function ReflectiveSurface({ variant, children }: {
+  variant: "profile" | "panel"
   children: ReactNode
 }) {
   const { dark, colors } = useVisualEffects()
@@ -35,8 +34,6 @@ export function ReflectiveProfileSurface({ name, role, children }: {
 
   return (
     <ReflectiveCard
-      name={name}
-      role={role}
       videoSrc={reduced ? undefined : reflection}
       webcam={false}
       material={!transparent}
@@ -52,8 +49,8 @@ export function ReflectiveProfileSurface({ name, role, children }: {
       radius={22}
       enableTilt={!reduced && !transparent}
       tiltStrength={4}
-      intro={!reduced && !transparent}
-      className="profile-reflective"
+      intro={variant === "profile" && !reduced && !transparent}
+      className={variant === "profile" ? "profile-reflective" : "panel-reflective"}
       style={glassMaterial}
     >
       {children}

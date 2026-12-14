@@ -19,6 +19,7 @@ final class MacProxyRuntime {
     private var coreVersion = "Concord"
     private var managingService = false
     private let controller: URLSession
+    private let latencyController: URLSession
 
     init(storage: PrivateStorage) {
         self.storage = storage
@@ -28,6 +29,9 @@ final class MacProxyRuntime {
         config.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0,
                                             "ProxyAutoConfigEnable": 0, "ProxyAutoDiscoveryEnable": 0]
         controller = URLSession(configuration: config, delegate: ControllerRedirect(), delegateQueue: nil)
+        // Match the UI's probe queue without starving control or traffic requests.
+        config.httpMaximumConnectionsPerHost = 20
+        latencyController = URLSession(configuration: config, delegate: ControllerRedirect(), delegateQueue: nil)
         do {
             try systemProxy.restore(interactive: false)
         } catch {
@@ -192,7 +196,7 @@ final class MacProxyRuntime {
         try await api("GET", "/proxies/\(pathSegment(name))/delay", run: connected(), query: [
             URLQueryItem(name: "url", value: "https://www.gstatic.com/generate_204"),
             URLQueryItem(name: "timeout", value: "5000"),
-        ])
+        ], session: latencyController)
     }
 
     func connections() async throws -> Any {
@@ -265,7 +269,7 @@ final class MacProxyRuntime {
     }
 
     private func api(_ method: String, _ path: String, run: CoreProcess, body: [String: Any]? = nil,
-                     query: [URLQueryItem]? = nil) async throws -> Any {
+                     query: [URLQueryItem]? = nil, session: URLSession? = nil) async throws -> Any {
         guard let port = run.controllerPort, (1...65535).contains(port) else {
             throw MacError("无法连接代理控制器。")
         }
@@ -283,7 +287,7 @@ final class MacProxyRuntime {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let (data, response) = try await controller.data(for: request)
+        let (data, response) = try await (session ?? controller).data(for: request)
         guard let response = response as? HTTPURLResponse else { throw MacError("代理控制器响应无效。") }
         guard (200..<300).contains(response.statusCode) else {
             let error = try? JSONSerialization.jsonObject(with: data) as? [String: Any]

@@ -10,32 +10,26 @@
   height: 100%;
 }
 
-.metallic-brand-icon,
-.metallic-toolbar-icon {
+.metallic-brand-icon {
   display: grid;
   place-items: center;
   position: relative;
-  width: 21px;
-  height: 21px;
+  flex: none;
 }
 
-:is(.metallic-brand-icon, .metallic-toolbar-icon) > .metallic-paint {
+.metallic-brand-icon > .metallic-paint {
   position: absolute;
   inset: 0;
 }
 
-.metallic-toolbar-icon > .metallic-paint {
-  pointer-events: none;
-}
-
-.metallic-toolbar-fallback {
+.metallic-brand-fallback {
   transition: opacity 140ms ease;
 }
 
-.metallic-toolbar-fallback:has(+ [data-metallic-ready]) {
+.metallic-brand-fallback:has(+ [data-metallic-ready]) {
   opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .metallic-toolbar-fallback { transition: none; }
+  .metallic-brand-fallback { transition: none; }
 }

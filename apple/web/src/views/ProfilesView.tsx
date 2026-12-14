@@ -5,7 +5,7 @@ import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassLens } from "@/components/liquid-glass/glass-lens";
 import { useVisualEffects } from "@/effects/library/preferences";
-import { ReflectiveProfileSurface } from "@/effects/library/reflective/ReflectiveProfileSurface";
+import { ReflectiveSurface } from "@/effects/library/reflective/ReflectiveSurface";
 import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro";
 import SloshGauge from "@/effects/library/text-micro/upstream/SloshGauge";
 import { Badge } from "@/components/ui/badge";
@@ -283,7 +283,7 @@ export function ProfilesView({
 
             return (
               <article className="reflective-profile-tile" data-active={active} aria-label={profile.name} key={profile.id}>
-                <ReflectiveProfileSurface name={profile.name} role={sourceLabel}>
+                <ReflectiveSurface variant="profile">
                   <header className="reflective-profile-head">
                     <span className="reflective-profile-icon">{profile.source ? <Link2 aria-hidden /> : <FileCode2 aria-hidden />}</span>
                     <div className="apple-view-actions">
@@ -349,7 +349,7 @@ export function ProfilesView({
                       </div>
                     </footer>
                   </ViewEffect>
-                </ReflectiveProfileSurface>
+                </ReflectiveSurface>
               </article>
             );
           })}

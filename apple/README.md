@@ -14,15 +14,18 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 ## 界面动效
 
-React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。左上角应用标志和右上角外观按钮使用 Metallic Paint，设置页保留静态玻璃面板。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
+React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。左上角应用标志使用 Metallic Paint，右上角的外观按钮使用静态图标。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
 
-首页控制面板与设置页使用同一种玻璃材质，跟随「外观」中的玻璃透明度。「外观 → 首页动效」可以更换连接按钮反馈，默认使用 Magnet，可选 Glare Hover、Click Spark 或关掉反馈。
+首页的网络设置和代理模式面板与配置卡片共用反射和倾斜动效。透明度为 100% 时，反射和倾斜关闭，滑杆、开关、选择标记和键盘焦点保持可见。「外观 → 首页动效」可以更换连接按钮反馈，默认使用 Magnet，可选 Glare Hover、Click Spark 或关掉反馈。
+
+「外观 → 界面字体」内置 30 款离线字体，含 9 款中文字体、21 款拉丁字体，支持预览和恢复系统字体。拉丁字体搭配中文回退字体，配置编辑器保留等宽排版。字体许可位于应用包的 `Contents/Resources/FontLicenses`。
 
 ## 代理与配置
 
 配置列表使用 React Bits Reflective Card。卡片显示实际配置与订阅信息，反射使用随包提供的离线光影素材，摄像头关闭。卡片材质也跟随全局玻璃透明度。
 
 - 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Concord 下载，在线时以 Concord 返回的策略组为准。
+- 连接后点击节点行即可选用该节点，当前节点显示主题色勾选标记。点击右侧仪表图标只测该节点延迟。组标题旁的「一键测速」可测本组全部可用成员。整组和单节点测速共用 20 个并发名额。
 - 在配置页打开「查看配置」可检查订阅或生效 YAML。打开「配置覆写」可设置 DNS、IPv6、TCP 并发、嗅探、TUN MTU、前置规则及高级 YAML。覆写以订阅为底稿，显式字段在高级 YAML 之后应用，前置规则放在最前。保存和更新订阅时会校验覆写后的配置。
 - 如果系统代理和 TUN 都未启用，首次连接会让你选择接管方式。仅开放本地端口时，需在其他应用中手动填写首页显示的 HTTP 或 SOCKS 地址。
 - 每份配置单独保存手选节点，包括明确选择的直连。全局模式在代理页优先展示 GLOBAL 及当前出口。对于只有一个未筛选的手动组、只列出 DIRECT 并用 `include-all` 或 `include-all-proxies` 引入全部节点的兜底规则，未手选时会在连接时并行抽测前 3 个候选节点。测试使用 `https://www.gstatic.com/generate_204`，先返回 204 的节点优先。全部失败时可在代理页手动切换。
@@ -37,7 +40,7 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 
 ## macOS 安装包
 
-在 macOS 上使用 Xcode Command Line Tools、Node.js、pnpm、Go、Rust 和 CMake 构建。以下命令从仓库根目录执行，生成的通用安装包位于 `apple/artifacts/`，支持 Apple 芯片和 Intel Mac（macOS 13 及以上）。
+在 macOS 上使用 Xcode Command Line Tools、系统 Python 3、Node.js、pnpm、Go、Rust 和 CMake 构建。打包时会将固定版本的 Finder 布局工具装到临时目录。以下命令从仓库根目录执行，生成的通用安装包位于 `apple/artifacts/`，支持 Apple 芯片和 Intel Mac（macOS 13 及以上）。
 
 ```bash
 ./apple/scripts/build-mac.sh

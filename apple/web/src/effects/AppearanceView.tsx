@@ -5,6 +5,7 @@ import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { FontPicker } from "@/fonts/FontPicker"
 import { useI18n } from "@/i18n"
 import { messageOf, type Preferences } from "@/runtime"
 import { PaletteEditor } from "./palette/PaletteEditor"
@@ -13,7 +14,7 @@ import { BackgroundPicker } from "./backgrounds"
 import { cursorOptions, type CursorEffect } from "./cursors/catalog"
 import "./appearance.css"
 
-type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors" | "visualEffects">
+type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors" | "visualEffects" | "font">
 
 export function AppearanceView({ preferences, dark, busy, glassTransparency, glassReady, onGlassChange, onChange }: {
   preferences: VisualPreferences
@@ -47,12 +48,13 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
         </CardHeader>
         <CardContent className="glass-setting-range">
           <RangeSlider label={t("玻璃透明度", "Glass transparency")} value={glassTransparency} min={0} max={100} step={1}
-            startIcon="none" endIcon="none" showValue={false} color={dark ? "#c7aaff" : "#6f51a9"}
+            startIcon="none" endIcon="none" showValue={false} color={preferences.colors[0]}
             onChange={(value) => { if (glassReady) onGlassChange(value) }} />
           <output className="glass-setting-value" aria-label={t("当前玻璃透明度", "Current glass transparency")}>{glassTransparency}%</output>
         </CardContent>
       </Card>
 
+      <FontPicker value={preferences.font} disabled={busy} onChange={(font) => void commit({ font })} />
       <VisualEffectsSettings effects={preferences.visualEffects} disabled={busy} onChange={(visualEffects) => void commit({ visualEffects })} />
       <PaletteEditor colors={preferences.colors} disabled={busy} onChange={(colors) => void commit({ colors })} />
       <Card className="appearance-card">

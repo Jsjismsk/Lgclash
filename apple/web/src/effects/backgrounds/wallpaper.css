@@ -3,14 +3,19 @@
 }
 
 .apple-wallpaper {
+  --scene-opacity: min(.8, calc(.56 + var(--glass-density) * .8));
   position: fixed;
   z-index: -1;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
   color: inherit;
-  opacity: .8;
+  opacity: var(--scene-opacity);
   animation: wallpaper-appear 700ms cubic-bezier(.2, .7, .24, 1) both;
+}
+
+.apple-wallpaper[data-wallpaper-effect="FaultyTerminal"] {
+  --scene-opacity: min(.8, calc(.40 + var(--glass-density)));
 }
 
 .apple-wallpaper::after {
@@ -25,7 +30,7 @@
 
 @keyframes wallpaper-appear {
   from { opacity: 0; }
-  to { opacity: .8; }
+  to { opacity: var(--scene-opacity); }
 }
 
 .wallpaper-scene,

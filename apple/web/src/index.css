@@ -269,7 +269,6 @@ button:enabled { cursor: pointer; }
   min-width: 0;
   box-shadow: none;
 }
-:root[data-glass-transparent] .dashboard-panel { --apple-pane-filter: none; }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .dashboard-panel > .panel-heading { min-height: 48px; padding: 11px 17px 7px; }
 .panel-title { display: flex; align-items: center; gap: 9px; }
@@ -432,4 +431,3 @@ button:enabled { cursor: pointer; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.tun-glass-toggle canvas { opacity: var(--glass-optics-opacity); }

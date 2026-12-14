@@ -29,11 +29,22 @@ if [[ -n "${APPLE_NOTARY_PROFILE:-}" && "$signing_identity" == "-" ]]; then
 fi
 
 mkdir -p "$contents/MacOS" "$resources/Web" "$output_dir"
+# Keep the Finder layout tools isolated from both the app and the user's Python.
+/usr/bin/python3 -m pip install --quiet --disable-pip-version-check --only-binary=:all: \
+  --require-hashes --target "$build_dir/dmg-tools" -r "$apple_dir/scripts/installer-requirements.txt"
+xcrun swift "$apple_dir/scripts/installer-background.swift" "$build_dir" "$app_version"
 pnpm --dir "$apple_dir/web" install --frozen-lockfile
 pnpm --dir "$apple_dir/web" build
 ditto "$apple_dir/web/dist" "$resources/Web"
 cp "$repo_dir/THIRD_PARTY_NOTICES.txt" "$resources/THIRD_PARTY_NOTICES.txt"
 cp "$apple_dir/THIRD_PARTY_NOTICES.md" "$resources/APPLE_EFFECT_NOTICES.md"
+mkdir -p "$resources/FontLicenses"
+for license in "$apple_dir/web/node_modules"/@fontsource{,-variable}/*/LICENSE; do
+  [[ -f "$license" ]] || continue
+  package_dir="$(dirname "$license")"
+  scope="$(basename "$(dirname "$package_dir")")"
+  cp "$license" "$resources/FontLicenses/${scope#@}-$(basename "$package_dir").txt"
+done
 mkdir -p "$resources/Geo"
 for database in Country.mmdb GeoIP.dat GeoSite.dat; do
   cp "$repo_dir/src-tauri/gen/android/app/src/main/assets/geo/$database.gzip" "$resources/Geo/"
@@ -142,9 +153,8 @@ cp "$apple_dir/macos/$daemon" "$resources/$daemon"
   /usr/bin/awk '{print $1}' > "$resources/TUN.sha256"
 codesign --force "${sign_options[@]}" "$application"
 codesign --verify --deep --strict "$application"
-ln -s /Applications "$stage_dir/Applications"
 name="Lgclash-${app_version}-macOS-${image_arch}.dmg"
-hdiutil create -quiet -format UDZO -volname "Lgclash" -srcfolder "$stage_dir" "$build_dir/$name"
+PYTHONPATH="$build_dir/dmg-tools" /usr/bin/python3 -s "$apple_dir/scripts/installer.py" "$application" "$build_dir/$name"
 if [[ "$signing_identity" != "-" ]]; then
   codesign --force --timestamp --sign "$signing_identity" "$build_dir/$name"
 fi

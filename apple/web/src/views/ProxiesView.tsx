@@ -1,15 +1,15 @@
 import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, SearchX } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useI18n } from "@/i18n";
 import { messageOf, parseProfile, runtime, type Mode, type Profile, type ProxyEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
 import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
 import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
+import { createLatencyQueue } from "./proxyLatency";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const perPage = 40;
@@ -24,6 +24,7 @@ const groupLabels: Record<string, [string, string]> = {
   select: ["手动选择", "Manual selection"],
 };
 const specialTypes = new Set(["direct", "reject", "rejectdrop", "compatible", "pass", "passrule"]);
+const nonEndpoints = new Set(["COMPATIBLE", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "DNS", "REMATCH"]);
 const readProxies = () => runtime.proxies();
 
 function typeKey(type: string) { return type.toLowerCase().replace(/-/g, ""); }
@@ -41,7 +42,7 @@ function globalSelection(nodes: Record<string, ProxyEntry>) {
   return [...path];
 }
 
-function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, inactive, reload }: {
+function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, inactive, reload, latency }: {
   group: CatalogEntry;
   nodes: Record<string, ProxyEntry>;
   liveNodes: Record<string, ProxyEntry>;
@@ -50,23 +51,27 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, ina
   initiallyOpen: boolean;
   inactive: boolean;
   reload: () => void;
+  latency: ReturnType<typeof createLatencyQueue>;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(initiallyOpen);
   const openedByUser = useRef(false);
   const [limit, setLimit] = useState(perPage);
   const [selecting, setSelecting] = useState("");
-  const [testing, setTesting] = useState<string[]>([]);
-  const [delays, setDelays] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
   const canSelect = running && selectableTypes.has(typeKey(group.type));
   const expanded = open || !!query;
   const all = group.all ?? [];
+  const groupId = group.type === "catalog" ? "catalog" : `group:${group.name}`;
+  const batch = latency.batches.get(groupId);
+  const measuring = !!batch && batch.completed < batch.total;
+  const canTest = (name: string) => running && Object.hasOwn(liveNodes, name) && !nonEndpoints.has(name);
   const translatedType = groupLabels[typeKey(group.type)];
   const groupLabel = translatedType ? t(...translatedType) : group.type || t("策略组", "Policy group");
   const visible = matchesSearch(query, group.name) ? all : all.filter((name) => matchesSearch(query, name, nodes[name]?.type));
 
   async function select(name: string) {
+    if (!canSelect || name === group.now || selecting) return;
     setSelecting(name);
     setError("");
     try {
@@ -79,22 +84,10 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, ina
     }
   }
 
-  async function test(name: string) {
-    setTesting((pending) => [...pending, name]);
-    try {
-      const { delay } = await runtime.testProxy(name);
-      setDelays((existing) => ({ ...existing, [name]: delay }));
-    } catch {
-      setDelays((existing) => ({ ...existing, [name]: 0 }));
-    } finally {
-      setTesting((pending) => pending.filter((item) => item !== name));
-    }
-  }
-
   return (
     <Card className="apple-pane apple-group-card">
       <CardHeader className="apple-group-header">
-        <CardTitle>
+        <CardTitle className="min-w-0">
           <Button variant="ghost" className="apple-group-toggle" aria-expanded={expanded} aria-disabled={!!query}
             onClick={() => {
               if (query) return;
@@ -104,12 +97,27 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, ina
             <span className="apple-view-icon"><Layers3 aria-hidden /></span>
             <span className="apple-row-copy">
               <span className="apple-row-name">{group.name}</span>
-              <span className="apple-row-caption">{groupLabel} · {t(`${all.length} 个选项`, `${all.length} options`)}</span>
+              <span className="apple-row-caption" aria-live="polite">
+                {batch ? measuring
+                  ? t(`测速中 ${batch.completed}/${batch.total}`, `Testing ${batch.completed}/${batch.total}`)
+                  : t(`已响应 ${batch.reachable}/${batch.total}`, `${batch.reachable}/${batch.total} reachable`)
+                  : <>{groupLabel} · {t(`${all.length} 个选项`, `${all.length} options`)}</>}
+              </span>
             </span>
             <span className="apple-group-current" title={group.now}>{group.now || ""}</span>
             <ChevronDown aria-hidden className="apple-group-chevron" data-expanded={expanded} />
           </Button>
         </CardTitle>
+        <CardAction className="apple-group-action">
+          <GlassButton size="sm" material="tinted" className="apple-glass-button apple-group-test"
+            icon={measuring ? <Activity /> : <Gauge />} iconPosition="start"
+            disabled={measuring || !all.some(canTest)} aria-busy={measuring}
+            aria-label={t(`${group.name} 一键测速`, `Test all in ${group.name}`)}
+            title={!running ? t("连接后可测速", "Connect to test latency") : t("测试本组全部可用节点", "Test all available nodes in this group")}
+            onClick={() => latency.test(all.filter(canTest), groupId)}>
+            {t("一键测速", "Test all")}
+          </GlassButton>
+        </CardAction>
       </CardHeader>
       {expanded && (
         <CardContent className="apple-group-content">
@@ -124,31 +132,36 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, ina
                 {visible.slice(0, limit).map((name) => {
                   const node = nodes[name];
                   const selected = name === group.now;
-                  const delay = delays[name] ?? node?.history?.at(-1)?.delay;
-                  const isTesting = testing.includes(name);
-                  const loaded = Object.hasOwn(liveNodes, name);
+                  const measured = latency.delays.get(name);
+                  const delay = measured ?? node?.history?.at(-1)?.delay;
+                  const isTesting = latency.pending.has(name);
+                  const testable = canTest(name);
                   return (
                     <li className="apple-view-row apple-node-row" key={name}>
-                      <span className="apple-row-copy">
-                        <span className="apple-row-name">{name}</span>
-                        {node?.type && <span className="apple-row-caption">{node.type}{node.udp ? " · UDP" : ""}</span>}
-                      </span>
-                      <span className="apple-node-status" aria-live="polite">
-                        {isTesting ? <><BusinessStatusMark status="running" /><span className="sr-only">{t("测速中", "Testing latency")}</span></> : (
-                          <span className="apple-node-status-result">
-                            {Object.hasOwn(delays, name) && <BusinessStatusMark status={delays[name] > 0 ? "done" : "failed"} />}
-                            {delay == null ? <span className="text-muted-foreground">—</span> : delay > 0 ? <span
-                              className={delay < 250 ? "text-success" : "text-warning"}>{delay} ms</span> : <span className="text-warning">{t("未响应", "No response")}</span>}
-                          </span>
-                        )}
-                      </span>
-                      <div className="apple-view-actions">
-                        {running && loaded && <Button variant="ghost" size="icon" className="apple-row-action" disabled={isTesting} aria-label={t(`测试 ${name} 延迟`, `Test latency for ${name}`)}
-                          onClick={() => void test(name)}><Gauge /></Button>}
-                        {selected ? <Badge variant="secondary"><Check data-icon="inline-start" />{t("当前", "Selected")}</Badge> : canSelect &&
-                          <Button variant="outline" size="sm" className="apple-row-action" disabled={!!selecting} aria-label={t(`选择 ${name}`, `Select ${name}`)}
-                            onClick={() => void select(name)}>{selecting === name ? t("切换中", "Switching") : t("选择", "Select")}</Button>}
-                      </div>
+                      <button type="button" className="apple-node-choice" aria-label={name} title={name}
+                        aria-pressed={selected} disabled={!canSelect} aria-disabled={!!selecting || !canSelect}
+                        aria-busy={selecting === name} onClick={() => void select(name)}>
+                        <span className="apple-row-copy">
+                          <span className="apple-row-name">{name}</span>
+                          {node?.type && <span className="apple-row-caption">{node.type}{node.udp ? " · UDP" : ""}</span>}
+                        </span>
+                        {selecting === name && <BusinessStatusMark status="running" />}
+                        {selected && <span className="apple-node-selected" aria-hidden>
+                          <Check /><span>{t("已选", "Selected")}</span>
+                        </span>}
+                        <span className="apple-node-status" aria-live="polite">
+                          {isTesting ? <><BusinessStatusMark status="running" /><span className="sr-only">{t("测速中", "Testing latency")}</span></> : (
+                            <span className="apple-node-status-result">
+                              {measured != null && <BusinessStatusMark status={measured > 0 ? "done" : "failed"} />}
+                              {delay == null ? <span className="text-muted-foreground">—</span> : delay > 0 ? <span
+                                className={delay < 250 ? "text-success" : "text-warning"}>{delay} ms</span> : <span className="text-warning">{t("未响应", "No response")}</span>}
+                            </span>
+                          )}
+                        </span>
+                      </button>
+                      {testable && <Button type="button" variant="ghost" size="icon-sm" className="apple-row-action apple-node-test"
+                        disabled={isTesting} aria-label={t(`测试 ${name} 延迟`, `Test latency for ${name}`)}
+                        onClick={() => latency.test([name])}><Gauge /></Button>}
                     </li>
                   );
                 })}
@@ -167,6 +180,8 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
+  const latency = useMemo(() => createLatencyQueue(runtime.testProxy), [scope, status.running]);
+  useSyncExternalStore(latency.subscribe, latency.snapshot);
   const configured = useMemo(() => {
     try {
       return getConfiguredProxies(profile ? parseProfile(profile.content) : undefined);
@@ -247,7 +262,7 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
               return (
                 <GroupCard key={`${scope}:${inPath}:${catalog ? "catalog" : group.name}`} group={group} nodes={proxies}
                   liveNodes={liveNodes} query={query} running={live} inactive={resolvedGlobal && !catalog && !inPath}
-                  initiallyOpen={index === 0 || catalog || inPath} reload={reload} />
+                  initiallyOpen={index === 0 || catalog || inPath} reload={reload} latency={latency} />
               );
             })}
           </div>

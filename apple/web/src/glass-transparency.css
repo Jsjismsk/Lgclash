@@ -3,9 +3,9 @@
 :root[data-glass-transparent] :where(
   [data-glass-host], [data-glass-highlight], [data-glass-pick],
   [data-slot="alert"], [data-slot="badge"], [data-slot="button"], [data-slot="card"],
-  [data-slot="select-content"], [data-slot="select-item"], [data-slot="select-trigger"],
+  [data-slot="select-trigger"],
   [data-slot="input"], [data-slot="textarea"], [data-slot="separator"],
-  [data-slot="switch"], [data-slot="switch-thumb"], [data-slot="tabs-list"], [data-slot="tabs-trigger"],
+  [data-slot="tabs-list"], [data-slot="tabs-trigger"],
   [data-slot="empty-icon"], [data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"],
   .apple-glass-field, .apple-pane, .apple-reading-pane, .profile-workbench-switch,
   .wallpaper-tile, .wallpaper-preview-label, .profile-icon,
@@ -18,11 +18,9 @@
   -webkit-backdrop-filter: none !important;
 }
 
-:root[data-glass-transparent] :where(
-  [data-glass-host] > canvas[aria-hidden],
-  [role="switch"] > canvas[aria-hidden],
-  [data-slot="slider-track"] > canvas[aria-hidden]
-) { opacity: 0 !important; }
+/* Only decorative lenses fade. Switch and slider canvases also draw the
+   rail, fill and thumb. They stay at full strength at every transparency. */
+:root[data-glass-transparent] [data-glass-host] > canvas[aria-hidden] { opacity: 0 !important; }
 
 :root[data-glass-transparent] [data-glass-host] > :where(
   span[aria-hidden][style*="z-index: -2"],
@@ -30,7 +28,6 @@
 ) { box-shadow: none !important; }
 
 :root[data-glass-transparent] :where(
-  [data-glass-skip][style*="--glass-dialog-dim"],
   [data-slot="toast-region"] [style*="backdrop-filter"]
 ) {
   background: transparent !important;
@@ -40,11 +37,6 @@
 
 :root[data-glass-transparent] :is(dialog, [popover])::backdrop {
   background: transparent;
-}
-
-:root[data-glass-transparent] :where([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
 }
 
 :root[data-glass-transparent] .state-pill i { box-shadow: none; }
@@ -64,53 +56,84 @@
   [data-slot="badge"].text-primary-foreground
 ) { color: var(--foreground); }
 
-:root[data-glass-transparent] :where(
-  [role="radio"][aria-checked="true"],
-  [role="tab"][aria-selected="true"]
-) {
-  color: var(--primary);
-  text-decoration: underline;
-  text-underline-offset: 0.25em;
-}
-
 :root[data-glass-transparent] .palette-swatch { box-shadow: none; }
 :root[data-glass-transparent] .palette-swatch[aria-pressed="true"] {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 
-/* Minimal value marks replace the slider and switch's material geometry, so
-   maximum transparency still leaves their current values readable. */
-:root[data-glass-transparent] [data-slot="slider-thumb"]::after {
-  content: "";
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: 2px;
-  height: 11px;
-  border-radius: 1px;
-  background: var(--foreground);
-  translate: -50% -50%;
-  pointer-events: none;
+/* The ink and the hit target are independent from the panel material.
+   Keep form boundaries and focus visible as the glass approaches zero. */
+:root {
+  --control-ink: color-mix(in srgb, var(--foreground) clamp(0%, calc(36% - var(--glass-density) * 180%), 36%), transparent);
 }
 
-:root[data-glass-transparent] [role="switch"]:is([data-slot="switch"], :has(> canvas[aria-hidden]))::after {
-  content: "";
-  position: absolute;
-  inset-block-start: 50%;
-  inset-inline-start: 25%;
-  width: 8px;
-  height: 0;
-  border-block-end: 2px solid var(--muted-foreground);
-  translate: -50% -50%;
-  pointer-events: none;
+:is(.apple-glass-field, .wallpaper-search, [data-slot="select-trigger"], .hero-button, .apple-glass-button, .profile-link) {
+  outline: 1px solid var(--control-ink);
+  outline-offset: -1px;
 }
 
-:root[data-glass-transparent] [role="switch"][aria-checked="true"]:is([data-slot="switch"], :has(> canvas[aria-hidden]))::after {
-  inset-inline-start: 70%;
-  width: 6px;
-  height: 10px;
-  border-block-end-color: var(--primary);
-  border-inline-end: 2px solid var(--primary);
-  rotate: 45deg;
-  translate: -50% -65%;
+:root[data-glass-transparent] :is(button, a, input, textarea, [role="radio"], [role="tab"]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
+
+:root[data-glass-transparent] :is([role="radio"], [role="tab"], .apple-source-label) {
+  color: var(--foreground);
+}
+
+:root[data-glass-transparent] :is([role="radio"][aria-checked="true"], [role="tab"][aria-selected="true"], [aria-current="page"]) {
+  color: var(--primary);
+  font-weight: 720;
+}
+
+:root[data-glass-transparent] :is([role="radio"][aria-checked="true"], [role="tab"][aria-selected="true"]) > span:last-child {
+  text-decoration: underline 2px;
+  text-underline-offset: .32em;
+}
+
+:root[data-glass-transparent] :is(button[data-glass-host], [data-slot="button"]):enabled:hover,
+:root[data-glass-transparent] .shell-nav-link:hover {
+  color: var(--primary);
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+
+/* Popups float over other content. Frost that content without filling the
+   permanent surfaces or hiding selected menu items behind the page. */
+[data-slot="select-content"] {
+  background: color-mix(in srgb, var(--glass-pigment) 82%, var(--glass-popover));
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+[data-slot="select-item"]:is([data-highlighted], [data-state="checked"]) {
+  background: color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+:root[data-glass-transparent] :is([role="dialog"], [role="alertdialog"], .app-toast, .mobile-nav, .mobile-tools)::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  z-index: -1;
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+}
+
+:root[data-glass-transparent] [data-glass-pick] {
+  color: var(--foreground) !important;
+  outline: 1px solid var(--control-ink);
+  outline-offset: -1px;
+}
+
+:root[data-glass-transparent] .wallpaper-tile[aria-pressed="true"] {
+  outline: 2px solid var(--primary);
+}
+
+/* Preserve the silhouette of small labels over busy, high-contrast scenes. */
+:root[data-glass-transparent] .app-shell {
+  text-shadow: 0 1px 2px var(--background), 0 0 5px var(--background);
+}
+:root[data-glass-transparent] :is(.text-effect, .apple-node-selected) { text-shadow: none; }

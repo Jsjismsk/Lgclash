@@ -5,6 +5,7 @@ import {
 } from "lucide-react"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { DashboardEffect } from "@/effects/library/dashboard"
+import { ReflectiveSurface } from "@/effects/library/reflective/ReflectiveSurface"
 import { useVisualEffects } from "@/effects/library/preferences"
 import { AnimatedTitle } from "@/effects/library/text-micro"
 import StatusMark from "@/effects/library/text-micro/upstream/StatusMark"
@@ -231,13 +232,15 @@ function DashboardPanel({ title, icon, children, className, detail }: {
 }) {
   const heading = useId()
   return (
-    <section className={cn("apple-pane dashboard-panel", className)} aria-labelledby={heading}>
-      <header className="panel-heading">
-        <div className="panel-title">{icon}<h2 id={heading}>{title}</h2></div>
-        {detail && <span className="dashboard-panel-detail">{detail}</span>}
-      </header>
-      <div className="panel-body">{children}</div>
-    </section>
+    <ReflectiveSurface variant="panel">
+      <section className={cn("dashboard-panel", className)} aria-labelledby={heading}>
+        <header className="panel-heading">
+          <div className="panel-title">{icon}<h2 id={heading}>{title}</h2></div>
+          {detail && <span className="dashboard-panel-detail">{detail}</span>}
+        </header>
+        <div className="panel-body">{children}</div>
+      </section>
+    </ReflectiveSurface>
   )
 }
 

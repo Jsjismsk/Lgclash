@@ -3,6 +3,7 @@ import { effectiveContent, type ProfileOverrides } from "@/profileOverrides"
 import { normalizeVisualEffects } from "@/effects/library/preferences"
 import { normalizeColors } from "@/effects/palette/theme"
 import { normalizeCursorEffect } from "@/effects/cursors/catalog"
+import { normalizeFont } from "@/fonts"
 import { normalizeLanguage, translate } from "@/i18n"
 import { toast } from "@/components/liquid-glass/glass-toast"
 import {
@@ -52,7 +53,8 @@ export function useWorkspace() {
           setData({
             ...stored,
             preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor), colors: normalizeColors(preferences.colors), tun: preferences.tun === true,
-              language: normalizeLanguage(preferences.language), visualEffects: normalizeVisualEffects(preferences.visualEffects) },
+              language: normalizeLanguage(preferences.language), font: normalizeFont(preferences.font),
+              visualEffects: normalizeVisualEffects(preferences.visualEffects) },
           })
         }
         if (active) setReady(true)

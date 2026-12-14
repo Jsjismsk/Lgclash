@@ -289,8 +289,17 @@
 }
 
 .apple-group-header {
-  padding-inline: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding-inline: 0 16px;
 }
+
+.apple-group-action {
+  grid-row: 1;
+  align-self: center;
+}
+
+.apple-group-test[aria-busy="true"] { opacity: 1; }
 
 .apple-group-toggle {
   display: grid;
@@ -341,7 +350,58 @@
 
 .apple-view-row:first-child { border-block-start: 0; }
 .apple-view-row > button { justify-self: end; }
-.apple-node-row { grid-template-columns: minmax(0, 1fr) 62px auto; }
+
+.apple-node-row {
+  position: relative;
+  display: block;
+  padding: 0;
+}
+
+/* Two sibling buttons. The full-size choice includes the whitespace around
+   the gauge, while the gauge itself never selects the node. */
+.apple-node-choice {
+  display: flex;
+  width: 100%;
+  min-height: 58px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 52px 8px 12px;
+  border-radius: 15px;
+  text-align: start;
+  white-space: nowrap;
+}
+
+.apple-node-choice .apple-row-copy { flex: 1; }
+.apple-node-choice:is(:enabled:hover, :focus-visible) { background: var(--muted); }
+.apple-node-choice[aria-pressed="true"] { background: var(--accent); }
+.apple-node-choice:is(:enabled:hover, :focus-visible, [aria-pressed="true"]) .apple-row-name { color: var(--primary); }
+.apple-node-choice[aria-busy="true"] { cursor: progress; }
+.apple-node-choice:disabled { opacity: 1; }
+
+.apple-node-selected {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--primary-foreground);
+  background: var(--primary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.apple-node-selected svg { width: 14px; height: 14px; stroke-width: 2.5; }
+
+.apple-node-test {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 8px;
+  margin-block: auto;
+}
+
+.apple-node-test:disabled { pointer-events: auto; cursor: progress; }
+.apple-node-test:enabled:is(:hover, :focus-visible) { color: var(--primary); }
 
 .apple-row-copy {
   display: flex;
@@ -375,7 +435,8 @@
 
 .apple-node-status {
   display: flex;
-  min-width: 0;
+  min-width: 76px;
+  flex: none;
   justify-content: end;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -503,7 +564,13 @@
   .apple-view-search + .apple-view-actions { margin-inline-start: auto; }
   .apple-group-current { display: none; }
   .apple-group-toggle { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .apple-node-row { grid-template-columns: minmax(0, 1fr) 43px auto; }
+  .apple-group-header { padding-inline-end: 10px; }
+  .apple-group-toggle { gap: 6px; padding-inline: 8px; }
+  .apple-group-content { padding-inline: 8px; }
+  .apple-node-choice { gap: 6px; padding-inline: 8px 45px; }
+  .apple-node-selected { padding: 5px; }
+  .apple-node-selected > span { display: none; }
+  .apple-node-status { min-width: 53px; }
   .apple-connection-row { grid-template-columns: minmax(0, 1fr) auto auto; }
   .apple-connection-route { display: none; }
   .apple-connection-mobile-meta { display: block; }

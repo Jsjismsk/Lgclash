@@ -12,6 +12,7 @@ import { Dashboard } from "@/Dashboard"
 import { DashboardEffect } from "@/effects/library/dashboard"
 import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
+import { useAppFont } from "@/fonts"
 import { AppearanceView } from "@/effects/AppearanceView"
 import { VisualEffectsProvider } from "@/effects/library/preferences"
 import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro"
@@ -19,7 +20,7 @@ import {
   BreadcrumbLabel, CompactTools, ConnectionCheck, ConnectionFlap, ProfileCount,
   RouteHeading, useSidebarProximity,
 } from "@/effects/library/shell"
-import { MetallicBrandIcon, MetallicToolbarIcon } from "@/effects/library/metallic/MetallicToolbarIcon"
+import { MetallicBrandIcon } from "@/effects/library/metallic/MetallicBrandIcon"
 import { CursorLayer } from "@/effects/cursors/CursorLayer"
 import { I18nProvider, useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
@@ -83,6 +84,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     : status.running ? t("在线", "Online") : t("离线", "Offline")
   const feedbackStatus = status.error ? "failed" : pending === "start" || pending === "stop" ? "running" : status.running ? "done" : "pending"
   usePaletteStyles(preferences.colors, dark)
+  useAppFont(preferences.font)
 
   useEffect(() => {
     const update = () => setPage(currentPage())
@@ -234,12 +236,11 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
               </span>
             </MicroEffect>
             {page !== "appearance" && (
-              <MicroEffect effect="warm-tooltip" label={t("外观和玻璃透明度", "Appearance and glass transparency")}>
-                <GlassButton className="header-appearance w-8 px-0! bg-glass-control text-foreground" size="sm"
-                  material="tinted" icon={page === "overview" ? <MetallicToolbarIcon color={preferences.colors[0]} dark={dark} /> : <SlidersHorizontal />}
-                  aria-label={t("调节玻璃透明度", "Adjust glass transparency")}
-                  onClick={() => navigate("appearance")} />
-              </MicroEffect>
+              <GlassButton className="header-appearance w-8 px-0! bg-glass-control text-foreground" size="sm"
+                material="tinted" icon={<SlidersHorizontal />} pull={false}
+                title={t("外观和玻璃透明度", "Appearance and glass transparency")}
+                aria-label={t("调节玻璃透明度", "Adjust glass transparency")}
+                onClick={() => navigate("appearance")} />
             )}
           </div>
         </header>
