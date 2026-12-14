@@ -4,6 +4,8 @@ import (
 	"net/netip"
 	"strings"
 
+	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
 	"go4.org/netipx"
 )
 
@@ -51,7 +53,31 @@ func (o networkOptions) listenAddress() string {
 	return o.Overrides.DNSListen
 }
 
-func (o networkOptions) routes(ipv6, dns, dns6 bool) ([]string, error) {
+func (o networkOptions) profileRoutes(raw *config.RawConfig) ([]string, error) {
+	var fakePools []netip.Prefix
+	dns := raw.DNS
+	if o.TunEnabled && dns.Enable && dns.EnhancedMode == C.DNSFakeIP {
+		for _, pool := range []struct {
+			cidr string
+			ipv4 bool
+		}{
+			{dns.FakeIPRange, true},
+			{dns.FakeIPRange6, false},
+		} {
+			if pool.cidr == "" || !pool.ipv4 && (!raw.IPv6 || !dns.IPv6) {
+				continue
+			}
+			prefix, err := netip.ParsePrefix(strings.TrimSpace(pool.cidr))
+			if err != nil || prefix.Addr().Is4() != pool.ipv4 || prefix.Addr().Is4In6() {
+				return nil, errProfile
+			}
+			fakePools = append(fakePools, prefix.Masked())
+		}
+	}
+	return o.routes(raw.IPv6, dns.Enable, dns.IPv6, fakePools...)
+}
+
+func (o networkOptions) routes(ipv6, dns, dns6 bool, fakePools ...netip.Prefix) ([]string, error) {
 	if !o.TunEnabled || (!o.BypassPrivateRoute && o.RouteAddress == "" && o.RouteExcludeAddress == "") {
 		return nil, nil
 	}
@@ -84,14 +110,20 @@ func (o networkOptions) routes(ipv6, dns, dns6 bool) ([]string, error) {
 	if err != nil || len(routes.Prefixes()) == 0 || len(routes.Prefixes()) > 1024 {
 		return nil, errNetwork
 	}
-	// Never route the virtual DNS endpoints outside their owning TUN.
+	// Keep virtual DNS endpoints and active fake-IP pools inside their owning TUN.
+	// A fake-IP pool can lie inside a bypassed private network.
 	if dns {
 		builder.Add(netip.MustParseAddr(vpnDNS))
 		if ipv6 && dns6 {
 			builder.Add(netip.MustParseAddr(vpnDNS6))
 		}
+	}
+	for _, pool := range fakePools {
+		builder.AddPrefix(pool)
+	}
+	if dns || len(fakePools) != 0 {
 		routes, err = builder.IPSet()
-		if err != nil {
+		if err != nil || len(routes.Prefixes()) > 1024 {
 			return nil, errNetwork
 		}
 	}

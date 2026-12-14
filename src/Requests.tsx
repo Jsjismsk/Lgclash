@@ -31,6 +31,37 @@ function statusText(status: string) {
     default: return status;
   }
 }
+
+function failureText(kind?: string) {
+  switch (kind) {
+    case "dns": return t("DNS 解析失败", "DNS lookup failed");
+    case "handshake": return t("握手失败", "Handshake failed");
+    case "timeout": return t("连接超时", "Connection timed out");
+    case "refused": return t("连接被拒绝", "Connection refused");
+    case "unreachable": return t("目标不可达", "Destination unreachable");
+    case "other": return t("其他连接错误", "Other connection error");
+    default: return kind;
+  }
+}
+
+function endText(reason?: string) {
+  switch (reason) {
+    case "failed": return t("建立连接失败", "Connection setup failed");
+    case "error": return t("传输错误", "Transfer error");
+    case "reset": return t("连接重置", "Connection reset");
+    case "timeout": return t("传输超时", "Transfer timed out");
+    case "local": return t("本地关闭", "Local side closed");
+    case "remote": return t("远端关闭", "Remote side closed");
+    case "finished": return t("正常结束", "Finished normally");
+    case "core": return t("由内核关闭", "Closed by the core");
+    default: return reason;
+  }
+}
+
+function matchedRule(item: RequestEntry) {
+  return [item.rule, item.ruleDetail].filter(Boolean).join(", ");
+}
+
 const clock = new Intl.DateTimeFormat("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 const date = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit" });
 const noRows: RequestEntry[] = [];
@@ -78,7 +109,8 @@ function ownerNote(item: RequestEntry) {
 
 function matches(row: RequestEntry, text: string) {
   return [ownerName(row), row.app?.packageName, row.uid ? "UID " + row.uid : undefined, row.host,
-    row.network, row.source, row.destination, row.rule, row.status, statusText(state(row)),
+    row.network, row.source, row.destination, row.remoteDestination, matchedRule(row), row.status, statusText(state(row)),
+    row.failureKind, failureText(row.failureKind), row.failureMessage, row.endReason, endText(row.endReason), row.endMessage,
     row.queryType, row.fakeIp, ...(row.chains ?? []), ...(row.answers ?? []), ...(row.aliases ?? [])]
     .some(value => value?.toLowerCase().includes(text));
 }
@@ -111,6 +143,11 @@ function AppIcon({ item }: { item: RequestEntry }) {
 function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
   const time = date.format(item.time) + " " + clock.format(item.time) + "." + String(item.time % 1000).padStart(3, "0");
   const note = ownerNote(item);
+  const failedDial = item.failureKind || item.endReason === "failed" || (item.status === "failed" && !item.endReason);
+  const elapsed = dns ? item.duration : item.attemptDuration ?? (failedDial ? undefined : item.duration);
+  const elapsedLabel = dns ? (item.fakeIp ? t("原响应耗时", "Original latency") : t("解析耗时", "Lookup time"))
+    : item.attemptDuration != null ? t("连接尝试耗时", "Connection attempt time") : t("持续时间", "Duration");
+  const rule = matchedRule(item);
   return (
     <>
       <div className="request-details">
@@ -144,7 +181,14 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
           ) : (
             <>
               <dt>{t("状态", "Status")}</dt><dd>{statusText(state(item))}</dd>
-              {item.rule && <><dt>{t("匹配规则", "Matched rule")}</dt><dd>{item.rule}</dd></>}
+              {item.failureKind && <><dt>{t("失败类型", "Failure type")}</dt><dd>{failureText(item.failureKind)}</dd></>}
+              {item.failureMessage && <><dt>{t("错误原因", "Error details")}</dt><dd>{item.failureMessage}</dd></>}
+              {item.endReason && <><dt>{t("结束原因", "End reason")}</dt><dd>{endText(item.endReason)}</dd></>}
+              {item.endMessage && item.endMessage !== item.failureMessage && <>
+                <dt>{t("结束详情", "End details")}</dt><dd>{item.endMessage}</dd>
+              </>}
+              {rule && <><dt>{t("匹配规则", "Matched rule")}</dt><dd>{rule}</dd></>}
+              {item.ruleIndex != null && <><dt>{t("规则序号", "Rule number")}</dt><dd>{item.ruleIndex + 1}</dd></>}
               {item.chains?.length ? <><dt>{t("代理链", "Proxy chain")}</dt><dd>{item.chains.join(" → ")}</dd></> : null}
               {item.status !== "failed" && <>
                 <dt>{t("上传", "Upload")}</dt><dd>{bytes(item.upload ?? 0)}</dd>
@@ -152,13 +196,15 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
               </>}
             </>
           )}
-          {item.duration != null && (item.status !== "active" || item.duration > 0) &&
-            <><dt>{item.fakeIp ? t("原响应耗时", "Original latency") : dns ? t("解析耗时", "Lookup time") : t("持续时间", "Duration")}</dt>
-              <dd>{duration(item.duration)}</dd></>}
+          {elapsed != null && (item.status !== "active" || elapsed > 0) &&
+            <><dt>{elapsedLabel}</dt><dd>{duration(elapsed)}</dd></>}
           {item.app && item.uid != null && <><dt>UID</dt><dd>{item.uid}</dd></>}
           {item.network && <><dt>{t("协议", "Protocol")}</dt><dd>{item.network}</dd></>}
           {item.source && <><dt>{t("来源", "Source")}</dt><dd>{item.source}</dd></>}
           {item.destination && <><dt>{t("目标", "Destination")}</dt><dd>{item.destination}</dd></>}
+          {item.remoteDestination && item.remoteDestination !== item.destination && <>
+            <dt>{t("远端地址", "Remote endpoint")}</dt><dd>{item.remoteDestination}</dd>
+          </>}
         </dl>
         {item.fakeIp && (
           <p className="mt-4 text-xs text-muted">
@@ -181,10 +227,13 @@ const Row = memo(function Row({ item, dns, open, rowHeight }: {
 }) {
   const result = state(item);
   const failed = dns ? result !== "NOERROR" : result === "failed" || result === "rejected";
-  const port = !dns && item.host && item.destination?.match(/:\d+$/)?.[0];
+  const ipv6Host = item.host.includes(":");
+  const host = (ipv6Host ? item.destination || item.host : item.host) || item.destination;
+  const port = !dns && !ipv6Host && item.host && item.destinationPort;
   const info = dns
     ? failed ? item.status : dnsAnswers(item, ", ")
-    : item.chains?.join(" → ") || item.rule || item.destination;
+    : item.failureMessage || item.endMessage || failureText(item.failureKind)
+      || item.chains?.join(" → ") || matchedRule(item) || item.destination;
   const status = dns
     ? item.duration == null ? item.status : duration(item.duration)
     : statusText(result);
@@ -192,8 +241,8 @@ const Row = memo(function Row({ item, dns, open, rowHeight }: {
     <Item asChild className="request-row" style={{ height: rowHeight }} data-state={failed ? "failed" : item.status}>
       <button type="button" aria-haspopup="dialog" onClick={() => open(item)}>
         <AppIcon item={item} />
-        <span className="request-host truncate">{item.host || item.destination}
-          {port && <span className="text-muted font-normal">{port}</span>}
+        <span className="request-host truncate">{host}
+          {!!port && <span className="text-muted font-normal">:{port}</span>}
         </span>
         <time>{clock.format(item.time)}</time>
         <span className="request-origin">
@@ -340,7 +389,7 @@ export function Requests({ back }: { back: () => void }) {
           <ClearableInput aria-label={t("搜索请求", "Search requests")} autoComplete="off" autoCapitalize="none"
             spellCheck={false} enterKeyHint="search" value={query} icon={<Search aria-hidden />}
             clearLabel={t("清空搜索", "Clear search")}
-            placeholder={dns ? t("搜索应用、域名或 IP", "Apps, DNS or IP") : t("搜索应用、域名或节点", "Apps or hosts")}
+            placeholder={dns ? t("搜索应用、域名或 IP", "Apps, DNS or IP") : t("搜索应用、域名或错误", "Apps, hosts or errors")}
             onValueChange={text => { setQuery(text); top(); }}
             onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
           <div className="request-feed">

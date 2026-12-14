@@ -180,17 +180,15 @@ func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
 			return nil, errNetwork
 		}
 	}
-	if opts.TunEnabled {
-		if _, err := opts.routes(src.IPv6, src.DNS.Enable, src.DNS.IPv6); err != nil {
-			return nil, err
-		}
-	}
 	dst.IPv6 = src.IPv6
 	dst.DNS.IPv6 = src.IPv6 && src.DNS.IPv6
 	if !dst.DNS.IPv6 {
 		dst.DNS.FakeIPRange6 = ""
 	} else if dst.DNS.EnhancedMode == C.DNSFakeIP && dst.DNS.FakeIPRange6 == "" {
 		dst.DNS.FakeIPRange6 = "fc00:198:18::1/64"
+	}
+	if _, err := opts.profileRoutes(dst); err != nil {
+		return nil, err
 	}
 	// Only the packet size comes from tun. VpnService owns the sole TUN.
 	dst.Tun.MTU = src.Tun.MTU

@@ -75,15 +75,31 @@ internal object ConcordLogs {
         val opened = event.optJSONArray("opened") ?: event.optJSONArray("connections")
         each(opened) {
             val id = it.optLong("id")
-            val row = JSONObject().put("id", id.toString()).put("time", it.optLong("start"))
-                .put("host", it.optString("host").ifBlank { it.optString("destinationIp") })
+            val startedAt = it.optLong("start")
+            val host = it.optString("host")
+            val destinationIp = it.optString("destinationIp")
+            val destinationPort = it.optInt("destinationPort")
+            val failure = it.optJSONObject("failure")
+            val row = JSONObject().put("id", id.toString()).put("time", startedAt)
+                .put("host", host.ifBlank { destinationIp })
                 .put("source", socket(it.optString("sourceIp"), it.optInt("sourcePort")))
-                .put("destination", socket(it.optString("destinationIp"), it.optInt("destinationPort")))
+                .put("destination", socket(destinationIp.ifBlank { host }, destinationPort))
+                .put("destinationPort", destinationPort.takeIf { port -> port > 0 })
+                .put("remoteDestination", (it.opt("remoteDestination") as? String)?.takeIf(String::isNotBlank))
                 .put("network", it.optString("network").uppercase())
                 .put("rule", it.optString("rule"))
+                .put("ruleDetail", (it.opt("rulePayload") as? String)?.takeIf(String::isNotBlank))
+                .put("ruleIndex", it.optInt("ruleIndex", -1).takeIf { index -> index >= 0 })
                 .put("chains", it.optJSONArray("chains") ?: JSONArray())
-                .put("status", if (it.optJSONObject("failure") != null) "failed" else "active")
+                .put("status", if (failure != null) "failed" else "active")
                 .put("upload", it.optLong("upload")).put("download", it.optLong("download"))
+            if (failure != null) {
+                row.put("failureKind", (failure.opt("kind") as? String)?.takeIf(String::isNotBlank))
+                row.put("failureMessage", (failure.opt("message") as? String)?.takeIf(String::isNotBlank))
+                // Concord stamps a failed connection after the dial returns.
+                val acceptedAt = it.optJSONObject("timing")?.optLong("accepted") ?: 0L
+                row.put("attemptDuration", connectionAttemptDuration(acceptedAt, startedAt))
+            }
             val uid = it.optInt("uid")
             if (uid > 0) {
                 row.put("uid", uid)
@@ -102,7 +118,13 @@ internal object ConcordLogs {
             connections.rows[it.optLong("id")]?.apply {
                 val reason = it.optString("reason")
                 put("status", if (reason in failureReasons) "failed" else "closed")
-                put("duration", (it.optLong("endedAt") - optLong("time")).coerceAtLeast(0))
+                put("endReason", reason.takeIf(String::isNotBlank))
+                put("endMessage", (it.opt("message") as? String)?.takeIf(String::isNotBlank))
+                val startedAt = optLong("time")
+                val endedAt = it.optLong("endedAt")
+                if (reason != "failed" && startedAt > 0 && endedAt >= startedAt) {
+                    put("duration", endedAt - startedAt)
+                }
                 connections.revision++
             }
         }
@@ -141,11 +163,14 @@ internal object ConcordLogs {
         }
     }
 
-    private fun socket(ip: String, port: Int): String {
-        if (ip.isBlank() || port == 0) return ip
-        return if (':' in ip) "[$ip]:$port" else "$ip:$port"
+    private fun socket(host: String, port: Int): String {
+        if (host.isBlank() || port == 0) return host
+        return if (':' in host && !host.startsWith('[')) "[$host]:$port" else "$host:$port"
     }
 
     private val failureReasons = setOf("failed", "timeout", "reset", "error")
     private val observedDns = setOf("app", "rule", "direct")
 }
+
+internal fun connectionAttemptDuration(acceptedAt: Long, failedAt: Long): Long? =
+    if (acceptedAt > 0 && failedAt > acceptedAt) failedAt - acceptedAt else null

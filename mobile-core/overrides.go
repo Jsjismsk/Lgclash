@@ -149,7 +149,7 @@ func NetworkPlan(text, options string) (result string, err error) {
 		"address": vpnAddr, "prefix": vpnPrefix, "dns": vpnDNS,
 		"address6": vpnAddr6, "prefix6": vpnPrefix6, "dns6": vpnDNS6,
 	}
-	if routes, err := o.routes(raw.IPv6, raw.DNS.Enable, raw.DNS.IPv6); err != nil {
+	if routes, err := o.profileRoutes(raw); err != nil {
 		return "", err
 	} else if o.TunEnabled && routes != nil {
 		plan["routes"] = routes

@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,6 +102,109 @@ func TestRouteSettings(t *testing.T) {
 		if _, err := ValidateNetwork(sample, t.TempDir(), `{"overrides":{`+field+"}}"); err == nil {
 			t.Errorf("accepted invalid setting %s", field)
 		}
+	}
+}
+
+func checkRouteCoverage(t *testing.T, plan map[string]any, addresses map[string]bool) {
+	t.Helper()
+	routes, ok := plan["routes"].([]any)
+	if !ok {
+		t.Fatalf("expected a custom route list, got %v", plan["routes"])
+	}
+	for addr, want := range addresses {
+		ip := netip.MustParseAddr(addr)
+		got := slices.ContainsFunc(routes, func(entry any) bool {
+			return netip.MustParsePrefix(entry.(string)).Contains(ip)
+		})
+		if got != want {
+			t.Errorf("route coverage for %s = %t, want %t", addr, got, want)
+		}
+	}
+}
+
+func TestNetworkPlanKeepsFakeIPPools(t *testing.T) {
+	t.Run("default pools and explicit exclusions", func(t *testing.T) {
+		profile := sample + "ipv6: true\ndns: {enable: true, ipv6: true, enhanced-mode: fake-ip}\n"
+		opts := `{"bypassPrivateRoute":true,"routeExcludeAddress":"198.18.0.0/16\nfd00:abcd::/48"}`
+		checkRouteCoverage(t, readPlan(t, profile, opts), map[string]bool{
+			"198.18.0.4": true, "fc00:198:18::4": true,
+			"fc00:198:18:1::4": false, "fd00:abcd::4": false, "10.1.2.3": false,
+			"192.0.2.4": true, "2001:db8::4": true,
+			vpnDNS: true, vpnDNS6: true,
+		})
+	})
+
+	t.Run("custom pools and restricted includes", func(t *testing.T) {
+		profile := sample + `
+ipv6: true
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 10.21.0.9/24
+  fake-ip-range6: fd42:1234::9/64
+`
+		opts := `{"bypassPrivateRoute":true,"routeAddress":"192.0.2.0/24\n2001:db8::/32"}`
+		checkRouteCoverage(t, readPlan(t, profile, opts), map[string]bool{
+			"10.21.0.4": true, "fd42:1234::4": true,
+			"10.21.1.4": false, "fd42:1234:0:1::4": false,
+			"198.18.0.4": false, "fc00:198:18::4": false,
+			"192.0.2.4": true, "2001:db8::4": true,
+			vpnDNS: true, vpnDNS6: true,
+		})
+	})
+}
+
+func TestNetworkPlanOnlyRoutesActiveFakeIPPools(t *testing.T) {
+	const profile = sample + `
+ipv6: true
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 10.21.0.9/24
+  fake-ip-range6: fd42:1234::9/64
+`
+	for _, tc := range []struct {
+		name, overrides string
+		v4, v6          bool
+	}{
+		{"DNS disabled", `{"dnsEnabled":"off"}`, false, false},
+		{"redir-host mode", `{"dnsMode":"redir-host"}`, false, false},
+		{"global IPv6 disabled", `{"ipv6":"off"}`, true, false},
+		{"DNS IPv6 disabled", `{"dnsIpv6":"off"}`, true, false},
+		{"IPv4 pool explicitly disabled", `{"yaml":"dns: {fake-ip-range: ''}"}`, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := `{"bypassPrivateRoute":true,"overrides":` + tc.overrides + "}"
+			checkRouteCoverage(t, readPlan(t, profile, opts), map[string]bool{
+				"10.21.0.4": tc.v4, "fd42:1234::4": tc.v6,
+				"10.21.1.4": false, "fd42:1234:0:1::4": false,
+			})
+		})
+	}
+	const proxyOnly = `{"tunEnabled":false,"systemProxy":true,"bypassPrivateRoute":true}`
+	if plan := readPlan(t, profile, proxyOnly); plan["routes"] != nil {
+		t.Fatalf("system proxy mode installed TUN routes: %v", plan["routes"])
+	}
+}
+
+func TestRouteLimitIncludesVirtualAddresses(t *testing.T) {
+	addresses := make([]string, 1023)
+	for i := range addresses {
+		// A host route per /24 keeps the builder from coalescing entries.
+		ip := netip.AddrFrom4([4]byte{100, byte(i / 256), byte(i % 256), 1})
+		addresses[i] = ip.String() + "/32"
+	}
+	fake := netip.MustParsePrefix("198.18.0.0/16")
+	opts := networkOptions{TunEnabled: true, RouteAddress: strings.Join(addresses[:1022], "\n")}
+	routes, err := opts.routes(false, true, false, fake)
+	if err != nil || len(routes) != 1024 {
+		t.Fatalf("1024 routes should be accepted, got %d routes and %v", len(routes), err)
+	}
+	opts.RouteAddress = strings.Join(addresses, "\n")
+	if _, err := opts.routes(false, true, false, fake); err != errNetwork {
+		t.Fatalf("1025 routes should be rejected, got %v", err)
 	}
 }
 
