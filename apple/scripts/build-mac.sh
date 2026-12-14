@@ -1,0 +1,123 @@
+#!/bin/bash
+set -euo pipefail
+
+apple_dir="$(cd "$(dirname "$0")/.." && pwd)"
+repo_dir="$(cd "$apple_dir/.." && pwd)"
+output_dir="$apple_dir/artifacts"
+build_dir="$(mktemp -d "${TMPDIR:-/tmp}/lgclash-mac.XXXXXXXX")"
+trap 'rm -rf "$build_dir"' EXIT
+stage_dir="$build_dir/stage"
+application="$stage_dir/Lgclash.app"
+contents="$application/Contents"
+resources="$contents/Resources"
+app_version="$(node -p 'require(process.argv[1]).version' "$apple_dir/web/package.json")"
+signing_identity="${APPLE_SIGN_IDENTITY:--}"
+architectures="${MAC_ARCHS:-arm64 x86_64}"
+native_binaries=()
+core_binaries=()
+architecture_count=0
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "Build the macOS installer on a Mac with the Xcode command line tools." >&2
+  exit 1
+fi
+if [[ -n "${APPLE_NOTARY_PROFILE:-}" && "$signing_identity" == "-" ]]; then
+  echo "Notarization requires APPLE_SIGN_IDENTITY for a Developer ID Application certificate." >&2
+  exit 1
+fi
+
+mkdir -p "$contents/MacOS" "$resources/Web" "$output_dir"
+pnpm --dir "$apple_dir/web" install --frozen-lockfile
+pnpm --dir "$apple_dir/web" build
+ditto "$apple_dir/web/dist" "$resources/Web"
+cp "$repo_dir/THIRD_PARTY_NOTICES.txt" "$resources/THIRD_PARTY_NOTICES.txt"
+mkdir -p "$resources/Geo"
+for database in Country.mmdb GeoIP.dat GeoSite.dat; do
+  cp "$repo_dir/src-tauri/gen/android/app/src/main/assets/geo/$database.gzip" "$resources/Geo/"
+done
+
+for architecture in $architectures; do
+  case "$architecture" in
+    arm64) go_arch="arm64" ;;
+    x86_64) go_arch="amd64" ;;
+    *) echo "Unsupported Mac architecture: $architecture" >&2; exit 1 ;;
+  esac
+  architecture_count=$((architecture_count + 1))
+  xcrun swiftc -O -swift-version 5 -target "${architecture}-apple-macosx13.0" \
+    "$apple_dir"/macos/*.swift -o "$build_dir/Lgclash-$architecture"
+  (
+    cd "$repo_dir/mobile-core"
+    GOOS=darwin GOARCH="$go_arch" CGO_ENABLED=0 go build -trimpath -buildvcs=false \
+      -ldflags="-s -w -X github.com/metacubex/mihomo/constant.Version=1.19.35" -o "$build_dir/lgclash-core-$architecture" ../apple/macos/core/main.go
+  )
+  native_binaries+=("$build_dir/Lgclash-$architecture")
+  core_binaries+=("$build_dir/lgclash-core-$architecture")
+done
+if [[ "$architecture_count" == 0 ]]; then
+  echo "Specify at least one Mac architecture." >&2
+  exit 1
+elif [[ "$architecture_count" == 1 ]]; then
+  cp "${native_binaries[0]}" "$contents/MacOS/Lgclash"
+  cp "${core_binaries[0]}" "$contents/MacOS/lgclash-core"
+  image_arch="$architectures"
+else
+  xcrun lipo -create "${native_binaries[@]}" -output "$contents/MacOS/Lgclash"
+  xcrun lipo -create "${core_binaries[@]}" -output "$contents/MacOS/lgclash-core"
+  image_arch="universal"
+fi
+chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core"
+
+iconset="$build_dir/Lgclash.iconset"
+mkdir -p "$iconset"
+for size in 16 32 128 256 512; do
+  sips -s format png -z "$size" "$size" "$repo_dir/src/assets/icon.webp" \
+    --out "$iconset/icon_${size}x${size}.png" >/dev/null
+  double=$((size * 2))
+  sips -s format png -z "$double" "$double" "$repo_dir/src/assets/icon.webp" \
+    --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$resources/Lgclash.icns"
+
+cat > "$contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>Lgclash</string>
+  <key>CFBundleDisplayName</key><string>Lgclash</string>
+  <key>CFBundleIdentifier</key><string>com.liquidglassproxy.apple.macos</string>
+  <key>CFBundleExecutable</key><string>Lgclash</string>
+  <key>CFBundleIconFile</key><string>Lgclash.icns</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>$app_version</string>
+  <key>CFBundleShortVersionString</key><string>$app_version</string>
+  <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSHighResolutionCapable</key><true/>
+</dict>
+</plist>
+PLIST
+
+if [[ "$signing_identity" == "-" ]]; then
+  codesign --force --sign - "$contents/MacOS/lgclash-core"
+  codesign --force --sign - "$application"
+else
+  codesign --force --timestamp --options runtime --sign "$signing_identity" "$contents/MacOS/lgclash-core"
+  codesign --force --timestamp --options runtime --sign "$signing_identity" "$application"
+fi
+codesign --verify --deep --strict "$application"
+ln -s /Applications "$stage_dir/Applications"
+name="Lgclash-${app_version}-macOS-${image_arch}.dmg"
+hdiutil create -quiet -format UDZO -volname "Lgclash" -srcfolder "$stage_dir" "$build_dir/$name"
+if [[ "$signing_identity" != "-" ]]; then
+  codesign --force --timestamp --sign "$signing_identity" "$build_dir/$name"
+fi
+if [[ -n "${APPLE_NOTARY_PROFILE:-}" ]]; then
+  xcrun notarytool submit "$build_dir/$name" --keychain-profile "$APPLE_NOTARY_PROFILE" --wait
+  xcrun stapler staple "$build_dir/$name"
+  xcrun stapler validate "$build_dir/$name"
+fi
+hdiutil verify "$build_dir/$name"
+mv -f "$build_dir/$name" "$output_dir/$name"
+echo "Installer: $output_dir/$name"

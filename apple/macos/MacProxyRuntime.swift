@@ -1,0 +1,363 @@
+import Darwin
+import Foundation
+
+private enum RoutingMode: String {
+    case rule, global, direct
+}
+
+@MainActor
+final class MacProxyRuntime {
+    private let storage: PrivateStorage
+    private let systemProxy: MacSystemProxy
+    private var child: CoreProcess?
+    private var state = "disconnected"
+    private var mode: RoutingMode = .rule
+    private var mixedPort = 7897
+    private var startedAt: Double?
+    private var lastError: String?
+    private var entries: [[String: Any]] = []
+    private var coreVersion = "Mihomo"
+    private let controller: URLSession
+
+    init(storage: PrivateStorage) {
+        self.storage = storage
+        self.systemProxy = MacSystemProxy(snapshot: storage.proxySnapshot)
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 10
+        config.connectionProxyDictionary = ["HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0,
+                                            "ProxyAutoConfigEnable": 0, "ProxyAutoDiscoveryEnable": 0]
+        controller = URLSession(configuration: config, delegate: ControllerRedirect(), delegateQueue: nil)
+        do {
+            try systemProxy.restore(interactive: false)
+        } catch {
+            lastError = "上次退出后未恢复系统代理。请关闭系统代理以恢复之前的设置。"
+        }
+    }
+
+    var status: [String: Any] {
+        var result: [String: Any] = [
+            "platform": "macos",
+            "running": state == "connected" && child?.process.isRunning == true,
+            "state": state,
+            "mixedPort": mixedPort,
+            "systemProxy": systemProxy.enabled,
+            "mode": mode.rawValue,
+            "version": coreVersion,
+        ]
+        result["startedAt"] = startedAt
+        result["error"] = lastError
+        return result
+    }
+
+    func start(_ args: [String: Any]) async throws -> [String: Any] {
+        guard child == nil, state != "disconnecting" else { throw MacError("代理正在运行或切换。") }
+        guard let config = args["config"] as? String else { throw MacError("请选择一个代理配置。") }
+        let data = Data(config.utf8)
+        _ = try profileText(data)
+        let port = args["mixedPort"] as? Int ?? 7897
+        guard (1024...65535).contains(port) else { throw MacError("代理端口必须在 1024 至 65535 之间。") }
+        guard let selectedMode = RoutingMode(rawValue: args["mode"] as? String ?? mode.rawValue) else {
+            throw MacError("未知的代理模式。")
+        }
+        let binary = try coreBinary()
+        let run = CoreProcess()
+        state = "connecting"
+        mixedPort = port
+        mode = selectedMode
+        lastError = nil
+        entries = []
+        child = run
+        do {
+            try run.launch(binary: binary, home: storage.coreDirectory, config: data, port: port,
+                           mode: selectedMode, receive: { [weak self, weak run] events in
+                guard let self, let run, self.child === run else { return }
+                self.receive(events, from: run)
+            }, exit: { [weak self, weak run] in
+                guard let self, let run, self.child === run, self.state == "connected" else { return }
+                self.unexpectedExit(run)
+            })
+            let deadline = ContinuousClock.now.advanced(by: .seconds(45))
+            while run.controllerPort == nil && run.failure == nil && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(80))
+                guard child === run else { throw MacError("连接已取消。") }
+                if !run.process.isRunning {
+                    // The last output chunk may be delivered just after termination.
+                    try await Task.sleep(for: .milliseconds(140))
+                    break
+                }
+            }
+            if let failure = run.failure { throw MacError(failure) }
+            guard run.controllerPort != nil, run.process.isRunning else {
+                throw MacError(run.process.isRunning ? "代理内核启动超时。" : "代理内核在启动时退出。")
+            }
+            _ = try await api("GET", "/version", run: run)
+            guard child === run, run.process.isRunning else { throw MacError("连接已取消。") }
+            if args["systemProxy"] as? Bool == true { try systemProxy.enable(port: port) }
+            state = "connected"
+            startedAt = Date().timeIntervalSince1970 * 1000
+            return status
+        } catch {
+            if child === run, state == "connecting" {
+                try? systemProxy.restore(interactive: false)
+                child = nil
+                state = "error"
+                lastError = error.localizedDescription
+                await run.stop()
+            }
+            throw error
+        }
+    }
+
+    func stop(interactive: Bool = true) async throws -> [String: Any] {
+        guard state != "disconnecting" else { return status }
+        do {
+            try systemProxy.restore(interactive: interactive)
+        } catch {
+            lastError = error.localizedDescription
+            throw error
+        }
+        let run = child
+        child = nil
+        state = "disconnecting"
+        startedAt = nil
+        lastError = nil
+        await run?.stop()
+        state = "disconnected"
+        return status
+    }
+
+    func setMode(_ value: String) async throws -> [String: Any] {
+        guard let next = RoutingMode(rawValue: value) else { throw MacError("未知的代理模式。") }
+        if let run = child {
+            guard state == "connected" else { throw MacError("代理正在切换。") }
+            _ = try await api("PATCH", "/lgclash/mode", run: run, body: ["mode": next.rawValue])
+            guard child === run else { throw MacError("代理已断开。") }
+        }
+        mode = next
+        return status
+    }
+
+    func setSystemProxy(_ enabled: Bool) throws -> [String: Any] {
+        if enabled {
+            guard state == "connected", child?.process.isRunning == true else {
+                throw MacError("请先启动代理。")
+            }
+            if !systemProxy.enabled { try systemProxy.enable(port: mixedPort) }
+        } else {
+            try systemProxy.restore(interactive: true)
+        }
+        lastError = nil
+        return status
+    }
+
+    func proxies() async throws -> Any {
+        guard let run = child, state == "connected" else { return ["proxies": [:]] }
+        return try await api("GET", "/proxies", run: run)
+    }
+
+    func selectProxy(group: String, name: String) async throws -> Any {
+        try await api("PUT", "/proxies/\(pathSegment(group))", run: connected(), body: ["name": name])
+    }
+
+    func testProxy(name: String) async throws -> Any {
+        try await api("GET", "/proxies/\(pathSegment(name))/delay", run: connected(), query: [
+            URLQueryItem(name: "url", value: "https://www.gstatic.com/generate_204"),
+            URLQueryItem(name: "timeout", value: "5000"),
+        ])
+    }
+
+    func connections() async throws -> Any {
+        guard let run = child, state == "connected" else {
+            return ["connections": [], "uploadTotal": 0, "downloadTotal": 0] as [String: Any]
+        }
+        return try await api("GET", "/connections", run: run)
+    }
+
+    func closeConnection(id: String?) async throws -> Any {
+        let path = try id.map { "/connections/\(try pathSegment($0))" } ?? "/connections"
+        return try await api("DELETE", path, run: connected())
+    }
+
+    func rules() async throws -> Any {
+        guard let run = child, state == "connected" else { return ["rules": []] }
+        return try await api("GET", "/rules", run: run)
+    }
+
+    func logs() -> [[String: Any]] { entries }
+
+    private func receive(_ events: [CoreEvent], from run: CoreProcess) {
+        for event in events {
+            switch event.kind {
+            case "ready":
+                run.controllerPort = event.port
+                if let version = event.version { coreVersion = "Mihomo \(version)" }
+            case "error":
+                run.failure = event.message
+            case "log":
+                if let message = event.message?.prefix(2048) {
+                    entries.append(["message": String(message), "level": event.level ?? "info",
+                                    "time": event.time ?? Date().timeIntervalSince1970 * 1000])
+                }
+            default:
+                break
+            }
+        }
+        if entries.count > 400 { entries.removeFirst(entries.count - 400) }
+    }
+
+    private func unexpectedExit(_ run: CoreProcess) {
+        child = nil
+        state = "error"
+        startedAt = nil
+        lastError = run.failure ?? "代理内核意外退出。"
+        do {
+            try systemProxy.restore(interactive: false)
+        } catch {
+            lastError = "代理内核已退出。请关闭系统代理以恢复之前的网络设置。"
+        }
+    }
+
+    private func connected() throws -> CoreProcess {
+        guard let run = child, state == "connected", run.process.isRunning else {
+            throw MacError("代理尚未启动。")
+        }
+        return run
+    }
+
+    private func pathSegment(_ value: String) throws -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        guard !value.isEmpty, value != ".", value != "..", value.utf8.count <= 1024,
+              let escaped = value.addingPercentEncoding(withAllowedCharacters: allowed) else {
+            throw MacError("无效的代理名称或连接编号。")
+        }
+        return escaped
+    }
+
+    private func api(_ method: String, _ path: String, run: CoreProcess, body: [String: Any]? = nil,
+                     query: [URLQueryItem]? = nil) async throws -> Any {
+        guard let port = run.controllerPort, (1...65535).contains(port) else {
+            throw MacError("无法连接代理控制器。")
+        }
+        var address = URLComponents()
+        address.scheme = "http"
+        address.host = "127.0.0.1"
+        address.port = port
+        address.percentEncodedPath = path
+        address.queryItems = query
+        guard let url = address.url else { throw MacError("无效的代理控制请求。") }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = method
+        request.setValue("Bearer \(run.secret)", forHTTPHeaderField: "Authorization")
+        if let body {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        let (data, response) = try await controller.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw MacError("代理控制器响应无效。") }
+        guard (200..<300).contains(response.statusCode) else {
+            let error = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            throw MacError(error?["message"] as? String ?? "代理控制请求失败（HTTP \(response.statusCode)）。")
+        }
+        if data.isEmpty { return NSNull() }
+        return try JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed])
+    }
+}
+
+private final class ControllerRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private struct CoreEvent: Decodable {
+    var kind: String
+    var message: String?
+    var port: Int?
+    var version: String?
+    var level: String?
+    var time: Double?
+}
+
+@MainActor
+private final class CoreProcess {
+    let process = Process()
+    let secret = UUID().uuidString + UUID().uuidString
+    var controllerPort: Int?
+    var failure: String?
+
+    func launch(binary: URL, home: URL, config: Data, port: Int, mode: RoutingMode,
+                receive: @escaping @MainActor ([CoreEvent]) -> Void, exit: @escaping @MainActor () -> Void) throws {
+        process.executableURL = binary
+        var arguments = ["-home", home.path, "-port", String(port), "-mode", mode.rawValue,
+                         "-parent", String(getpid())]
+        if let directory = Bundle.main.resourceURL?.appendingPathComponent("Geo", isDirectory: true),
+           FileManager.default.fileExists(atPath: directory.path) {
+            arguments += ["-geo-assets", directory.path]
+        }
+        process.arguments = arguments
+        var environment = ProcessInfo.processInfo.environment
+        environment.removeValue(forKey: "SKIP_SAFE_PATH_CHECK")
+        environment.removeValue(forKey: "SAFE_PATHS")
+        environment["LGCLASH_CONTROLLER_SECRET"] = secret
+        process.environment = environment
+
+        let input = Pipe()
+        let output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = output
+        let reader = CoreEventReader()
+        output.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                let events = reader.read(chunk)
+                if !events.isEmpty { DispatchQueue.main.async { receive(events) } }
+            }
+        }
+        process.terminationHandler = { _ in DispatchQueue.main.async { exit() } }
+        do {
+            try process.run()
+        } catch {
+            output.fileHandleForReading.readabilityHandler = nil
+            throw error
+        }
+        let sink = input.fileHandleForWriting
+        DispatchQueue.global(qos: .userInitiated).async {
+            defer { try? sink.close() }
+            try? sink.write(contentsOf: config)
+        }
+    }
+
+    func stop() async {
+        guard process.isRunning else { return }
+        process.terminate()
+        for _ in 0..<20 {
+            if !process.isRunning { return }
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    }
+}
+
+private final class CoreEventReader: @unchecked Sendable {
+    private var pending = Data()
+
+    func read(_ chunk: Data) -> [CoreEvent] {
+        pending.append(chunk)
+        var parsed: [CoreEvent] = []
+        while let end = pending.firstIndex(of: 10) {
+            let line = pending[..<end]
+            if line.first == 123, let event = try? JSONDecoder().decode(CoreEvent.self, from: line) {
+                parsed.append(event)
+            }
+            pending.removeSubrange(...end)
+        }
+        if pending.count > 256 * 1024 { pending.removeAll() }
+        return parsed
+    }
+}

@@ -1,0 +1,251 @@
+import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
+
+export type Mode = "rule" | "global" | "direct"
+
+export interface RuntimeStatus {
+  platform: "macos" | "ios" | "web"
+  running: boolean
+  mixedPort?: number
+  systemProxy?: boolean
+  version: string
+  error?: string
+  mode?: Mode
+  startedAt?: number
+}
+
+export interface Profile {
+  id: string
+  name: string
+  source?: string
+  content: string
+  updatedAt: number
+  userInfo?: string
+}
+
+export interface Preferences {
+  mode: Mode
+  mixedPort: number
+  systemProxy: boolean
+  appearance: "system" | "light" | "dark"
+}
+
+export interface AppData {
+  profiles: Profile[]
+  activeId: string | null
+  preferences: Preferences
+}
+
+export interface ProxyEntry {
+  name: string
+  type: string
+  now?: string
+  all?: string[]
+  history?: { delay: number }[]
+  udp?: boolean
+}
+
+export interface Connection {
+  id: string
+  metadata: {
+    host?: string
+    destinationIP?: string
+    destinationPort?: string | number
+    network?: string
+    type?: string
+    sourceIP?: string
+  }
+  upload: number
+  download: number
+  start: string
+  chains?: string[]
+  rule?: string
+  rulePayload?: string
+}
+
+export interface ConnectionSnapshot {
+  connections: Connection[] | null
+  uploadTotal: number
+  downloadTotal: number
+}
+
+export interface Rule {
+  type: string
+  payload: string
+  proxy: string
+}
+
+export interface LogEntry {
+  time: number
+  level: string
+  message: string
+}
+
+export interface ParsedProfile {
+  proxies?: { name: string; type?: string }[]
+  "proxy-groups"?: { name: string; type?: string; proxies?: string[]; use?: string[] }[]
+  "proxy-providers"?: Record<string, unknown>
+  rules?: string[]
+}
+
+export const defaultPreferences: Preferences = {
+  mode: "rule",
+  mixedPort: 7897,
+  systemProxy: false,
+  appearance: "system",
+}
+
+const webDataKey = "lgclash.apple.data.v1"
+const maxProfileBytes = 4 * 1024 * 1024
+
+type MessageHandler = { postMessage: (message: Record<string, unknown>) => Promise<unknown> }
+
+function handler() {
+  return (window as Window & { webkit?: { messageHandlers?: { lgclash?: MessageHandler } } })
+    .webkit?.messageHandlers?.lgclash
+}
+
+async function invoke<T>(action: string, args: Record<string, unknown> = {}): Promise<T> {
+  const bridge = handler()
+  if (!bridge) {
+    throw new Error("请在 Lgclash 应用中使用此功能。")
+  }
+  try {
+    return (await bridge.postMessage({ action, ...args })) as T
+  } catch (error) {
+    throw new Error(messageOf(error))
+  }
+}
+
+export function messageOf(error: unknown): string {
+  if (typeof error === "string" && error.trim()) return error
+  if (error instanceof Error && error.message) return error.message
+  return "操作失败，请重试。"
+}
+
+export function parseProfile(content: string): ParsedProfile {
+  const parsed = parseDocument(content, { prettyErrors: false })
+  if (parsed.errors.length || !isMap(parsed.contents)) throw new Error("配置需要采用 Clash YAML 或 JSON 格式。")
+  return parsed.toJS({ maxAliasCount: 100 }) as ParsedProfile
+}
+
+export function prepareProfile(content: string): string {
+  const config = content.trimStart().replace(/^\uFEFF/, "")
+  if (new TextEncoder().encode(config).byteLength > maxProfileBytes) {
+    throw new Error("配置文件大小上限为 4 MiB。")
+  }
+
+  const document: Document = parseDocument(config, { prettyErrors: false })
+  if (document.errors.length || (!isMap(document.contents) && !isSeq(document.contents))) {
+    throw new Error("配置需要采用 Clash YAML 或 JSON 格式。")
+  }
+  let raw: ParsedProfile | NonNullable<ParsedProfile["proxies"]>
+  try {
+    raw = document.toJS({ maxAliasCount: 100 })
+  } catch {
+    throw new Error("无法解析配置中的 YAML 引用。")
+  }
+
+  if (Array.isArray(raw)) {
+    const root = new YAMLMap(document.schema)
+    root.set("proxies", document.contents)
+    document.contents = root
+    raw = { proxies: raw }
+  }
+  const proxies = raw.proxies ?? []
+  const groups = raw["proxy-groups"] ?? []
+  const rules = raw.rules ?? []
+  const providers = raw["proxy-providers"] ?? {}
+  const isNamedEntry = (item: unknown): boolean =>
+    typeof item === "object" && item !== null && "name" in item && typeof item.name === "string" && item.name.trim().length > 0
+
+  if (!Array.isArray(proxies) || !proxies.every(isNamedEntry) ||
+      !Array.isArray(groups) || !groups.every(isNamedEntry) ||
+      !Array.isArray(rules) || !rules.every((rule) => typeof rule === "string") ||
+      typeof providers !== "object" || Array.isArray(providers)) {
+    throw new Error("请检查节点、策略组、代理提供者和规则的格式。")
+  }
+
+  const providerNames = Object.keys(providers)
+  if (!proxies.length && !groups.length && !rules.length && !providerNames.length) {
+    throw new Error("配置中没有节点、代理提供者、策略组或分流规则。")
+  }
+
+  if (isMap(document.contents) && (rules.length > 0 || groups.length > 0)) return config
+
+  const selectorName = ["PROXY", "代理选择", "Lgclash", ...proxies.map((_, index) => `Lgclash ${index + 1}`)]
+    .find((name) => !proxies.some((proxy) => proxy.name === name))!
+  document.set("proxy-groups", [{
+    name: selectorName,
+    type: "select",
+    ...(proxies.length > 0 ? { proxies: proxies.map((proxy) => proxy.name) } : {}),
+    ...(providerNames.length > 0 ? { use: providerNames } : {}),
+  }])
+  document.set("rules", [`MATCH,${selectorName}`])
+  return document.toString({ lineWidth: 0 })
+}
+
+export async function prepareImportedProfile(content: string): Promise<string> {
+  try {
+    return prepareProfile(content)
+  } catch (error) {
+    if (!handler() || new TextEncoder().encode(content).byteLength > maxProfileBytes) throw error
+    const normalized = await invoke<{ content: string }>("normalizeProfile", { content }).catch(() => {
+      throw error
+    })
+    return prepareProfile(normalized.content)
+  }
+}
+
+export function cleanProfileURL(source: string): URL {
+  let url: URL
+  try {
+    url = new URL(source.trim())
+  } catch {
+    throw new Error("请输入有效的 HTTPS 订阅链接。")
+  }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("请输入有效的 HTTPS 订阅链接。")
+  }
+  url.hash = ""
+  return url
+}
+
+export const runtime = {
+  status: (): Promise<RuntimeStatus> => handler()
+    ? invoke("status")
+    : Promise.resolve({ platform: "web", running: false, version: "0.1.0" }),
+
+  async loadData(): Promise<AppData | null> {
+    if (handler()) return invoke("loadData")
+    const saved = localStorage.getItem(webDataKey)
+    return saved ? JSON.parse(saved) as AppData : null
+  },
+
+  async saveData(data: AppData): Promise<void> {
+    if (handler()) {
+      await invoke("saveData", { data })
+    } else {
+      localStorage.setItem(webDataKey, JSON.stringify(data))
+    }
+  },
+
+  fetchProfile: (url: string): Promise<{ name: string; content: string; userInfo?: string }> =>
+    invoke("fetchProfile", { url }),
+  start: (config: string, preferences: Preferences): Promise<RuntimeStatus> =>
+    invoke("start", {
+      config,
+      mode: preferences.mode,
+      mixedPort: preferences.mixedPort,
+      systemProxy: preferences.systemProxy,
+    }),
+  stop: (): Promise<RuntimeStatus> => invoke("stop"),
+  setMode: (mode: Mode): Promise<void> => invoke("setMode", { mode }),
+  setSystemProxy: (enabled: boolean): Promise<void> => invoke("setSystemProxy", { enabled }),
+  proxies: (): Promise<{ proxies: Record<string, ProxyEntry> }> => invoke("proxies"),
+  selectProxy: (group: string, name: string): Promise<void> => invoke("selectProxy", { group, name }),
+  testProxy: (name: string): Promise<{ delay: number }> => invoke("testProxy", { name }),
+  connections: (): Promise<ConnectionSnapshot> => invoke("connections"),
+  closeConnection: (id?: string): Promise<void> => invoke("closeConnection", id ? { id } : {}),
+  logs: (): Promise<LogEntry[]> => invoke("logs"),
+  rules: (): Promise<{ rules: Rule[] }> => invoke("rules"),
+}
