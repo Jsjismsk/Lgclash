@@ -71,9 +71,10 @@
 
 .shell-route-heading .masked-heading__source:not([src]) { display: none; }
 
-/* The sweep snapshots the page twice. Its DOM painter cannot clip the
-   gradient to SVG glyphs, so give it the heading's actual text instead. */
-:root:is([data-sweep], :has(button[aria-busy="true"][inert])) .shell-route-heading {
+/* The texture is blurred on the GPU. Avoid blurring whole cards a second
+   time on the CPU, and use plain text for the SVG mask during capture. */
+:root[data-sweep-capture] :is(.dashboard-panel, .traffic-graph, .apple-pane) { backdrop-filter: none; }
+:root[data-sweep-capture] .shell-route-heading {
   .masked-heading__measure { color: var(--foreground); }
   .masked-heading__reveal { display: none; }
 }

@@ -2,12 +2,8 @@ package main
 
 import (
 	"bytes"
-	"compress/gzip"
-	"compress/zlib"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -16,132 +12,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
-	"unicode/utf16"
-	"unicode/utf8"
 
 	"go.yaml.in/yaml/v3"
 )
 
 var errProfile = errors.New("订阅未返回可用的 Clash 配置或节点列表。")
-
-func readSubscription(data []byte) ([]byte, error) {
-	var reader io.ReadCloser
-	var err error
-	switch {
-	case len(data) > 1 && data[0] == 0x1f && data[1] == 0x8b:
-		reader, err = gzip.NewReader(bytes.NewReader(data))
-	case len(data) > 1 && data[0] == 0x78 && binary.BigEndian.Uint16(data[:2])%31 == 0:
-		reader, err = zlib.NewReader(bytes.NewReader(data))
-	}
-	if err != nil {
-		return nil, errProfile
-	}
-	if reader != nil {
-		defer reader.Close()
-		data, err = io.ReadAll(io.LimitReader(reader, maxProfileSize+1))
-		if err != nil || len(data) > maxProfileSize {
-			return nil, errors.New("配置大小超过 4 MiB 或压缩数据损坏。")
-		}
-	}
-	if bytes.HasPrefix(data, []byte{0xef, 0xbb, 0xbf}) {
-		data = data[3:]
-	}
-	// Concord's profile decryptor reads ASCII armor. Wrap binary AGE in
-	// the same envelope before handing it to the native parser.
-	if bytes.HasPrefix(data, []byte("age-encryption.org/v1")) {
-		return pem.EncodeToMemory(&pem.Block{Type: "AGE ENCRYPTED FILE", Bytes: data}), nil
-	}
-	if len(data) > 1 && (bytes.HasPrefix(data, []byte{0xff, 0xfe}) || bytes.HasPrefix(data, []byte{0xfe, 0xff})) {
-		order := binary.ByteOrder(binary.BigEndian)
-		if data[0] == 0xff {
-			order = binary.LittleEndian
-		}
-		data = data[2:]
-		if len(data)%2 != 0 {
-			return nil, errProfile
-		}
-		units := make([]uint16, 0, len(data)/2)
-		for offset := 0; offset < len(data); offset += 2 {
-			units = append(units, order.Uint16(data[offset:offset+2]))
-		}
-		data = []byte(string(utf16.Decode(units)))
-	}
-	if len(bytes.TrimSpace(data)) == 0 || !utf8.Valid(data) {
-		return nil, errProfile
-	}
-	return data, nil
-}
-
-func normalize(rpc *concordRPC, input []byte, home, ageKey string) ([]byte, error) {
-	data, err := readSubscription(input)
-	if err != nil {
-		return nil, err
-	}
-	path, remove, err := fileInHome(home, data)
-	if err != nil {
-		return nil, err
-	}
-	defer remove()
-	profile := map[string]string{"path": path}
-
-	if bytes.HasPrefix(data, []byte("-----BEGIN AGE ENCRYPTED FILE-----")) {
-		if ageKey == "" {
-			return nil, errors.New("此订阅需要 AGE 私钥。")
-		}
-		var result struct {
-			Text string `json:"text"`
-		}
-		if err := rpc.call("config.decrypt", map[string]any{"profile": profile, "key": ageKey}, &result); err != nil {
-			return nil, errors.New("无法解密配置，请检查 AGE 私钥。")
-		}
-		data = []byte(result.Text)
-		if err := os.WriteFile(path, data, 0600); err != nil {
-			return nil, err
-		}
-	}
-
-	document, err := parseProfile(data)
-	if err != nil {
-		var converted struct {
-			Proxies []map[string]any `json:"proxies"`
-		}
-		if err := rpc.call("convert.subscription", map[string]any{"profile": profile}, &converted); err != nil || len(converted.Proxies) == 0 {
-			return nil, errProfile
-		}
-		var root yaml.Node
-		if err := root.Encode(map[string]any{"proxies": converted.Proxies}); err != nil {
-			return nil, errProfile
-		}
-		document = &root
-	}
-	addDefaultRouting(document)
-	normalized, err := yaml.Marshal(document)
-	if err != nil || len(normalized) > maxProfileSize {
-		return nil, errProfile
-	}
-	prepared, err := prepareProfile(document, 7897, "rule")
-	if err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(path, prepared, 0600); err != nil {
-		return nil, err
-	}
-	var validation struct {
-		Issues []jsonIssue `json:"issues"`
-	}
-	if err := rpc.call("config.validate", map[string]any{"profile": profile}, &validation); err != nil {
-		return nil, err
-	}
-	if len(validation.Issues) != 0 {
-		return nil, errors.New("Concord 校验失败，请检查配置的节点、策略组和规则。")
-	}
-	return normalized, nil
-}
-
-type jsonIssue struct {
-	Message string `json:"message"`
-}
 
 type profileRoutes struct {
 	Proxies   []map[string]any          `yaml:"proxies"`
@@ -375,18 +252,28 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 			useLocalAddressRules(rules)
 		}
 	}
-	for _, provider := range []struct{ key, kind string }{
-		{"proxy-providers", "proxy"}, {"rule-providers", "rule"},
+	// Decode through the root for YAML merges, retaining provider names
+	// such as "1" as strings even when their keys aren't quoted.
+	var providers struct {
+		Proxy map[string]map[string]any `yaml:"proxy-providers"`
+		Rule  map[string]map[string]any `yaml:"rule-providers"`
+	}
+	if source["proxy-providers"] != nil || source["rule-providers"] != nil {
+		if err := root.Decode(&providers); err != nil {
+			return nil, errProfile
+		}
+	}
+	for _, provider := range []struct {
+		kind    string
+		entries map[string]map[string]any
+	}{
+		{"proxy", providers.Proxy}, {"rule", providers.Rule},
 	} {
-		if entry := field(root, provider.key); entry != nil {
-			var providers map[string]map[string]any
-			if err := entry.Decode(&providers); err != nil {
-				return nil, errProfile
-			}
-			if err := configureProviders(provider.kind, providers, port == 0); err != nil {
+		if provider.entries != nil {
+			if err := configureProviders(provider.kind, provider.entries, port == 0); err != nil {
 				return nil, err
 			}
-			result[provider.key] = providers
+			result[provider.kind+"-providers"] = provider.entries
 		}
 	}
 	return yaml.Marshal(result)
@@ -436,6 +323,11 @@ func configureProviders(kind string, providers map[string]map[string]any, probeO
 		if entry["type"] != "http" || err != nil || remote.Hostname() == "" ||
 			(remote.Scheme != "https" && remote.Scheme != "http") || remote.User != nil {
 			return errors.New("提供器需要 HTTP 或 HTTPS 链接，或使用内联数据。")
+		}
+		if port := remote.Port(); port != "" {
+			if number, err := strconv.ParseUint(port, 10, 16); err != nil || number == 0 {
+				return errors.New("提供器需要 HTTP 或 HTTPS 链接，或使用内联数据。")
+			}
 		}
 		identity, err := yaml.Marshal(map[string]any{"name": name, "config": entry})
 		if err != nil {

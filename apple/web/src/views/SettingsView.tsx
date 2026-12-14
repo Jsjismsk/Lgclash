@@ -1,7 +1,8 @@
-import { Check } from "lucide-react";
+import { Check, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { AnimatedTitle } from "@/effects/library/text-micro";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +10,8 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useI18n, type Language } from "@/i18n";
-import { messageOf, type Preferences, type RuntimeStatus } from "@/runtime";
+import { appVersion, messageOf, type Preferences, type RuntimeStatus } from "@/runtime";
+import type { AppUpdates } from "@/useAppUpdates";
 import { ViewError, ViewGlassField } from "./common";
 import { BusinessStatusMark } from "./BusinessEffects";
 import { ViewEffect } from "./ViewEffect";
@@ -25,9 +27,10 @@ const languages = [
   { value: "zh-CN", label: "简体中文" }, { value: "en", label: "English" },
 ] satisfies { value: Language; label: string }[];
 
-export function SettingsView({ status, preferences, onSave, onManageTun }: {
+export function SettingsView({ status, preferences, onSave, onManageTun, updates }: {
   status: RuntimeStatus; preferences: Preferences; onSave: (preferences: Preferences) => Promise<void>;
   onManageTun: (remove: boolean) => Promise<void>;
+  updates: AppUpdates;
 }) {
   const { t } = useI18n();
   const formId = useId();
@@ -36,6 +39,8 @@ export function SettingsView({ status, preferences, onSave, onManageTun }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [switchRevision, setSwitchRevision] = useState(0);
+  const updating = updates.phase === "checking" || updates.phase === "downloading" || updates.phase === "opening";
   const draft = { ...preferences, ...overrides };
   const port = portInput ?? String(preferences.mixedPort);
   const platform = { macos: "macOS", ios: "iOS", web: t("网页预览", "Web preview") }[status.platform];
@@ -56,13 +61,14 @@ export function SettingsView({ status, preferences, onSave, onManageTun }: {
     }
   }
 
-  async function changeLanguage(language: Language) {
-    if (pending || language === preferences.language) return;
+  async function saveImmediate(change: Partial<Pick<Preferences, "language" | "automaticUpdates">>) {
+    if (pending) return;
     setPending(true);
     setError("");
     try {
-      await onSave({ ...preferences, language });
+      await onSave({ ...preferences, ...change });
     } catch (error) {
+      if ("automaticUpdates" in change) setSwitchRevision((revision) => revision + 1);
       setError(messageOf(error));
     } finally {
       setPending(false);
@@ -176,16 +182,49 @@ export function SettingsView({ status, preferences, onSave, onManageTun }: {
                 <FieldTitle className="flex-auto">{t("界面语言", "Language")}</FieldTitle>
                 <GlassTabs aria-label={t("界面语言", "Language")} className="apple-glass-segments"
                   highlightClassName="bg-glass-highlight" options={languages} value={preferences.language}
-                  onValueChange={(language) => void changeLanguage(language)} />
+                  onValueChange={(language) => { if (language !== preferences.language) void saveImmediate({ language }); }} />
               </Field>
             </CardContent>
           </Card>
+          {status.platform === "macos" && <Card className="apple-pane apple-updates">
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <CardTitle>{t("应用更新", "App updates")}</CardTitle>
+                  <CardDescription>Lgclash v{appVersion}</CardDescription>
+                </div>
+                <GlassButton type="button" material="tinted" className="apple-glass-button"
+                  disabled={updating} aria-busy={updating} onClick={() => void updates.check()}
+                  icon={updating ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />} iconPosition="start">
+                  {updates.phase === "checking" ? t("正在检查", "Checking")
+                    : updates.phase === "downloading" ? t("正在下载", "Downloading")
+                    : t("检查更新", "Check for updates")}
+                </GlassButton>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Switch key={switchRevision} checked={preferences.automaticUpdates} color={preferences.colors[0]}
+                disabled={pending} labelSide="left" label={t("自动检查并下载更新", "Automatically check for and download updates")}
+                description={t("每 6 小时检查一次，安装前由你确认。", "Check every 6 hours. You choose when to install.")}
+                onChange={(automaticUpdates) => void saveImmediate({ automaticUpdates })} />
+              <div role="status" className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground empty:hidden">
+                {updates.phase === "latest" && t("当前已是最新版本", "You’re up to date")}
+                {updates.ready && <>
+                  <span>{t(`v${updates.ready} 已下载`, `v${updates.ready} downloaded`)}</span>
+                  <GlassButton type="button" size="sm" material="tinted" className="apple-glass-button apple-glass-button-primary"
+                    icon={<Download />} iconPosition="start" disabled={updating} onClick={() => void updates.open()}>
+                    {updates.phase === "opening" ? t("正在打开", "Opening") : t("打开安装包", "Open installer")}
+                  </GlassButton>
+                </>}
+              </div>
+            </CardContent>
+          </Card>}
           <Card className="apple-pane">
             <CardHeader><CardTitle><AnimatedTitle effect="depth-text" text={t("运行环境", "Runtime")} colors={preferences.colors} /></CardTitle></CardHeader>
             <CardContent>
               <dl className="apple-settings-runtime">
                 <div><dt>{t("平台", "Platform")}</dt><dd>{platform}</dd></div>
-                {status.version && <div><dt>{t("版本", "Version")}</dt><dd>{status.version}</dd></div>}
+                {status.version && <div><dt>{t("内核版本", "Core version")}</dt><dd>{status.version}</dd></div>}
                 {status.running && !!status.mixedPort && status.platform === "macos" &&
                   <div><dt>{t("代理地址", "Proxy address")}</dt><dd>127.0.0.1:{status.mixedPort}</dd></div>}
               </dl>

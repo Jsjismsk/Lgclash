@@ -144,6 +144,7 @@ private final class SubscriptionRedirect: NSObject, URLSessionTaskDelegate {
             forwarded.setValue(authorization, forHTTPHeaderField: "Authorization")
             return forwarded
         }
+        if forwarded == nil { task.cancel() }
         completionHandler(forwarded)
     }
 
@@ -157,7 +158,24 @@ private final class SubscriptionRedirect: NSObject, URLSessionTaskDelegate {
     }
 }
 
-func downloadSubscription(_ address: String, ageSecretKey: String? = nil) async throws -> [String: Any] {
+private func subscriptionName(_ response: HTTPURLResponse, url: URL) -> String {
+    let suggested = response.value(forHTTPHeaderField: "Content-Disposition") == nil ? nil : response.suggestedFilename
+    let fallback = (suggested == nil || suggested == "Unknown" ? url.host : suggested) ?? "订阅"
+    guard var title = response.value(forHTTPHeaderField: "Profile-Title") else { return fallback }
+    title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+    if title.lowercased().hasPrefix("base64:") {
+        var token = title.dropFirst(7).trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+        token += String(repeating: "=", count: (4 - token.count % 4) % 4)
+        guard let data = Data(base64Encoded: token), let name = String(data: data, encoding: .utf8) else { return fallback }
+        title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    guard !title.isEmpty, title.rangeOfCharacter(from: .controlCharacters) == nil else { return fallback }
+    return String(title.prefix(96))
+}
+
+func downloadSubscription(_ address: String, ageSecretKey: String? = nil,
+                          protocolClasses: [AnyClass]? = nil) async throws -> [String: Any] {
     guard let target = SubscriptionTarget(address) else { throw MacError("请输入有效的 HTTPS 订阅地址。") }
     let url = target.url
     let deadline = ContinuousClock.now.advanced(by: .seconds(30))
@@ -172,17 +190,22 @@ func downloadSubscription(_ address: String, ageSecretKey: String? = nil) async 
         request.setValue(agent, forHTTPHeaderField: "User-Agent")
         request.setValue(target.authorization, forHTTPHeaderField: "Authorization")
         request.setValue("application/yaml, text/yaml, text/plain, application/json, */*", forHTTPHeaderField: "Accept")
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForResource = timeout
+        let settings = URLSessionConfiguration.ephemeral
+        if let protocolClasses { settings.protocolClasses = protocolClasses }
+        settings.timeoutIntervalForResource = timeout
+        settings.urlCredentialStorage = nil
         let redirect = SubscriptionRedirect(authorization: target.authorization)
-        let session = URLSession(configuration: configuration, delegate: redirect, delegateQueue: nil)
+        let session = URLSession(configuration: settings, delegate: redirect, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
         let result: (URLSession.AsyncBytes, URLResponse)
         do {
             result = try await session.bytes(for: request)
         } catch {
-            if error is CancellationError { throw error }
+            try Task.checkCancellation()
+            if (error as? URLError)?.code == .cancelled {
+                throw MacError("订阅服务器返回了无效的响应。")
+            }
             responseError = MacError("下载订阅失败。请检查网络和订阅地址。")
             continue
         }
@@ -190,7 +213,8 @@ func downloadSubscription(_ address: String, ageSecretKey: String? = nil) async 
             throw MacError("订阅服务器返回了无效的响应。")
         }
         let status = http.statusCode
-        guard (200..<300).contains(status) else {
+        // A partial export can still contain syntactically valid YAML.
+        guard (200..<300).contains(status), status != 206 else {
             let error = MacError("订阅服务器返回 HTTP \(status)。")
             guard [400, 403, 404, 406, 415, 422].contains(status) else { throw error }
             responseError = error
@@ -208,21 +232,20 @@ func downloadSubscription(_ address: String, ageSecretKey: String? = nil) async 
         } catch let error as MacError {
             throw error
         } catch {
-            if error is CancellationError { throw error }
+            try Task.checkCancellation()
             responseError = MacError("读取订阅失败。请检查网络和订阅地址。")
             continue
         }
         let content: String
         do {
-            content = try await normalizeSubscriptionData(data, ageSecretKey: ageSecretKey)
+            content = try await normalizeSubscriptionData(data, ageSecretKey: ageSecretKey, response: http)
         } catch let error as MacError {
             validationError = validationError ?? error
             continue
         }
 
-        let suggested = http.value(forHTTPHeaderField: "Content-Disposition") == nil ? nil : http.suggestedFilename
-        let name = (suggested == nil || suggested == "Unknown" ? url.host : suggested) ?? "订阅"
-        var profile: [String: Any] = ["name": name, "content": content]
+        try Task.checkCancellation()
+        var profile: [String: Any] = ["name": subscriptionName(http, url: url), "content": content]
         profile["userInfo"] = redirect.quota(from: http)
         return profile
     }
@@ -275,7 +298,8 @@ func previewProfileOverrides(_ content: String, overrides: [String: Any]) async 
     return ["content": result]
 }
 
-private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?, overrides: Data? = nil) async throws -> String {
+private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?, overrides: Data? = nil,
+                                       response: HTTPURLResponse? = nil) async throws -> String {
     guard data.count <= maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
     let binary = try coreBinary()
     let payload = overrides.map { $0 + Data([0x0a]) + data } ?? data
@@ -285,7 +309,14 @@ private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?, over
         let output = Pipe()
         let failure = Pipe()
         task.executableURL = binary
-        task.arguments = [overrides == nil ? "--normalize-profile" : "--merge-profile"]
+        var arguments = [overrides == nil ? "--normalize-profile" : "--merge-profile"]
+        if let response {
+            arguments.append("--subscription")
+            if let charset = response.textEncodingName, charset.utf8.count <= 64 {
+                arguments.append("--charset=" + charset)
+            }
+        }
+        task.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
         environment["LGCLASH_SUBSCRIPTION_AGE_KEY"] = ageSecretKey
         task.environment = environment

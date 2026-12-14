@@ -4,8 +4,6 @@ import {
   FileText, GitBranch, Globe2, Power, Server, Shield, Unplug,
 } from "lucide-react"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
-import { DashboardEffect } from "@/effects/library/dashboard"
-import { useVisualEffects } from "@/effects/library/preferences"
 import { AnimatedTitle } from "@/effects/library/text-micro"
 import StatusMark from "@/effects/library/text-micro/upstream/StatusMark"
 import Counter from "@/effects/library/traffic/Counter"
@@ -233,7 +231,6 @@ export function Dashboard({
   systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles, localOnlyConfirmed,
 }: DashboardProps) {
   const { t } = useI18n()
-  const { visualEffects } = useVisualEffects()
   const reducedMotion = useReducedMotion()
   const { running, startedAt, platform } = status
   const connectButton = useRef<HTMLButtonElement>(null)
@@ -276,27 +273,25 @@ export function Dashboard({
           <h2 id="connection-state" aria-live="polite"><AnimatedTitle text={stateLabel} effect="depth-text" colors={colors} /></h2>
           <p>{description}</p>
           <div className="hero-action">
-            <DashboardEffect effect={visualEffects.connectFeedback} color={colors[0]} dark={dark} className="hero-primary-effect">
-              <GlassButton
-                ref={connectButton}
-                aria-busy={interim}
-                material="tinted"
-                size="lg"
-                className={cn("hero-button text-foreground", running ? "bg-glass-control" : "apple-glass-button-primary")}
-                onClick={() => {
-                  if (!profile && !running) onProfiles()
-                  else if (localOnly && !running && !localOnlyConfirmed) setChoosingRoute(true)
-                  else onToggle(connectButton.current)
-                }}
-                disabled={busy || Boolean(profile && platform === "web")}
-                icon={interim
-                  ? <span aria-hidden="true" className="hero-pending-mark"><StatusMark status="running" size={17} color="currentColor" /></span>
-                  : !profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
-                iconPosition="start"
-              >
-                {interim ? stateLabel : action}
-              </GlassButton>
-            </DashboardEffect>
+            <GlassButton
+              ref={connectButton}
+              aria-busy={interim}
+              material="tinted"
+              size="lg"
+              className={cn("hero-button text-foreground", running ? "bg-glass-control" : "apple-glass-button-primary")}
+              onClick={() => {
+                if (!profile && !running) onProfiles()
+                else if (localOnly && !running && !localOnlyConfirmed) setChoosingRoute(true)
+                else onToggle(connectButton.current)
+              }}
+              disabled={busy || Boolean(profile && platform === "web")}
+              icon={interim
+                ? <span aria-hidden="true" className="hero-pending-mark"><StatusMark status="running" size={17} color="currentColor" /></span>
+                : !profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
+              iconPosition="start"
+            >
+              {interim ? stateLabel : action}
+            </GlassButton>
             <span className="hero-uptime"><Clock3 size={16} aria-hidden="true" /><Uptime startedAt={running ? startedAt : undefined} /></span>
           </div>
         </div>

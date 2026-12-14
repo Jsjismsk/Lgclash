@@ -553,6 +553,12 @@
   text-overflow: ellipsis;
 }
 
+.apple-updates [data-slot="card-content"] > div:has(> [role="switch"]) {
+  justify-content: space-between;
+}
+
+.apple-updates label > span:last-child { color: var(--muted-foreground); }
+
 .apple-settings-runtime {
   display: grid;
   gap: 11px;

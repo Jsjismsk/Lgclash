@@ -7,6 +7,7 @@ import WebKit
 private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate,
                             WKScriptMessageHandlerWithReply {
     private var runtime: MacProxyRuntime?
+    private let updates = MacUpdates()
     private var storage: PrivateStorage?
     private var webRoot: URL?
     private var window: NSWindow?
@@ -127,6 +128,9 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         }
         switch action {
         case "status": return runtime.status
+        case "checkUpdate": return try await updates.checkUpdate()
+        case "downloadUpdate": return try await updates.downloadUpdate(try string("version"))
+        case "openUpdate": return try await updates.openUpdate(try string("version"))
         case "start": return try await runtime.start(args)
         case "stop": return try await runtime.stop()
         case "installTunService": return try await runtime.manageTunService(remove: false)
@@ -182,6 +186,9 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         bar.items[0].submenu = appMenu
         appMenu.addItem(withTitle: localized("关于 Lgclash", "About Lgclash"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
                         keyEquivalent: "")
+        let update = appMenu.addItem(withTitle: localized("检查更新…", "Check for Updates…"),
+                                     action: #selector(checkForUpdates), keyEquivalent: "")
+        update.target = self
         appMenu.addItem(.separator())
         let show = appMenu.addItem(withTitle: localized("显示窗口", "Show Window"), action: #selector(showWindow), keyEquivalent: "1")
         show.target = self
@@ -198,6 +205,12 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         edit.addItem(withTitle: localized("复制", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: localized("粘贴", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: localized("全选", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    }
+
+    @objc private func checkForUpdates() {
+        showWindow()
+        guard let view = window?.contentView as? WKWebView, isLocalPage(view.url) else { return }
+        view.evaluateJavaScript("window.dispatchEvent(new Event('lgclash:check-update'))")
     }
 
     @objc private func showWindow() {

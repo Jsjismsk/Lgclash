@@ -41,6 +41,3 @@
   .gradual-blur,
   .noise
 ) { opacity: 0 !important; }
-
-.hero-primary-effect { display: inline-flex; }
-.hero-primary-effect > .dashboard-effect-surface { display: inline-flex; }

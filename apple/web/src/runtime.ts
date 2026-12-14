@@ -1,10 +1,10 @@
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
 import appPackage from "../package.json"
+import { profileValues } from "@/subscription"
 import type { BackgroundID } from "@/effects/backgrounds"
 import { translateCurrent, type Language } from "@/i18n"
 import { localizeError } from "@/i18n/errors"
 import { defaultCursorEffect, type CursorEffect } from "@/effects/cursors/catalog"
-import { defaultVisualEffects, type VisualEffects } from "@/effects/library/preferences"
 import { defaultColors } from "@/effects/palette/theme"
 import type { AppFont } from "@/fonts"
 import type { ProfileOverrides } from "@/profileOverrides"
@@ -49,6 +49,7 @@ export interface ProfileInput {
 }
 
 export interface Preferences {
+  automaticUpdates: boolean
   mode: Mode
   mixedPort: number
   systemProxy: boolean
@@ -60,7 +61,6 @@ export interface Preferences {
   background: BackgroundID
   cursor: CursorEffect
   glassTransparency: number
-  visualEffects: VisualEffects
   colors: string[]
 }
 
@@ -123,6 +123,7 @@ export interface ParsedProfile {
 }
 
 export const defaultPreferences: Preferences = {
+  automaticUpdates: true,
   mode: "rule",
   mixedPort: 7897,
   systemProxy: false,
@@ -133,7 +134,6 @@ export const defaultPreferences: Preferences = {
   background: "SoftAurora",
   cursor: defaultCursorEffect,
   glassTransparency: 62,
-  visualEffects: defaultVisualEffects,
   colors: defaultColors,
 }
 
@@ -168,7 +168,7 @@ export function messageOf(error: unknown): string {
 export function parseProfile(content: string): ParsedProfile {
   const parsed = parseDocument(content, { prettyErrors: false, merge: true })
   if (parsed.errors.length || !isMap(parsed.contents)) throw new Error(translateCurrent("配置需要采用 Clash YAML 或 JSON 格式。", "The profile must be in Clash YAML or JSON format."))
-  return parsed.toJS({ maxAliasCount: 100 }) as ParsedProfile
+  return profileValues(parsed) as ParsedProfile
 }
 
 export function prepareProfile(content: string): string {
@@ -177,13 +177,13 @@ export function prepareProfile(content: string): string {
     throw new Error(translateCurrent("配置文件大小上限为 4 MiB。", "Profile files must be 4 MiB or smaller."))
   }
 
-  const document: Document = parseDocument(config, { prettyErrors: false })
+  const document: Document = parseDocument(config, { prettyErrors: false, merge: true })
   if (document.errors.length || (!isMap(document.contents) && !isSeq(document.contents))) {
     throw new Error(translateCurrent("配置需要采用 Clash YAML 或 JSON 格式。", "The profile must be in Clash YAML or JSON format."))
   }
   let raw: ParsedProfile | NonNullable<ParsedProfile["proxies"]>
   try {
-    raw = document.toJS({ maxAliasCount: 100 })
+    raw = profileValues(document)
   } catch {
     throw new Error(translateCurrent("无法解析配置中的 YAML 引用。", "Could not resolve the YAML aliases in the profile."))
   }
@@ -251,7 +251,18 @@ export function cleanProfileURL(source: string): URL {
   return url
 }
 
+export interface AppUpdate {
+  currentVersion: string
+  latestVersion: string
+  available: boolean
+  ready: boolean
+  assetSize?: number
+}
+
 export const runtime = {
+  checkUpdate: (): Promise<AppUpdate> => invoke("checkUpdate"),
+  downloadUpdate: (version: string): Promise<AppUpdate> => invoke("downloadUpdate", { version }),
+  openUpdate: (version: string): Promise<{ launched: boolean }> => invoke("openUpdate", { version }),
   status: (): Promise<RuntimeStatus> => handler()
     ? invoke("status")
     : Promise.resolve({ platform: "web", running: false, version: appVersion }),
@@ -263,9 +274,10 @@ export const runtime = {
     if (!saved) return null
 
     // Leave retired dashboard choices and uploaded images out of future saves.
-    const preferences: Preferences & { dashboardArt?: unknown; artImages?: unknown } = { ...saved.preferences }
+    const preferences: Preferences & { dashboardArt?: unknown; artImages?: unknown; visualEffects?: unknown } = { ...saved.preferences }
     delete preferences.dashboardArt
     delete preferences.artImages
+    delete preferences.visualEffects
     return { ...saved, preferences }
   },
 

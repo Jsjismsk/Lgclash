@@ -9,12 +9,11 @@ import { FontPicker } from "@/fonts/FontPicker"
 import { useI18n } from "@/i18n"
 import { messageOf, type Preferences } from "@/runtime"
 import { PaletteEditor } from "./palette/PaletteEditor"
-import { VisualEffectsSettings } from "./library/VisualEffectsSettings"
 import { BackgroundPicker } from "./backgrounds"
 import { cursorOptions, type CursorEffect } from "./cursors/catalog"
 import "./appearance.css"
 
-type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors" | "visualEffects" | "font">
+type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors" | "font">
 
 export function AppearanceView({ preferences, dark, busy, glassTransparency, glassReady, onGlassChange, onChange }: {
   preferences: VisualPreferences
@@ -55,7 +54,6 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
       </Card>
 
       <FontPicker value={preferences.font} disabled={busy} onChange={(font) => void commit({ font })} />
-      <VisualEffectsSettings effects={preferences.visualEffects} disabled={busy} onChange={(visualEffects) => void commit({ visualEffects })} />
       <PaletteEditor colors={preferences.colors} disabled={busy} onChange={(colors) => void commit({ colors })} />
       <Card className="appearance-card">
         <CardHeader>

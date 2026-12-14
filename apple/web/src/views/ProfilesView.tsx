@@ -1,4 +1,5 @@
 import { translateCurrent, useI18n } from "@/i18n";
+import { subscriptionUsage } from "@/subscription";
 import { CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Plus, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
@@ -35,19 +36,6 @@ type ProfilesProps = {
   onSaveOverrides?: (id: string, overrides: ProfileOverrides) => Promise<void>;
   onPreviewOverrides?: (id: string, overrides: ProfileOverrides) => Promise<string>;
 };
-
-function subscriptionUsage(value?: string) {
-  const info = new URLSearchParams((value ?? "").replace(/;\s*/g, "&"));
-  const total = Number(info.get("total"));
-  const used = Number(info.get("download")) + Number(info.get("upload"));
-  const expiry = Number(info.get("expire"));
-  const expiresAt = expiry * 1000;
-  return {
-    total: Number.isFinite(total) && total > 0 ? total : 0,
-    used: Number.isFinite(used) && used >= 0 ? used : 0,
-    expiresAt: expiresAt > 0 && Number.isFinite(new Date(expiresAt).getTime()) ? expiresAt : undefined,
-  };
-}
 
 function readFileAsBase64(file: File): Promise<string> {
   if (file.size > 4 * 1024 * 1024) return Promise.reject(new Error(translateCurrent("配置文件大小上限为 4 MiB。", "Profile files must be 4 MiB or smaller.")));
@@ -103,7 +91,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
         const profileText = file ? await (encoding ? readFileAsBase64(file) : file.text()) : content;
         if (!profileText.trim()) throw new Error(t("请选择配置文件或粘贴节点列表。", "Choose a profile file or paste a node list."));
         await onImport({
-          name: label || file?.name.replace(/\.(?:ya?ml|txt|json|age|asc|gz)$/i, ""),
+          name: label || file?.name.replace(/\.(?:ya?ml|txt|json|age|asc|gz|zlib)$/i, ""),
           content: profileText,
           ageSecretKey: key,
           encoding,
@@ -161,7 +149,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
                   <Field data-disabled={pending}>
                     <FieldLabel htmlFor={`${formId}-file`}>{t("配置文件", "Profile file")}</FieldLabel>
                     <ViewGlassField>
-                      <Input id={`${formId}-file`} type="file" accept=".yaml,.yml,.json,.txt,.age,.asc,.gz,application/yaml,text/plain" disabled={pending}
+                      <Input id={`${formId}-file`} type="file" accept=".yaml,.yml,.json,.txt,.age,.asc,.gz,.zlib,application/yaml,text/plain" disabled={pending}
                         onChange={(event) => setFile(event.currentTarget.files?.[0])} />
                     </ViewGlassField>
                     {file && <FieldDescription className="wrap-anywhere">{t(`已选择 ${file.name}`, `Selected ${file.name}`)}</FieldDescription>}

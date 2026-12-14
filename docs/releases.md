@@ -5,7 +5,7 @@
 | 平台 | 代码与构建入口 | Git 标签 | GitHub Release 产物 |
 | --- | --- | --- | --- |
 | Android | 根目录的 `src/`、`src-tauri/`，执行 `pnpm android:release` | 沿用 `v0.1.x` | `Lgclash-v0.1.x-android-arm64-v8a.apk`、SHA-256 和声明文件 |
-| macOS | `apple/web/`、`apple/macos/`，执行 `./apple/scripts/build-mac.sh` | `macos-v0.2.x`，例如 `macos-v0.2.1` | `Lgclash-0.2.1-macOS-universal.dmg`、SHA-256 |
+| macOS | `apple/web/`、`apple/macos/`，执行 `./apple/scripts/build-mac.sh` | `macos-vX.Y.Z`，例如 `macos-v0.8.0` | `Lgclash-0.8.0-macOS-universal.dmg`、SHA-256 |
 
 Android 版本号在根目录的 `package.json` 和相应的 Tauri 配置中维护。macOS 包版本取自 `apple/web/package.json`。两端可使用短期任务分支，通过 PR 合入同一条 `main`。平台标签打在实际构建安装包的提交上。发布页标题带上平台名，README 可为 Android 和 macOS 各放一个下载入口。
 
@@ -13,7 +13,9 @@ Android 版本号在根目录的 `package.json` 和相应的 Tauri 配置中维�
 
 现有 Android 客户端读取 [GitHub 的 Latest Release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)。客户端按 `v<版本>` 解析标签，并寻找固定命名的 APK。让只带 DMG 的发布成为 Latest 会中断这些客户端的自动更新。 [Android 更新器](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/AndroidUpdates.kt)
 
-macOS 首发可设为预发布。若需要直接发布为稳定版，创建 Release 时显式取消「设为最新发布」，CLI 对应 `gh release create --latest=false`。发布后查一次 `/releases/latest`，确认它仍返回带对应 APK 的 Android 版本。后续可让两端的更新器各按平台标签和安装包名称筛选，再独立判断本平台的最新稳定版。 [GitHub CLI release create](https://cli.github.com/manual/gh_release_create)
+从 macOS v0.8.0 起，[Mac 更新器](../apple/macos/MacUpdates.swift) 分页读取 GitHub Releases，按主、次、补丁版本号选择最高的 `macos-vX.Y.Z` 正式版。安装包必须使用表中的通用版命名，且 GitHub 资产需要提供文件大小与 `sha256:` 摘要。草稿和预发布版本不会触发自动下载。
+
+发布 macOS 正式版时显式使用 `gh release create --latest=false`。发布后检查 `/releases/latest` 仍返回带 APK 的 Android 版本，再核对 macOS 资产的 SHA-256 与本地 DMG 一致。 [GitHub CLI release create](https://cli.github.com/manual/gh_release_create)
 
 ## 自动化与签名
 

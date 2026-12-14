@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { effectiveContent, type ProfileOverrides } from "@/profileOverrides"
-import { normalizeVisualEffects } from "@/effects/library/preferences"
-import { sweepAction } from "@/effects/actionSweep"
+import { sweepAction, warmActionSweep } from "@/effects/actionSweep"
 import { normalizeColors } from "@/effects/palette/theme"
 import { normalizeCursorEffect } from "@/effects/cursors/catalog"
 import { normalizeFont } from "@/fonts"
@@ -22,6 +21,8 @@ export function useWorkspace() {
   const [pending, setPending] = useState<null | "start" | "stop" | "change">(null)
   const transaction = useRef(false)
   const statusEpoch = useRef(0)
+
+  useEffect(warmActionSweep, [])
 
   useEffect(() => {
     let active = true
@@ -55,7 +56,7 @@ export function useWorkspace() {
             ...stored,
             preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor), colors: normalizeColors(preferences.colors), tun: preferences.tun === true,
               language: normalizeLanguage(preferences.language), font: normalizeFont(preferences.font),
-              visualEffects: normalizeVisualEffects(preferences.visualEffects) },
+              automaticUpdates: preferences.automaticUpdates !== false },
           })
         }
         if (active) setReady(true)

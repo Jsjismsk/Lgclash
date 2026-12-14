@@ -28,6 +28,7 @@ import { cn } from "@/lib/utils"
 import { appVersion, messageOf } from "@/runtime"
 import { effectiveContent } from "@/profileOverrides"
 import { useWorkspace } from "@/useWorkspace"
+import { useAppUpdates } from "@/useAppUpdates"
 import { ConnectionsView, LogsView, ProfilesView, ProxiesView, RulesView, SettingsView } from "@/views"
 
 const mainPages = [
@@ -74,13 +75,13 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const [glassDraft, setGlassDraft] = useState<number>()
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches)
   const { preferences } = data
+  const updates = useAppUpdates(ready && status.platform === "macos", preferences.automaticUpdates)
   const routingProfile = activeProfile ? { ...activeProfile, content: effectiveContent(activeProfile) } : undefined
   const glassTransparency = glassDraft ?? preferences.glassTransparency
   const { savePreferences } = workspace
   const dark = preferences.appearance === "dark" || (preferences.appearance === "system" && systemDark)
   const pageItem = [...mainPages, ...toolPages].find(({ key }) => key === page)!
   const title = t(pageItem.label, pageItem.english)
-  const { visualEffects } = preferences
   const connectionLabel = pending === "start" ? t("正在连接", "Connecting")
     : pending === "stop" ? t("正在断开", "Disconnecting")
     : status.running && status.platform === "macos" && !status.tun && !status.systemProxy ? t("仅本地", "Local")
@@ -201,11 +202,11 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
       glassTransparency={glassTransparency} glassReady={ready} onGlassChange={setGlassDraft}
       onChange={(change) => savePreferences({ ...preferences, ...change })} />,
     settings: <SettingsView status={status} preferences={data.preferences} onSave={workspace.savePreferences}
-      onManageTun={workspace.manageTunService} />,
+      updates={updates} onManageTun={workspace.manageTunService} />,
   }
 
   return (
-    <VisualEffectsProvider visualEffects={visualEffects} colors={preferences.colors} dark={dark}>
+    <VisualEffectsProvider colors={preferences.colors} dark={dark}>
     <div className="app-shell" data-platform={status.platform} data-cursor={preferences.cursor}>
       <AnimatedBackground value={preferences.background} dark={dark} colors={preferences.colors} />
       <aside className="desktop-sidebar">

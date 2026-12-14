@@ -6,6 +6,14 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 - `macos/` 提供 AppKit、WKWebView 和独立 Concord 进程。应用支持本地 HTTP / SOCKS 代理、macOS 系统代理和 Concord TUN。系统代理作用于遵循系统代理设置的应用，TUN 通过虚拟网卡接管设备流量。
 - `ios/` 提供 UIKit、WKWebView 和 Network Extension 数据包隧道。应用和扩展使用同一 App Group，真机安装需要分别签名。
 
+## 安装和更新
+
+macOS 13 及以上可下载 [Lgclash v0.8.0 通用安装包](https://github.com/Jsjismsk/Lgclash/releases/tag/macos-v0.8.0)，支持 Apple 芯片和 Intel。打开 DMG，将 Lgclash 拖到「应用程序」。此版本使用本地签名，未经 Apple 公证。发布页附有 SHA-256 校验文件。
+
+在「设置 → 应用更新」或菜单栏「Lgclash → 检查更新」手动检查。默认开启「自动检查并下载更新」，应用在前台时每 6 小时检查一次。关闭后仍可手动检查和下载。更新器只接受 `macos-v` 标签的正式版和对应的通用 DMG，跳过 Android、草稿和预发布版本。
+
+有新版本时，应用下载并核对文件大小和 GitHub 提供的 SHA-256。点通知或设置中的「打开安装包」时会再次校验。退出旧版，再把新版拖到「应用程序」中替换。应用不会静默安装。
+
 ## 外观
 
 从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览使用 Strands 光球显示连接状态，并将流量、网络设置与代理模式分区排列。外观页可以创建 1–7 色的主题配色，第一位为主色，应用的玻璃材质、光标、仪表、动态背景、流量图和通知会随之更新。设置页可以随时切换简体中文或 English。
@@ -20,13 +28,17 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 
 首页的网络设置、代理模式、下载速率和上传速率四张卡片随指针轻微倾斜。连接期间切换页面，流量图会继续采样，保留最近 36 个数据点。透明度为 100% 时，配置卡片关闭反射和倾斜，保留细边框。
 
-导入新配置或从首页启动代理成功时，蓝色波纹从操作按钮向全屏展开。开启「减弱动态效果」或系统不支持该动效时，直接显示结果。「外观 → 首页动效」可以更换连接按钮反馈，默认使用 Magnet，可选 Glare Hover、Click Spark 或关掉反馈。
+主页连接和断开按钮只使用玻璃材质。导入新配置或从首页启动代理成功时，蓝色波纹从操作按钮向全屏展开。点击、滚动或按键可立即结束波纹。开启「减弱动态效果」或系统不支持该动效时，直接显示结果。
 
 「外观 → 界面字体」内置 30 款离线字体，含 9 款中文字体、21 款拉丁字体，支持预览和恢复系统字体。拉丁字体搭配中文回退字体，配置编辑器保留等宽排版。字体许可位于应用包的 `Contents/Resources/FontLicenses`。
 
 ## 代理与配置
 
 配置列表使用 React Bits Reflective Card。卡片显示实际配置与订阅信息，反射使用随包提供的离线光影素材，摄像头关闭。卡片材质也跟随全局玻璃透明度。
+
+在 macOS 的「配置 → 导入配置」中可使用 HTTPS 订阅、本地文件或粘贴文本。支持 Clash / Mihomo YAML 与 JSON、节点数组、逐行分享链接及其 Base64 编码，也能读取 gzip、zlib 和使用 Age 加密的配置。单份文件及解压后的内容上限为 4 MiB。加密订阅需要在「加密订阅」中填写 Age 私钥。
+
+更新订阅时，下载、解析或覆写校验失败的配置保留上次可用内容。批量更新会分别处理每份订阅。服务商返回网页、空节点列表或不完整的 HTTP 206 响应时，应用不会用这些响应覆盖当前订阅。
 
 - 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Concord 下载，在线时以 Concord 返回的策略组为准。
 - 在 macOS 上，未连接时也可点击节点右侧的仪表图标测速，或点击组标题旁的「一键测速」。测试使用当前配置及覆写中的本地节点和内联节点，不开启系统代理、TUN 或本地代理端口。尚未下载的远程节点需要连接后加载。整组和单节点测速共用 20 个并发名额。
@@ -51,11 +63,11 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 ./apple/scripts/build-mac.sh
 ```
 
-运行网络回归测试时，可将 `LGCLASH_TEST_CONCORD` 指向应用内的 `Contents/MacOS/concord`，以包含真实内核与回环模拟节点的自动选线测试。
+从仓库根目录可以运行 macOS 回归测试。脚本使用合成订阅、本地回环节点和模拟 GitHub 响应，覆盖订阅解析、测速、自动选线、安装包校验和界面数据处理。默认构建当前架构的 Concord，也可用 `LGCLASH_TEST_CONCORD` 指定已构建的 `Contents/MacOS/concord`。
 
 ```bash
-cd mobile-core
-CGO_ENABLED=0 go test -count=1 ../apple/macos/core/*.go
+pnpm --dir apple/web install --frozen-lockfile
+./apple/scripts/test-mac.sh
 ```
 
 打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。Concord 的可选 Tailscale 库需另行构建。

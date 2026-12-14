@@ -3,10 +3,11 @@
 </h1>
 
 <p align="center">
-  <strong>基于 Concord 的 Android 代理客户端</strong>
+  <strong>基于 Concord 的 Android 与 macOS 代理客户端</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 APK</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 Android APK</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases/tag/macos-v0.8.0"><strong>下载 macOS DMG</strong></a> ·
   <a href="#动效演示">动效</a> ·
   <a href="#软件特色">特色</a> ·
   <a href="#使用方法">用法</a> ·
@@ -15,11 +16,30 @@
 
 ## 目标
 
-让你在手机上快速连上代理，也能看清流量去了哪里。日常使用时，滑动一下就能按配置分流。遇到网站打不开时，可以查域名解析结果、命中的规则和实际经过的节点。
+在手机和 Mac 上导入配置、选择节点、按规则分流。遇到网站打不开时，可以查看活动连接、命中的规则和实际经过的节点。
+
+| 平台 | 安装包 | 使用说明 |
+| --- | --- | --- |
+| Android ARM64 | [最新 APK](https://github.com/Jsjismsk/Lgclash/releases/latest) | [首次连接](#首次连接) |
+| macOS 13 及以上，Apple 芯片与 Intel | [通用 DMG v0.8.0](https://github.com/Jsjismsk/Lgclash/releases/download/macos-v0.8.0/Lgclash-0.8.0-macOS-universal.dmg) | [安装、网络接管和更新](apple/README.md) |
+
+两个平台独立发布。GitHub 的 Latest 保留给 Android，Mac 用户请从上表下载或在应用中检查更新。当前 Mac 安装包使用本地签名，未经 Apple 公证。
 
 ### 项目与反馈
 
 本项目全部由 AI 生成。维护精力有限，使用中可能遇到 bug。项目承诺不植入任何后门，源代码和构建步骤公开，欢迎审阅和体验。当前暂不接收 Pull Request。遇到问题可提 Issue，使用心得和建议欢迎发到 Discussions。 [Issues](https://github.com/Jsjismsk/Lgclash/issues) · [Discussions](https://github.com/Jsjismsk/Lgclash/discussions)
+
+## macOS
+
+![macOS 概览，显示连接状态、代理模式和上下行速率](docs/images/macos.webp)
+
+*截图使用示例配置和模拟流量。*
+
+1. 打开 DMG，将 Lgclash 拖到「应用程序」。进入「配置 → 导入配置」，填写 HTTPS 订阅链接，或选择本地文件、粘贴节点列表。
+2. 在「代理」页点击节点旁的仪表图标，或点击「一键测速」。配置中已有的节点在未连接时也能测速。远程提供者的其余节点由内核在连接后加载。
+3. 在「概览」点击「开始连接」。可选系统代理、TUN 或仅开放本地端口。切换页面时，实时流量图会继续记录本次连接的数据。
+
+在「设置 → 应用更新」或菜单栏「Lgclash → 检查更新」手动检查。自动检查和下载可以关闭。安装包通过 SHA-256 校验后，由你确认打开。
 
 ## 动效演示
 
@@ -60,6 +80,8 @@
 </details>
 
 ## 软件特色
+
+以下功能和操作路径适用于 Android。Mac 版请参阅 [Apple 版使用说明](apple/README.md)。
 
 - **看清每次连接**　从应用图标找到对应的请求，查看目标、匹配规则、代理链和流量。切到 DNS 请求，可以核对查询类型、返回码、解析结果和耗时。
 - **按策略组选择节点**　沿用配置里的分组、顺序和图标。用统一延迟测试比较整组节点，也能单独重测一个节点。

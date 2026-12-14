@@ -43,6 +43,8 @@ func main() {
 	externalFakeIP := flag.Bool("external-fake-ip", false, "another tunnel owns the fake IP range")
 	showVersion := flag.Bool("version", false, "show the packaged Concord version")
 	normalizeProfile := flag.Bool("normalize-profile", false, "normalize and validate a subscription read from stdin")
+	subscription := flag.Bool("subscription", false, "require an outbound or provider for a downloaded subscription")
+	charset := flag.String("charset", "", "subscription response charset when not UTF-8")
 	mergeProfile := flag.Bool("merge-profile", false, "merge overrides and validate the configuration read from stdin")
 	flag.Parse()
 	validationMode := *normalizeProfile || *mergeProfile
@@ -81,7 +83,9 @@ func main() {
 		fail(err, validationMode)
 	}
 	if validationMode {
-		err = runNormalize(binary, input, os.Getenv("LGCLASH_SUBSCRIPTION_AGE_KEY"))
+		err = runNormalize(binary, input, importOptions{
+			ageKey: os.Getenv("LGCLASH_SUBSCRIPTION_AGE_KEY"), charset: *charset, subscription: *subscription,
+		})
 	} else {
 		err = run(binary, *home, *assets, *port, *mode, *parent, input, *tun, *externalFakeIP, *probeOnly)
 	}
@@ -99,7 +103,7 @@ func fail(err error, normalize bool) {
 	os.Exit(1)
 }
 
-func runNormalize(binary string, input []byte, key string) error {
+func runNormalize(binary string, input []byte, options importOptions) error {
 	home, err := os.MkdirTemp("", "lgclash-validate-")
 	if err != nil {
 		return err
@@ -113,7 +117,7 @@ func runNormalize(binary string, input []byte, key string) error {
 	if _, err := rpc.initialize(home); err != nil {
 		return errors.New("无法初始化 Concord 配置校验。")
 	}
-	prepared, err := normalize(rpc, input, home, key)
+	prepared, err := normalize(rpc, input, home, options)
 	if err != nil {
 		return err
 	}
