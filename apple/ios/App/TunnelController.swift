@@ -11,12 +11,12 @@ final class TunnelController {
 
     func status() async throws -> [String: Any] {
         #if targetEnvironment(simulator)
-        return ["platform": "ios", "running": false, "systemProxy": false, "version": TunnelFiles.version]
+        return ["platform": "ios", "running": false, "systemProxy": false, "version": "Concord \(ConcordCore.revision)"]
         #else
         let connection = try await existingManager()?.connection
         let running = connection?.status == .connected || connection?.status == .reasserting
         var result: [String: Any] = ["platform": "ios", "running": running,
-                                     "systemProxy": false, "version": TunnelFiles.version]
+                                     "systemProxy": false, "version": "Concord \(ConcordCore.revision)"]
         if running, let state = try? TunnelFiles.load(TunnelState.self, from: "state.json") {
             result["mode"] = state.mode.rawValue
             result["startedAt"] = state.startedAt
@@ -39,8 +39,8 @@ final class TunnelController {
         lastError = nil
         TunnelFiles.remove("error.json")
         do {
-            let normalized = try AppleCore.normalize(configuration)
-            _ = try AppleCore.networkPlan(normalized)
+            let normalized = try AppleProfile.normalize(configuration)
+            _ = try AppleProfile.networkPlan(normalized)
             let manager = try await existingManager() ?? NETunnelProviderManager()
             if !manager.isEnabled || manager.protocolConfiguration == nil {
                 let configuration = NETunnelProviderProtocol()

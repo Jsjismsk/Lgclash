@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react"
 import {
   Activity, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, AudioLines, Clock3,
-  FileText, GitBranch, Globe2, Power, Shield, Unplug,
+  FileText, GitBranch, Globe2, Power, Shield, Unplug, WandSparkles,
 } from "lucide-react"
-import Strands from "../../../src/components/Strands"
+import { Illustration } from "@/effects/illustrations/Illustration"
+import type { DashboardArt } from "@/effects/illustrations/artwork"
+import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { cn } from "@/lib/utils"
 import { runtime, type Mode, type Profile, type RuntimeStatus } from "@/runtime"
-
-const orbColors = ["#e487a2", "#db657e", "#fdad83", "#ffdbc7", "#bdb8ff", "#7451ee", "#35449e"]
 
 const modes = [
   { value: "rule", label: "规则", icon: <GitBranch /> },
@@ -126,14 +126,14 @@ function TrafficMetric({ down, speed, total }: { down?: boolean; speed: number; 
   const rate = formatBytes(speed, true)
   const count = formatBytes(total)
   return (
-    <div className={cn("traffic-metric", down ? "metric-down" : "metric-up")}>
+    <GlassCard className={cn("traffic-metric", down ? "metric-down" : "metric-up")} material="tinted" tint={0.67} live>
       <div className="metric-label">
         <span className="metric-icon">{down ? <ArrowDown size={15} /> : <ArrowUp size={15} />}</span>
         {down ? "下载速率" : "上传速率"}
       </div>
       <div className="metric-value"><strong>{rate.value}</strong><span>{rate.unit}</span></div>
       <span className="metric-total">累计 {count.value} {count.unit}</span>
-    </div>
+    </GlassCard>
   )
 }
 
@@ -143,12 +143,15 @@ interface DashboardProps {
   mode: Mode
   pending: null | "start" | "stop" | "change"
   ready: boolean
+  art: DashboardArt
+  artImage?: string
+  onAppearance: () => void
   onToggle: () => void
   onMode: (mode: Mode) => void
   onProfiles: () => void
 }
 
-export function Dashboard({ status, profile, mode, pending, ready, onToggle, onMode, onProfiles }: DashboardProps) {
+export function Dashboard({ status, profile, mode, pending, ready, art, artImage, onAppearance, onToggle, onMode, onProfiles }: DashboardProps) {
   const { running, startedAt, platform } = status
   const samples = useTraffic(running, startedAt)
   const latest = samples.at(-1) ?? emptySample
@@ -156,12 +159,12 @@ export function Dashboard({ status, profile, mode, pending, ready, onToggle, onM
   const stateLabel = pending === "start" ? "正在连接" : pending === "stop" ? "正在断开" : running ? "已连接" : "尚未连接"
   const description = running
     ? (platform === "ios" ? "设备流量由 VPN 隧道路由。" : status.systemProxy ? "系统代理已启用。" : "本地 HTTP / SOCKS 代理正在运行。")
-    : profile ? "当前配置已就绪，可以开始连接。" : "导入 Clash / Mihomo 配置后即可开始连接。"
+    : profile ? "当前配置已就绪，可以开始连接。" : "导入 Clash 配置后即可开始连接。"
   const action = !profile && !running ? "导入配置" : running ? "断开连接" : "开始连接"
 
   return (
     <div className="dashboard">
-      <section className="connection-hero" aria-labelledby="connection-state">
+      <section className="connection-hero" data-art={art} aria-labelledby="connection-state">
         <div className="hero-content">
           <div className="hero-kicker"><Shield size={15} aria-hidden="true" /> 代理连接</div>
           <h2 id="connection-state" aria-live="polite">{stateLabel}</h2>
@@ -181,18 +184,12 @@ export function Dashboard({ status, profile, mode, pending, ready, onToggle, onM
             <span className="hero-uptime"><Clock3 size={16} aria-hidden="true" /><Uptime startedAt={running ? startedAt : undefined} /></span>
           </div>
         </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-ticks" />
-          <Strands
-            className="hero-strands"
-            colors={orbColors}
-            glassSize={1.02}
-            energy={running ? 0.92 : 0.64}
-            speed={running ? 1.13 : 0.82}
-            maxDevicePixelRatio={1.5}
-            fallback={<div className="hero-art-static" />}
-          />
+        <div className={cn("hero-art", art !== "strands" && "hero-art-photo")} key={art} aria-hidden="true">
+          {art === "strands" && <div className="hero-ticks" />}
+          <Illustration art={art} image={artImage} connected={running} />
         </div>
+        <GlassButton size="md" aria-label="更换仪表效果" title="更换仪表效果" icon={<WandSparkles />}
+          className="hero-art-control w-10 px-0!" onClick={onAppearance} />
       </section>
 
       <div className="dashboard-panels">

@@ -1,11 +1,13 @@
 import Foundation
 import Ioscore
 
-enum AppleCore {
+enum AppleProfile {
     static func normalize(_ configuration: String) throws -> String {
         var error: NSError?
         let result = IoscoreNormalize(configuration, &error)
-        guard error == nil else { throw BridgeError("无法读取订阅内容，请检查配置格式和节点") }
+        guard error == nil, result.utf8.count <= TunnelFiles.configurationLimit else {
+            throw BridgeError("无法读取订阅内容，请检查配置格式、大小和节点")
+        }
         return result
     }
 
@@ -16,19 +18,10 @@ enum AppleCore {
         return Data(result.utf8)
     }
 
-    static func start(_ configuration: String, home: URL, descriptor: Int32, mode: TunnelMode) throws {
+    static func prepare(_ configuration: String, mode: TunnelMode) throws -> Data {
         var error: NSError?
-        guard IoscoreStart(configuration, home.path, Int64(descriptor), mode.rawValue, &error) else {
-            throw BridgeError(error?.localizedDescription ?? "代理内核启动失败")
-        }
-    }
-
-    static func stop() { IoscoreStop() }
-
-    static func command(_ action: String, first: String = "", second: String = "") throws -> Any {
-        var error: NSError?
-        let result = IoscoreCommand(action, first, second, &error)
-        if let error { throw BridgeError(error.localizedDescription) }
-        return try JSONSerialization.jsonObject(with: Data(result.utf8), options: .fragmentsAllowed)
+        let result = IoscorePrepareConcord(configuration, mode.rawValue, &error)
+        guard error == nil else { throw BridgeError("订阅或分流配置无法交给 Concord") }
+        return Data(result.utf8)
     }
 }

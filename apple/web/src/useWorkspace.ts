@@ -1,21 +1,15 @@
 import { useEffect, useRef, useState } from "react"
 import { toast } from "@/components/liquid-glass/glass-toast"
 import {
-  cleanProfileURL, defaultPreferences, messageOf, prepareImportedProfile, runtime,
-  type AppData, type Mode, type Preferences, type Profile, type RuntimeStatus,
+  appVersion, cleanProfileURL, defaultPreferences, messageOf, prepareImportedProfile, runtime,
+  type AppData, type Mode, type Preferences, type Profile, type ProfileInput, type RuntimeStatus,
 } from "@/runtime"
-
-interface ProfileInput {
-  name?: string
-  source?: string
-  content?: string
-}
 
 const emptyData: AppData = { profiles: [], activeId: null, preferences: defaultPreferences }
 
 export function useWorkspace() {
   const [data, setData] = useState(emptyData)
-  const [status, setStatus] = useState<RuntimeStatus>({ platform: "web", running: false, version: "0.1.0" })
+  const [status, setStatus] = useState<RuntimeStatus>({ platform: "web", running: false, version: appVersion })
   const [ready, setReady] = useState(false)
   const [loadError, setLoadError] = useState<string>()
   const [pending, setPending] = useState<null | "start" | "stop" | "change">(null)
@@ -120,14 +114,15 @@ export function useWorkspace() {
       if (url && data.profiles.some(({ source }) => source === url.href)) {
         throw new Error("这条订阅链接已经添加。")
       }
-      const fetched = url ? await runtime.fetchProfile(url.href) : undefined
+      const fetched = url ? await runtime.fetchProfile(url.href, input.ageSecretKey) : undefined
       const profile: Profile = {
         id: crypto.randomUUID(),
         name: input.name?.trim().slice(0, 96) || fetched?.name?.slice(0, 96) || url?.hostname || "本地配置",
         source: url?.href,
-        content: await prepareImportedProfile(fetched?.content ?? input.content ?? ""),
+        content: fetched?.content ?? await prepareImportedProfile(input.content ?? "", input.ageSecretKey, input.encoding),
         updatedAt: Date.now(),
         userInfo: fetched?.userInfo,
+        ageSecretKey: url ? input.ageSecretKey : undefined,
       }
       await save({ ...data, profiles: [...data.profiles, profile], activeId: data.activeId ?? profile.id })
       toast.success("已导入配置", { description: profile.name })
@@ -136,8 +131,8 @@ export function useWorkspace() {
 
   async function refreshed(profile: Profile): Promise<Profile> {
     if (!profile.source) throw new Error("本地文件无需同步。")
-    const result = await runtime.fetchProfile(profile.source)
-    return { ...profile, content: await prepareImportedProfile(result.content), userInfo: result.userInfo, updatedAt: Date.now() }
+    const result = await runtime.fetchProfile(profile.source, profile.ageSecretKey)
+    return { ...profile, content: result.content, userInfo: result.userInfo, updatedAt: Date.now() }
   }
 
   async function refreshProfile(id: string) {
@@ -188,16 +183,16 @@ export function useWorkspace() {
     await exclusive("change", async () => {
       const previous = data.preferences
       const restart = status.running && status.platform === "macos" && preferences.mixedPort !== previous.mixedPort
+      const changeRunningMode = status.running && preferences.mode !== previous.mode
+      const changeSystemProxy = status.platform === "macos" && (status.running || status.systemProxy) &&
+        preferences.systemProxy !== previous.systemProxy && preferences.systemProxy !== Boolean(status.systemProxy)
       try {
         if (restart && activeProfile) {
           await disconnect()
           await connect(activeProfile, preferences)
         } else {
-          if (status.running && preferences.mode !== previous.mode) await runtime.setMode(preferences.mode)
-          if (status.platform === "macos" && (status.running || status.systemProxy) &&
-              preferences.systemProxy !== status.systemProxy) {
-            await runtime.setSystemProxy(preferences.systemProxy)
-          }
+          if (changeRunningMode) await runtime.setMode(preferences.mode)
+          if (changeSystemProxy) await runtime.setSystemProxy(preferences.systemProxy)
         }
         await save({ ...data, preferences })
       } catch (error) {
@@ -206,17 +201,15 @@ export function useWorkspace() {
             await disconnect()
             await connect(activeProfile, previous)
           } else {
-            if (status.running && preferences.mode !== previous.mode) await runtime.setMode(previous.mode)
-            if (status.platform === "macos" && preferences.systemProxy !== status.systemProxy) {
-              await runtime.setSystemProxy(Boolean(status.systemProxy))
-            }
+            if (changeRunningMode) await runtime.setMode(previous.mode)
+            if (changeSystemProxy) await runtime.setSystemProxy(Boolean(status.systemProxy))
           }
         } catch (rollbackError) {
           toast.error("恢复代理设置失败", { description: messageOf(rollbackError) })
         }
         throw error
       }
-      setStatus(await runtime.status().catch(() => status))
+      if (restart || changeRunningMode || changeSystemProxy) setStatus(await runtime.status().catch(() => status))
     })
   }
 

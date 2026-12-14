@@ -9,6 +9,7 @@ settings:
     CURRENT_PROJECT_VERSION: 1
     MARKETING_VERSION: '0.1.0'
     CODE_SIGN_STYLE: Automatic
+    OTHER_LDFLAGS: "$(inherited) -lc++ -liconv"
     LG_BUNDLE_ID: com.liquidglassproxy.apple.ios
     LG_APP_GROUP: group.$(LG_BUNDLE_ID)
     TARGETED_DEVICE_FAMILY: '1,2'
@@ -28,11 +29,17 @@ targets:
       - path: build/Web
         type: folder
         buildPhase: resources
+      - path: build/Geo
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: PacketTunnel
         embed: true
       - framework: build/Frameworks/Ioscore.xcframework
         embed: false
+      - framework: build/Frameworks/ConcordHost.xcframework
+        embed: false
+      - sdk: CoreFoundation.framework
       - sdk: NetworkExtension.framework
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework
@@ -69,6 +76,9 @@ targets:
     dependencies:
       - framework: build/Frameworks/Ioscore.xcframework
         embed: false
+      - framework: build/Frameworks/ConcordHost.xcframework
+        embed: false
+      - sdk: CoreFoundation.framework
       - sdk: NetworkExtension.framework
       - sdk: Security.framework
       - sdk: SystemConfiguration.framework

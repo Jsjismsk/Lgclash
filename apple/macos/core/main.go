@@ -1,36 +1,23 @@
-// lgclash-core hosts Mihomo with the listeners and controller owned by the Mac app.
+// lgclash-core launches the packaged Concord process and translates native
+// host events for the Mac application.
 package main
 
 import (
 	"compress/gzip"
-	"crypto/sha256"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net"
-	"net/url"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime/debug"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
-
-	"github.com/metacubex/chi"
-	"github.com/metacubex/http"
-	"github.com/metacubex/mihomo/component/updater"
-	"github.com/metacubex/mihomo/config"
-	C "github.com/metacubex/mihomo/constant"
-	"github.com/metacubex/mihomo/hub/executor"
-	"github.com/metacubex/mihomo/hub/route"
-	"github.com/metacubex/mihomo/log"
-	"github.com/metacubex/mihomo/tunnel"
-	"go.yaml.in/yaml/v3"
-	mobilecore "liquidglassproxy/mobilecore"
 )
 
 const maxProfileSize = 4 << 20
@@ -50,44 +37,96 @@ func main() {
 	port := flag.Int("port", 7897, "localhost HTTP and SOCKS port")
 	mode := flag.String("mode", "rule", "proxy mode")
 	parent := flag.Int("parent", 0, "parent application process ID")
-	showVersion := flag.Bool("version", false, "show Mihomo version")
-	normalize := flag.Bool("normalize-profile", false, "convert a subscription from stdin into a Clash profile")
+	showVersion := flag.Bool("version", false, "show the packaged Concord version")
+	normalizeProfile := flag.Bool("normalize-profile", false, "normalize and validate a subscription read from stdin")
 	flag.Parse()
-	if info, ok := debug.ReadBuildInfo(); ok {
-		for _, dep := range info.Deps {
-			if dep.Path == "github.com/metacubex/mihomo" {
-				C.Version = dep.Version
-				break
-			}
-		}
+
+	self, err := os.Executable()
+	if err != nil {
+		fail(err, *normalizeProfile)
 	}
+	binary := filepath.Join(filepath.Dir(self), "concord")
 	if *showVersion {
-		fmt.Println("Mihomo", C.Version)
-		return
-	}
-	if *normalize {
-		if err := normalizeProfile(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
+		rpc, err := openConcord(binary)
+		if err != nil {
+			fail(err, *normalizeProfile)
 		}
+		defer rpc.close()
+		temporary, err := os.MkdirTemp("", "lgclash-version-")
+		if err != nil {
+			fail(err, *normalizeProfile)
+		}
+		defer os.RemoveAll(temporary)
+		version, err := rpc.initialize(temporary)
+		if err != nil {
+			fail(err, *normalizeProfile)
+		}
+		fmt.Println("Concord", version)
 		return
 	}
-	if err := run(*home, *assets, *port, *mode, *parent); err != nil {
-		emit(event{Kind: "error", Message: err.Error()})
-		os.Exit(1)
+
+	input, err := readProfile()
+	if err != nil {
+		fail(err, *normalizeProfile)
+	}
+	if *normalizeProfile {
+		err = runNormalize(binary, input, os.Getenv("LGCLASH_SUBSCRIPTION_AGE_KEY"))
+	} else {
+		err = run(binary, *home, *assets, *port, *mode, *parent, input)
+	}
+	if err != nil {
+		fail(err, *normalizeProfile)
 	}
 }
 
-func run(home, assets string, port int, mode string, parent int) error {
+func fail(err error, normalize bool) {
+	if normalize {
+		fmt.Fprintln(os.Stderr, err)
+	} else {
+		emit(event{Kind: "error", Message: err.Error()})
+	}
+	os.Exit(1)
+}
+
+func runNormalize(binary string, input []byte, key string) error {
+	home, err := os.MkdirTemp("", "lgclash-validate-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(home)
+	rpc, err := openConcord(binary)
+	if err != nil {
+		return errors.New("无法启动 Concord 配置校验。")
+	}
+	defer rpc.close()
+	if _, err := rpc.initialize(home); err != nil {
+		return errors.New("无法初始化 Concord 配置校验。")
+	}
+	prepared, err := normalize(rpc, input, home, key)
+	if err != nil {
+		return err
+	}
+	_, err = os.Stdout.Write(prepared)
+	return err
+}
+
+func run(binary, home, assets string, port int, mode string, parent int, input []byte) error {
 	secret := os.Getenv("LGCLASH_CONTROLLER_SECRET")
 	if home == "" || len(secret) < 32 || port < 1024 || port > 65535 {
-		return errors.New("invalid core launch arguments")
+		return errors.New("代理启动参数无效。")
 	}
-	// Do not leave a listener behind if the UI process is force-quit.
+	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
 	if parent > 0 {
-		go exitWithParent(parent)
+		go monitorParent(stop, cancel, parent)
 	}
-	profile, err := readProfile()
+
+	root, err := parseProfile(input)
+	if err != nil {
+		return err
+	}
+	addDefaultRouting(root)
+	prepared, err := prepareProfile(root, port, mode)
 	if err != nil {
 		return err
 	}
@@ -95,146 +134,143 @@ func run(home, assets string, port int, mode string, parent int) error {
 		return err
 	}
 	if assets != "" {
-		for _, name := range []string{"GeoIP.dat", "GeoSite.dat", "Country.mmdb"} {
+		for _, name := range []string{"GeoSite.dat", "Country.mmdb"} {
 			if err := seedGeodata(filepath.Join(home, name), filepath.Join(assets, name+".gzip")); err != nil {
 				return fmt.Errorf("无法安装内置分流数据库 %s: %w", name, err)
 			}
 		}
 	}
-	C.SetHomeDir(home)
-	raw, err := config.UnmarshalRawConfig(profile)
+	staged, remove, err := fileInHome(home, prepared)
 	if err != nil {
 		return err
 	}
-	if err := raw.Mode.UnmarshalText([]byte(mode)); err != nil {
+	defer remove()
+	if err := os.Rename(staged, filepath.Join(home, "config.yaml")); err != nil {
 		return err
 	}
-	if err := configureProviders("proxy", raw.ProxyProvider); err != nil {
-		return err
-	}
-	if err := configureProviders("rule", raw.RuleProvider); err != nil {
-		return err
-	}
-	raw.Port = 0
-	raw.SocksPort = 0
-	raw.RedirPort = 0
-	raw.TProxyPort = 0
-	raw.MixedPort = port
-	raw.ShadowSocksConfig = ""
-	raw.VmessConfig = ""
-	raw.Authentication = nil
-	raw.AllowLan = false
-	raw.BindAddress = "127.0.0.1"
-	raw.Listeners = nil
-	raw.Tunnels = nil
-	raw.Tun = config.RawTun{}
-	raw.TuicServer = config.RawTuicServer{}
-	raw.IPTables = config.RawIPTables{}
-	raw.NTP.WriteToSystem = false
-	raw.DNS.Listen = ""
-	raw.ExternalController = ""
-	raw.ExternalControllerTLS = ""
-	raw.ExternalControllerUnix = ""
-	raw.ExternalControllerPipe = ""
-	raw.ExternalDohServer = ""
-	raw.ExternalUI = ""
-	raw.ExternalUIURL = ""
-	raw.ExternalUIName = ""
-	raw.Secret = ""
 
-	subscription := log.Subscribe()
-	defer log.UnSubscribe(subscription)
+	rpc, err := openConcord(binary)
+	if err != nil {
+		return errors.New("无法打开 Concord 内核。")
+	}
+	defer rpc.close()
+	closed := make(chan struct{})
+	defer close(closed)
+	// An interrupted startup must also release a blocked Concord call.
 	go func() {
-		const controllerMessage = "RESTful API listening at: "
-		for line := range subscription {
-			if endpoint, ok := strings.CutPrefix(line.Payload, controllerMessage); ok {
-				if host, number, err := net.SplitHostPort(endpoint); err == nil && host == "127.0.0.1" {
-					if controllerPort, err := strconv.Atoi(number); err == nil {
-						emit(event{Kind: "ready", Port: controllerPort, Version: C.Version})
-					}
-				}
-				continue
-			}
-			if line.LogLevel >= raw.LogLevel {
-				emit(event{Kind: "log", Level: line.Type(), Message: line.Payload, Time: time.Now().UnixMilli()})
-			}
+		select {
+		case <-stop.Done():
+			_ = rpc.conn.Close()
+		case <-closed:
 		}
 	}()
-
-	cfg, err := config.ParseRawConfig(raw)
+	version, err := rpc.initialize(home)
 	if err != nil {
 		return err
 	}
-	executor.ApplyConfig(cfg, true)
-	defer executor.Shutdown()
-	if executor.GetGeneral().MixedPort != port {
-		return fmt.Errorf("cannot bind the local HTTP/SOCKS proxy to port %d", port)
+	var logs struct {
+		Sub uint64 `json:"sub"`
 	}
-	if updater.GeoAutoUpdate() {
-		updater.RegisterGeoUpdater()
+	if err := rpc.call("log.watch", map[string]any{"level": "info", "credit": 1}, &logs); err != nil {
+		return err
 	}
-	route.SetEmbedMode(true)
-	route.Register(func(router chi.Router) {
-		router.Patch("/lgclash/mode", updateMode)
-	})
-	route.ReCreateServer(&route.Config{Addr: "127.0.0.1:0", Secret: secret})
+	rpc.logs = logs.Sub
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	defer signal.Stop(stop)
-	<-stop
-	return nil
+	reservation, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		return err
+	}
+	controller := reservation.Addr().(*net.TCPAddr).Port
+	_ = reservation.Close()
+	if err := rpc.call("config.apply", map[string]any{
+		"host": map[string]any{
+			"externalController": net.JoinHostPort("127.0.0.1", strconv.Itoa(controller)),
+			"secret":             secret,
+			"externalControllerCors": map[string]any{
+				"allowOrigins": []string{}, "allowPrivateNetwork": false,
+			},
+		},
+	}, nil); err != nil {
+		return errors.New("Concord 无法应用当前配置，请检查节点、规则和数据文件。")
+	}
+	if err := rpc.call("engine.start", map[string]any{}, nil); err != nil {
+		return err
+	}
+	var state struct {
+		Snapshot struct {
+			State  string `json:"state"`
+			Faults []struct {
+				Service string `json:"service"`
+			} `json:"faults"`
+		} `json:"snapshot"`
+	}
+	if err := rpc.call("engine.state", map[string]any{"credit": 0}, &state); err != nil {
+		return err
+	}
+	if state.Snapshot.State != "running" {
+		return errors.New("Concord 内核没有进入运行状态。")
+	}
+	for _, fault := range state.Snapshot.Faults {
+		if fault.Service == "mixed" {
+			return fmt.Errorf("无法绑定本地 HTTP / SOCKS 端口 %d。", port)
+		}
+	}
+	if err := waitForController(stop, controller, secret); err != nil {
+		return err
+	}
+	emit(event{Kind: "ready", Port: controller, Version: version})
+
+	for {
+		message, err := rpc.read()
+		if err != nil {
+			if stop.Err() != nil {
+				return nil
+			}
+			return errors.New("Concord 内核连接断开。")
+		}
+		if err := rpc.receive(message); err != nil {
+			return err
+		}
+	}
 }
 
 func readProfile() ([]byte, error) {
 	profile, err := io.ReadAll(io.LimitReader(os.Stdin, maxProfileSize+1))
 	if err != nil || len(profile) == 0 || len(profile) > maxProfileSize {
-		return nil, errors.New("could not read a profile within the 4 MiB size limit")
+		return nil, errors.New("配置为空或超出 4 MiB 大小限制。")
 	}
 	return profile, nil
 }
 
-func normalizeProfile() error {
-	profile, err := readProfile()
-	if err != nil {
-		return err
+func waitForController(ctx context.Context, port int, secret string) error {
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	client := &http.Client{
+		Transport: &http.Transport{DisableKeepAlives: true},
+		Timeout:   500 * time.Millisecond,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
 	}
-	normalized, err := mobilecore.NormalizeSubscription(string(profile))
-	if err != nil {
-		return err
-	}
-	if len(normalized) > maxProfileSize {
-		return errors.New("subscription:too-large")
-	}
-	_, err = io.WriteString(os.Stdout, normalized)
-	return err
-}
-
-func configureProviders(kind string, providers map[string]map[string]any) error {
-	for name, entry := range providers {
-		for key := range entry {
-			if strings.EqualFold(key, "path") || strings.EqualFold(key, "path-in-bundle") {
-				delete(entry, key)
+	for {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			"http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port))+"/version", nil)
+		if err != nil {
+			return err
+		}
+		request.Header.Set("Authorization", "Bearer "+secret)
+		if response, err := client.Do(request); err == nil {
+			_ = response.Body.Close()
+			if response.StatusCode == http.StatusOK {
+				return nil
 			}
 		}
-		if entry["type"] == "inline" {
-			continue
+		select {
+		case <-ctx.Done():
+			return errors.New("Concord 本地控制器启动超时。")
+		case <-time.After(50 * time.Millisecond):
 		}
-		address, _ := entry["url"].(string)
-		remote, err := url.Parse(address)
-		if entry["type"] != "http" || err != nil || remote.Hostname() == "" ||
-			(remote.Scheme != "https" && remote.Scheme != "http") || remote.User != nil {
-			return errors.New("提供器需要 HTTP 或 HTTPS 链接，或使用内联数据。")
-		}
-		identity, err := yaml.Marshal(map[string]any{"name": name, "config": entry})
-		if err != nil {
-			return errors.New("无法读取代理或规则提供器。")
-		}
-		digest := sha256.Sum256(identity)
-		entry["path"] = filepath.Join("providers", fmt.Sprintf("%s-%x", kind, digest))
-		entry["size-limit"] = 16 << 20
 	}
-	return nil
 }
 
 func seedGeodata(destination, source string) error {
@@ -272,20 +308,6 @@ func seedGeodata(destination, source string) error {
 	return nil
 }
 
-func updateMode(w http.ResponseWriter, r *http.Request) {
-	var input struct {
-		Mode string `json:"mode"`
-	}
-	var mode tunnel.TunnelMode
-	if err := json.NewDecoder(io.LimitReader(r.Body, 256)).Decode(&input); err != nil ||
-		mode.UnmarshalText([]byte(input.Mode)) != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
-	tunnel.SetMode(mode)
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func emit(value event) {
 	encoded, err := json.Marshal(value)
 	if err == nil {
@@ -293,12 +315,18 @@ func emit(value event) {
 	}
 }
 
-func exitWithParent(parent int) {
+func monitorParent(ctx context.Context, cancel context.CancelFunc, parent int) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
-	for range ticker.C {
-		if os.Getppid() != parent {
-			os.Exit(0)
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if os.Getppid() != parent {
+				cancel()
+				return
+			}
 		}
 	}
 }

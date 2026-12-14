@@ -100,12 +100,25 @@ private struct LgclashWebView: UIViewRepresentable {
             case "stop":
                 return try await tunnel.stop()
             case "fetchProfile":
-                return try await ProfileDownload.fetch(body["url"] as? String ?? "")
+                return try await ProfileDownload.fetch(body["url"] as? String ?? "",
+                                                       ageSecretKey: body["ageSecretKey"] as? String ?? "")
             case "normalizeProfile":
-                guard let content = body["content"] as? String, content.utf8.count <= TunnelFiles.configurationLimit else {
-                    throw BridgeError("无法读取订阅内容，请检查文件大小")
+                guard let content = body["content"] as? String else {
+                    throw BridgeError("没有提供配置内容")
                 }
-                return ["content": try AppleCore.normalize(content)]
+                let bytes: Data
+                if body["encoding"] as? String == "base64" {
+                    let encodedLimit = (TunnelFiles.configurationLimit + 2) / 3 * 4
+                    guard content.utf8.count <= encodedLimit, let decoded = Data(base64Encoded: content) else {
+                        throw BridgeError("无法读取配置文件或文件超过 4 MB")
+                    }
+                    bytes = decoded
+                } else {
+                    bytes = Data(content.utf8)
+                }
+                let result = try await ProfileImport.shared.normalize(bytes,
+                                                                      ageSecretKey: body["ageSecretKey"] as? String ?? "")
+                return ["content": result]
             case "loadData":
                 let url = try storage()
                 guard FileManager.default.fileExists(atPath: url.path) else { return NSNull() }

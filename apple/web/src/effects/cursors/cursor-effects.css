@@ -1,0 +1,15 @@
+.cursor-effects-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 58;
+  pointer-events: none;
+  overflow: clip;
+}
+.cursor-effects-layer * { pointer-events: none !important; }
+
+@media (any-pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .app-shell[data-cursor="blob"]:has(.blob-cursor canvas),
+  .app-shell[data-cursor="blob"]:has(.blob-cursor canvas) :is(button, a, [role="button"], [role="tab"], [role="switch"]) {
+    cursor: none;
+  }
+}

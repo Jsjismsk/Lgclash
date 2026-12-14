@@ -82,10 +82,11 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             return
         }
         let panel = NSOpenPanel()
-        panel.title = "打开代理配置"
+        panel.title = "选择文件"
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
-        panel.allowedContentTypes = [.yaml]
+        panel.allowedContentTypes = [.yaml, .json, .plainText, .image, .gzip]
+            + ["age", "asc", "zlib"].compactMap { UTType(filenameExtension: $0) }
         panel.beginSheetModal(for: window) { result in
             completionHandler(result == .OK ? panel.urls : nil)
         }
@@ -134,8 +135,10 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
         case "rules": return try await runtime.rules()
         case "logs": return runtime.logs()
-        case "fetchProfile": return try await downloadSubscription(string("url"))
-        case "normalizeProfile": return try await normalizeSubscription(string("content"))
+        case "fetchProfile": return try await downloadSubscription(string("url"), ageSecretKey: args["ageSecretKey"] as? String)
+        case "normalizeProfile":
+            return try await normalizeSubscription(string("content"), encoding: args["encoding"] as? String,
+                                                   ageSecretKey: args["ageSecretKey"] as? String)
         case "loadData": return try storage.load()
         case "saveData":
             guard let data = args["data"] else { throw MacError("缺少应用数据。") }

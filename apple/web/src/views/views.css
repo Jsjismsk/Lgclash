@@ -372,3 +372,10 @@
 @media (prefers-reduced-motion: reduce) {
   .apple-group-chevron { transition: none; }
 }
+
+.profile-age-options > summary {
+  cursor: pointer;
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.profile-age-options[open] > summary { color: var(--foreground); }

@@ -35,6 +35,22 @@ enum TunnelFiles {
         return directory
     }
 
+    static func prepareGeoData(_ home: URL) throws {
+        let manager = FileManager.default
+        try manager.createDirectory(at: home, withIntermediateDirectories: true)
+        for name in ["Country.mmdb", "GeoSite.dat"] {
+            let destination = home.appendingPathComponent(name)
+            if manager.fileExists(atPath: destination.path) { continue }
+            guard let source = Bundle.main.resourceURL?.appendingPathComponent("Geo").appendingPathComponent(name) else {
+                throw BridgeError("Concord 地理规则资源缺失")
+            }
+            let pending = home.appendingPathComponent(".geo-\(UUID().uuidString)")
+            defer { try? manager.removeItem(at: pending) }
+            try manager.copyItem(at: source, to: pending)
+            try manager.moveItem(at: pending, to: destination)
+        }
+    }
+
     static func store<Value: Encodable>(_ value: Value, as name: String) throws {
         try writeProtected(JSONEncoder().encode(value), at: directory().appendingPathComponent(name))
     }

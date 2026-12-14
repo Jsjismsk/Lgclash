@@ -23,15 +23,18 @@ fi
 pnpm --dir "$root/apple/web" install --frozen-lockfile
 pnpm --dir "$root/apple/web" build
 "$project/build-core.sh"
+"$project/build-concord.sh"
 
 output="$project/build"
 mkdir -p "$output/Geo" "$output/Assets.xcassets/AppIcon.appiconset"
 rm -rf "$output/Web"
 ditto "$root/apple/web/dist" "$output/Web"
-for file in GeoIP.dat GeoSite.dat; do
+for file in Country.mmdb GeoSite.dat; do
   gzip -dc "$root/src-tauri/gen/android/app/src/main/assets/geo/$file.gzip" > "$output/Geo/$file"
 done
 cp "$root/THIRD_PARTY_NOTICES.txt" "$output/Web/THIRD_PARTY_NOTICES.txt"
+cp "$root/apple/THIRD_PARTY_NOTICES.md" "$output/Web/APPLE-THIRD-PARTY-NOTICES.md"
+cp "$output/Frameworks/Concord-LICENSE.txt" "$output/Frameworks/Concord-THIRD-PARTY-NOTICES.md" "$output/Web/"
 swift "$project/render-icon.swift" "$root/src-tauri/icons/icon.png" "$output/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 cat > "$output/Assets.xcassets/Contents.json" <<'JSON'
 {"info":{"author":"xcode","version":1}}

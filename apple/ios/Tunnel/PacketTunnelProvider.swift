@@ -14,6 +14,16 @@ private struct NetworkPlan: Decodable {
     let mtu: Int
     let routes: [String]?
 
+    var concordAddresses: [String] {
+        let v4 = "\(address)/\(prefix)"
+        return ipv6 ? [v4, "\(address6)/\(prefix6)"] : [v4]
+    }
+
+    var concordDNS: [String] {
+        guard dnsEnabled else { return [] }
+        return (dnsIpv6 ? [dns, dns6] : [dns]) + ["0.0.0.0"]
+    }
+
     func settings() throws -> NEPacketTunnelNetworkSettings {
         // A virtual peer is sufficient because the profile may use many proxy endpoints.
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "192.0.2.1")
@@ -62,6 +72,7 @@ private struct NetworkPlan: Decodable {
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     private let queue = DispatchQueue(label: "com.liquidglassproxy.packet-tunnel")
     private var packets: PacketBridge?
+    private var core: ConcordCore?
     private var pendingStart: ((Error?) -> Void)?
     private var startingID: UUID?
     private var state: TunnelState?
@@ -79,13 +90,17 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             TunnelFiles.remove("state.json")
             do {
                 let request = try TunnelFiles.load(TunnelRequest.self, from: "configuration.json")
-                let mode = (try? TunnelFiles.load(TunnelMode.self, from: "mode.json")) ?? request.mode
-                let plan = try JSONDecoder().decode(NetworkPlan.self, from: AppleCore.networkPlan(request.configuration))
+                let mode = request.mode
+                let plan = try JSONDecoder().decode(NetworkPlan.self, from: AppleProfile.networkPlan(request.configuration))
                 let settings = try plan.settings()
                 let packets = try PacketBridge(flow: self.packetFlow, queue: self.queue, ipv6: plan.ipv6)
-                let home = try TunnelFiles.directory().appendingPathComponent("Mihomo", isDirectory: true)
-                try self.prepareGeoData(home)
-                try AppleCore.start(request.configuration, home: home, descriptor: packets.coreDescriptor, mode: mode)
+                let home = try TunnelFiles.directory().appendingPathComponent("Concord", isDirectory: true)
+                try TunnelFiles.prepareGeoData(home)
+                let core = try ConcordCore(home: home)
+                let profile = try AppleProfile.prepare(request.configuration, mode: mode)
+                try core.start(profile, descriptor: packets.coreDescriptor,
+                               addresses: plan.concordAddresses, dns: plan.concordDNS, mtu: plan.mtu)
+                self.core = core
                 self.packets = packets
                 self.setTunnelNetworkSettings(settings) { error in
                     self.queue.async {
@@ -121,29 +136,28 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
         queue.async {
             do {
-                guard self.state != nil else { throw BridgeError("VPN 尚未连接") }
+                guard self.state != nil, let core = self.core else { throw BridgeError("VPN 尚未连接") }
                 guard let message = try JSONSerialization.jsonObject(with: messageData) as? [String: Any],
                       let action = message["action"] as? String else { throw BridgeError("无效的 VPN 命令") }
                 let result: Any
                 switch action {
                 case "closeConnection":
-                    result = try AppleCore.command(action, first: message["id"] as? String ?? "")
+                    result = try core.command(action, first: message["id"] as? String ?? "")
                 case "selectProxy":
                     let group = message["group"] as? String ?? ""
                     let name = message["name"] as? String ?? ""
-                    result = try AppleCore.command(action, first: group, second: name)
+                    result = try core.command(action, first: group, second: name)
                 case "testProxy":
-                    result = try AppleCore.command(action, first: message["name"] as? String ?? "")
+                    result = try core.command(action, first: message["name"] as? String ?? "")
                 case "setMode":
                     guard let mode = (message["mode"] as? String).flatMap(TunnelMode.init(rawValue:)),
                           var state = self.state else { throw BridgeError("无效的代理模式") }
-                    result = try AppleCore.command(action, first: mode.rawValue)
+                    result = try core.command(action, first: mode.rawValue)
                     state.mode = mode
                     self.state = state
                     try? TunnelFiles.store(state, as: "state.json")
-                    try? TunnelFiles.store(mode, as: "mode.json")
                 case "connections", "logs", "proxies", "rules":
-                    result = try AppleCore.command(action)
+                    result = try core.command(action)
                 default:
                     throw BridgeError("不支持的 VPN 命令")
                 }
@@ -165,25 +179,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         callback?(error)
     }
 
-    private func prepareGeoData(_ home: URL) throws {
-        let manager = FileManager.default
-        try manager.createDirectory(at: home, withIntermediateDirectories: true)
-        for file in ["GeoIP.dat", "GeoSite.dat"] {
-            let destination = home.appendingPathComponent(file)
-            if manager.fileExists(atPath: destination.path) { continue }
-            guard let source = Bundle.main.resourceURL?.appendingPathComponent("Geo").appendingPathComponent(file) else {
-                throw BridgeError("VPN 地理规则资源缺失")
-            }
-            let pending = home.appendingPathComponent(file + ".pending")
-            try? manager.removeItem(at: pending)
-            try manager.copyItem(at: source, to: pending)
-            try manager.moveItem(at: pending, to: destination)
-        }
-    }
-
     private func stopCore() {
         packets?.stop()
-        AppleCore.stop()
+        core?.stop()
+        core = nil
         packets = nil
         state = nil
         TunnelFiles.remove("state.json")

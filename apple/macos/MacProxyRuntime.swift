@@ -16,7 +16,7 @@ final class MacProxyRuntime {
     private var startedAt: Double?
     private var lastError: String?
     private var entries: [[String: Any]] = []
-    private var coreVersion = "Mihomo"
+    private var coreVersion = "Concord"
     private let controller: URLSession
 
     init(storage: PrivateStorage) {
@@ -130,7 +130,7 @@ final class MacProxyRuntime {
         guard let next = RoutingMode(rawValue: value) else { throw MacError("未知的代理模式。") }
         if let run = child {
             guard state == "connected" else { throw MacError("代理正在切换。") }
-            _ = try await api("PATCH", "/lgclash/mode", run: run, body: ["mode": next.rawValue])
+            _ = try await api("PATCH", "/configs", run: run, body: ["mode": next.rawValue])
             guard child === run else { throw MacError("代理已断开。") }
         }
         mode = next
@@ -190,7 +190,7 @@ final class MacProxyRuntime {
             switch event.kind {
             case "ready":
                 run.controllerPort = event.port
-                if let version = event.version { coreVersion = "Mihomo \(version)" }
+                if let version = event.version { coreVersion = "Concord \(version)" }
             case "error":
                 run.failure = event.message
             case "log":

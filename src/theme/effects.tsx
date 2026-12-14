@@ -1,7 +1,7 @@
 import { lazy, useMemo, type ComponentType } from "react";
-import DotGrid from "@/components/DotGrid";
-import { renderRatio } from "@/components/backgrounds/renderRatio";
-import { effects, type Effect } from "./catalog";
+import DotGrid from "../components/DotGrid";
+import { renderRatio } from "../components/backgrounds/renderRatio";
+import { effects, type Effect } from "./backgroundCatalog";
 
 // Every registry component (and its CSS) is a separate, local Vite chunk.
 type Props = Record<string, unknown>;
@@ -151,8 +151,31 @@ function sharpSettings(name: Effect): Props {
   }
 }
 
-export function EffectScene({ name, dark, colors, full, thumbnail, onError }: {
-  name: Effect; dark: boolean; colors: string[]; full?: boolean; thumbnail?: boolean; onError?: () => void;
+// High-resolution Apple scenes keep the registry's own depth of field, glow and openings.
+function cinematicSettings(name: Effect): Props {
+  switch (name) {
+    case "AeroShards": return { count: 1300 };
+    case "Antigravity": return { count: 1500 };
+    case "Ballpit": return { count: 200 };
+    case "Beams":
+    case "DarkVeil":
+    case "Plasma":
+    case "PlasmaWave": return { quality: 1 };
+    case "GradientWaves": return { quality: "high" };
+    case "Iridescence":
+    case "LightPillar":
+    case "LiquidEther":
+    case "Prism":
+    case "PrismaticBurst": return { resolution: 1 };
+    case "LightRays": return { fullResolution: true };
+    case "FaultyTerminal": return { pageLoadAnimation: true };
+    default: return {};
+  }
+}
+
+export function EffectScene({ name, dark, colors, full, thumbnail, cinematic, onError }: {
+  name: Effect; dark: boolean; colors: string[]; full?: boolean; thumbnail?: boolean;
+  cinematic?: boolean; onError?: () => void;
 }) {
   const Scene = scenes[name];
   const props = useMemo(() => {
@@ -168,8 +191,12 @@ export function EffectScene({ name, dark, colors, full, thumbnail, onError }: {
     if (thumbnail && name === "DotGrid") Object.assign(base, { dotSize: 4, gap: 12, autoPulse: true });
     if (thumbnail && name === "DotField") Object.assign(base, { waveAmplitude: 9, sparkle: true });
     if (thumbnail && name === "PatternWaves") Object.assign(base, { fade: "none", markSize: 2.8 });
+    if (cinematic) {
+      delete base.intro;
+      return { ...base, ...cinematicSettings(name) };
+    }
     return full ? { ...base, ...sharpSettings(name) } : base;
-  }, [name, dark, colors, full, thumbnail]);
+  }, [name, dark, colors, full, thumbnail, cinematic]);
   return name === "AeroShards" || name === "ShapeWaves" || name === "LiquidEther"
     ? <Scene {...props} onError={onError} />
     : <Scene {...props} />;

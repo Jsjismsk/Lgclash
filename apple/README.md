@@ -1,26 +1,32 @@
 # Lgclash for Apple
 
-Apple 版跟随 Android 端使用 React Bits Strands 连接仪表、环形刻度和 Liquid Glass 控件。macOS 使用侧栏，iPhone 使用底栏。配置、代理组、规则、实时连接和日志使用同一套 React 界面。用户可以从 HTTPS 订阅、文件或文本导入配置，原生应用还支持常见节点分享链接和 Base64 节点列表。可以切换规则、全局和直连模式，选择节点、测试延迟或关闭连接。
+Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧栏，iPhone 使用底栏，共享代理组、规则、连接、日志和 Liquid Glass 界面。原生应用沿用 Concord 和 FlClash 的配置验证、订阅转换和 Age 解密流程，支持 Clash 配置、节点数组、常见分享链接及 Base64 节点列表，并展示服务端提供的流量及到期信息。 [Concord](https://github.com/concord-net/concord) · [FlClash](https://github.com/concord-net/FlClash)
 
-- `web/` 是共享界面。它复用 Android 端的 Strands 组件和应用标志。
-- `macos/` 提供 AppKit、WKWebView 和独立的 Mihomo 内核进程。应用支持本地 HTTP / SOCKS 代理，以及经管理员授权的 macOS 系统代理。系统代理仅作用于遵循系统代理设置的应用。
-- `ios/` 提供 UIKit、WKWebView 和 Network Extension 数据包隧道。安装到真机时，应用和扩展使用同一个 App Group，并分别签名。
+- `web/` 是共享界面，复用项目原有的 Strands 光球与应用标志。
+- `macos/` 提供 AppKit、WKWebView 和独立 Concord 进程。应用支持本地 HTTP / SOCKS 代理，以及经管理员授权的 macOS 系统代理。系统代理作用于遵循系统代理设置的应用。
+- `ios/` 提供 UIKit、WKWebView 和 Network Extension 数据包隧道。应用和扩展使用同一 App Group，真机安装需要分别签名。
+
+## 外观
+
+从侧栏「外观」、iPhone 的「更多 → 外观」，或概览仪表右上角的按钮进入。仪表可切换 Halftone Reveal、Dither Veil 和 Strands。前两种各自保存自选图片，也可以恢复出厂示例图。图片始终保存在本机，内置示例支持离线播放。
+
+动态背景收录 67 款可无素材运行的 React Bits 效果。需要提供图片的 Grid Distortion 已排除。光标菜单收录 React Bits 免费库的 14 种指针效果，包括 Target Cursor、Glow Cursor、Swarm Cursor、Crosshair 和 Splash Cursor。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
 
 ## macOS 安装包
 
-在 macOS 上使用 Xcode Command Line Tools、Node.js、pnpm、Go 构建。以下命令从仓库根目录执行，生成的通用安装包位于 `apple/artifacts/`，支持 Apple 芯片和 Intel Mac（macOS 13 及以上）。
+在 macOS 上使用 Xcode Command Line Tools、Node.js、pnpm、Go、Rust 和 CMake 构建。以下命令从仓库根目录执行，生成的通用安装包位于 `apple/artifacts/`，支持 Apple 芯片和 Intel Mac（macOS 13 及以上）。
 
 ```bash
 ./apple/scripts/build-mac.sh
 ```
 
-打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。
+打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。Concord 的可选 Tailscale 库需另行构建。
 
 默认构建使用本地临时签名。对外分发时，可通过 `APPLE_SIGN_IDENTITY` 指定 Developer ID Application 证书，再通过 `APPLE_NOTARY_PROFILE` 指定 `notarytool` 的钥匙串配置来公证并装订 DMG。仅需本机架构时，设置 `MAC_ARCHS=arm64` 或 `MAC_ARCHS=x86_64`。 [Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 
 ## iOS 构建
 
-安装完整 Xcode 和 iOS SDK，并准备 Node.js、pnpm、Go 和 XcodeGen。构建脚本会生成 Xcode 工程及 Go XCFramework。模拟器可用于检查界面；VPN 连接需要签名后的 iPhone 或 iPad。
+安装完整 Xcode 和 iOS SDK，并准备 Node.js、pnpm、Go、Rust、CMake 和 XcodeGen。构建脚本会准备内核及 Xcode 工程。模拟器可用于检查界面；VPN 连接需要签名后的 iPhone 或 iPad。
 
 ```bash
 ./apple/ios/build.sh unsigned
@@ -43,4 +49,4 @@ pnpm --dir apple/web install --frozen-lockfile
 pnpm --dir apple/web dev
 ```
 
-浏览器预览支持本地配置、离线规则和主题。订阅下载、节点测速和代理连接需要原生应用。
+浏览器预览支持本地 YAML、离线规则和外观切换。订阅下载、节点测速和代理连接需要原生应用。

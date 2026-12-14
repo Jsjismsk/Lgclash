@@ -15,6 +15,7 @@ signing_identity="${APPLE_SIGN_IDENTITY:--}"
 architectures="${MAC_ARCHS:-arm64 x86_64}"
 native_binaries=()
 core_binaries=()
+concord_binaries=()
 architecture_count=0
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
@@ -31,6 +32,7 @@ pnpm --dir "$apple_dir/web" install --frozen-lockfile
 pnpm --dir "$apple_dir/web" build
 ditto "$apple_dir/web/dist" "$resources/Web"
 cp "$repo_dir/THIRD_PARTY_NOTICES.txt" "$resources/THIRD_PARTY_NOTICES.txt"
+cp "$apple_dir/THIRD_PARTY_NOTICES.md" "$resources/APPLE_EFFECT_NOTICES.md"
 mkdir -p "$resources/Geo"
 for database in Country.mmdb GeoIP.dat GeoSite.dat; do
   cp "$repo_dir/src-tauri/gen/android/app/src/main/assets/geo/$database.gzip" "$resources/Geo/"
@@ -38,20 +40,22 @@ done
 
 for architecture in $architectures; do
   case "$architecture" in
-    arm64) go_arch="arm64" ;;
-    x86_64) go_arch="amd64" ;;
+    arm64) go_arch="arm64"; rust_target="aarch64-apple-darwin" ;;
+    x86_64) go_arch="amd64"; rust_target="x86_64-apple-darwin" ;;
     *) echo "Unsupported Mac architecture: $architecture" >&2; exit 1 ;;
   esac
   architecture_count=$((architecture_count + 1))
+  "$apple_dir/macos/build-concord.sh" "$rust_target" "$build_dir/concord-$architecture"
   xcrun swiftc -O -swift-version 5 -target "${architecture}-apple-macosx13.0" \
     "$apple_dir"/macos/*.swift -o "$build_dir/Lgclash-$architecture"
   (
     cd "$repo_dir/mobile-core"
     GOOS=darwin GOARCH="$go_arch" CGO_ENABLED=0 go build -trimpath -buildvcs=false \
-      -ldflags="-s -w -X github.com/metacubex/mihomo/constant.Version=1.19.35" -o "$build_dir/lgclash-core-$architecture" ../apple/macos/core/main.go
+      -ldflags="-s -w" -o "$build_dir/lgclash-core-$architecture" ../apple/macos/core/*.go
   )
   native_binaries+=("$build_dir/Lgclash-$architecture")
   core_binaries+=("$build_dir/lgclash-core-$architecture")
+  concord_binaries+=("$build_dir/concord-$architecture")
 done
 if [[ "$architecture_count" == 0 ]]; then
   echo "Specify at least one Mac architecture." >&2
@@ -59,13 +63,15 @@ if [[ "$architecture_count" == 0 ]]; then
 elif [[ "$architecture_count" == 1 ]]; then
   cp "${native_binaries[0]}" "$contents/MacOS/Lgclash"
   cp "${core_binaries[0]}" "$contents/MacOS/lgclash-core"
+  cp "${concord_binaries[0]}" "$contents/MacOS/concord"
   image_arch="$architectures"
 else
   xcrun lipo -create "${native_binaries[@]}" -output "$contents/MacOS/Lgclash"
   xcrun lipo -create "${core_binaries[@]}" -output "$contents/MacOS/lgclash-core"
+  xcrun lipo -create "${concord_binaries[@]}" -output "$contents/MacOS/concord"
   image_arch="universal"
 fi
-chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core"
+chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core" "$contents/MacOS/concord"
 
 iconset="$build_dir/Lgclash.iconset"
 mkdir -p "$iconset"
@@ -100,9 +106,11 @@ cat > "$contents/Info.plist" <<PLIST
 PLIST
 
 if [[ "$signing_identity" == "-" ]]; then
+  codesign --force --sign - "$contents/MacOS/concord"
   codesign --force --sign - "$contents/MacOS/lgclash-core"
   codesign --force --sign - "$application"
 else
+  codesign --force --timestamp --options runtime --sign "$signing_identity" "$contents/MacOS/concord"
   codesign --force --timestamp --options runtime --sign "$signing_identity" "$contents/MacOS/lgclash-core"
   codesign --force --timestamp --options runtime --sign "$signing_identity" "$application"
 fi

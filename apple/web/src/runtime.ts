@@ -1,4 +1,10 @@
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
+import appPackage from "../package.json"
+import type { BackgroundID } from "@/effects/backgrounds"
+import type { CursorEffect } from "@/effects/cursors/catalog"
+import type { ArtImages, DashboardArt } from "@/effects/illustrations/artwork"
+
+export const appVersion = appPackage.version
 
 export type Mode = "rule" | "global" | "direct"
 
@@ -20,6 +26,15 @@ export interface Profile {
   content: string
   updatedAt: number
   userInfo?: string
+  ageSecretKey?: string
+}
+
+export interface ProfileInput {
+  name?: string
+  source?: string
+  content?: string
+  encoding?: "base64"
+  ageSecretKey?: string
 }
 
 export interface Preferences {
@@ -27,6 +42,10 @@ export interface Preferences {
   mixedPort: number
   systemProxy: boolean
   appearance: "system" | "light" | "dark"
+  background: BackgroundID
+  dashboardArt: DashboardArt
+  artImages: ArtImages
+  cursor: CursorEffect
 }
 
 export interface AppData {
@@ -92,6 +111,10 @@ export const defaultPreferences: Preferences = {
   mixedPort: 7897,
   systemProxy: false,
   appearance: "system",
+  background: "SoftAurora",
+  dashboardArt: "halftone",
+  artImages: {},
+  cursor: "system",
 }
 
 const webDataKey = "lgclash.apple.data.v1"
@@ -184,16 +207,14 @@ export function prepareProfile(content: string): string {
   return document.toString({ lineWidth: 0 })
 }
 
-export async function prepareImportedProfile(content: string): Promise<string> {
-  try {
-    return prepareProfile(content)
-  } catch (error) {
-    if (!handler() || new TextEncoder().encode(content).byteLength > maxProfileBytes) throw error
-    const normalized = await invoke<{ content: string }>("normalizeProfile", { content }).catch(() => {
-      throw error
-    })
-    return prepareProfile(normalized.content)
-  }
+export async function prepareImportedProfile(content: string, ageSecretKey?: string, encoding?: "base64"): Promise<string> {
+  if (!handler()) return prepareProfile(content)
+  const result = await invoke<{ content: string }>("normalizeProfile", {
+    content,
+    ...(encoding ? { encoding } : {}),
+    ...(ageSecretKey ? { ageSecretKey } : {}),
+  })
+  return result.content
 }
 
 export function cleanProfileURL(source: string): URL {
@@ -203,7 +224,7 @@ export function cleanProfileURL(source: string): URL {
   } catch {
     throw new Error("请输入有效的 HTTPS 订阅链接。")
   }
-  if (url.protocol !== "https:" || url.username || url.password) {
+  if (url.protocol !== "https:") {
     throw new Error("请输入有效的 HTTPS 订阅链接。")
   }
   url.hash = ""
@@ -213,7 +234,7 @@ export function cleanProfileURL(source: string): URL {
 export const runtime = {
   status: (): Promise<RuntimeStatus> => handler()
     ? invoke("status")
-    : Promise.resolve({ platform: "web", running: false, version: "0.1.0" }),
+    : Promise.resolve({ platform: "web", running: false, version: appVersion }),
 
   async loadData(): Promise<AppData | null> {
     if (handler()) return invoke("loadData")
@@ -229,8 +250,8 @@ export const runtime = {
     }
   },
 
-  fetchProfile: (url: string): Promise<{ name: string; content: string; userInfo?: string }> =>
-    invoke("fetchProfile", { url }),
+  fetchProfile: (url: string, ageSecretKey?: string): Promise<{ name: string; content: string; userInfo?: string }> =>
+    invoke("fetchProfile", { url, ...(ageSecretKey ? { ageSecretKey } : {}) }),
   start: (config: string, preferences: Preferences): Promise<RuntimeStatus> =>
     invoke("start", {
       config,

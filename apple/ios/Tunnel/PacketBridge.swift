@@ -3,7 +3,7 @@ import Foundation
 import NetworkExtension
 
 /// A datagram pair keeps IP packet boundaries and carries the four-byte Darwin
-/// family header used by sing-tun. The public NEPacketTunnelFlow stays in Swift.
+/// family header used by Concord. The public NEPacketTunnelFlow stays in Swift.
 final class PacketBridge {
     private let flow: NEPacketTunnelFlow
     private let queue: DispatchQueue

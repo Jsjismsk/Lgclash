@@ -11,12 +11,10 @@ func NetworkPlan(configuration string) (string, error) {
 	return core.AppleNetworkPlan(configuration)
 }
 
-func Start(configuration, home string, fd int64, mode string) error {
-	return core.AppleStart(configuration, home, fd, mode)
+func PrepareConcord(configuration, mode string) (string, error) {
+	return core.ApplePrepareConcord(configuration, mode)
 }
 
-func Stop() { core.Stop() }
-
-func Command(action, first, second string) (string, error) {
-	return core.AppleCommand(action, first, second)
+func ExpandSubscriptionBody(body []byte) ([]byte, error) {
+	return core.AppleExpandSubscriptionBody(body)
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { renderRatio } from "@/components/backgrounds/renderRatio";
+import { renderRatio } from "../components/backgrounds/renderRatio";
 
 type Context = CanvasRenderingContext2D;
 type Point = { x: number; y: number; time: number };

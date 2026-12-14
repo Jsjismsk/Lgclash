@@ -9,14 +9,14 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { cleanProfileURL, messageOf, type Profile } from "@/runtime";
+import { cleanProfileURL, messageOf, type Profile, type ProfileInput } from "@/runtime";
 import { formatBytes, formatTimestamp, ViewEmpty, ViewError } from "./common";
 
-type ProfileInput = { name?: string; source?: string; content?: string };
 
 type ProfilesProps = {
   profiles: Profile[];
   activeId?: string | null;
+  supportsAge?: boolean;
   onImport: (input: ProfileInput) => Promise<void>;
   onSelect: (id: string) => Promise<void>;
   onRefresh: (id: string) => Promise<void>;
@@ -36,12 +36,29 @@ function subscriptionUsage(value?: string) {
   };
 }
 
-function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport"]; cancel: () => void }) {
+function readFileAsBase64(file: File): Promise<string> {
+  if (file.size > 4 * 1024 * 1024) return Promise.reject(new Error("配置文件大小上限为 4 MiB。"));
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const encoded = typeof reader.result === "string" ? reader.result.split(",", 2)[1] : undefined;
+      if (encoded) resolve(encoded);
+      else reject(new Error("配置文件为空。"));
+    };
+    reader.onerror = () => reject(new Error("无法读取配置文件。"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function ImportProfile({ onImport, cancel, supportsAge }: {
+  onImport: ProfilesProps["onImport"]; cancel: () => void; supportsAge?: boolean;
+}) {
   const formId = useId();
   const [kind, setKind] = useState("remote");
   const [source, setSource] = useState("");
   const [name, setName] = useState("");
   const [content, setContent] = useState("");
+  const [ageSecretKey, setAgeSecretKey] = useState("");
   const [file, setFile] = useState<File>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -52,6 +69,7 @@ function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport
     setError("");
     setInvalidSource(false);
     const label = name.trim() || undefined;
+    const key = ageSecretKey.trim() || undefined;
     let url: URL | undefined;
     if (kind === "remote") {
       try {
@@ -64,11 +82,17 @@ function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport
     setPending(true);
     try {
       if (url) {
-        await onImport({ name: label, source: url.href });
+        await onImport({ name: label, source: url.href, ageSecretKey: key });
       } else {
-        const yaml = file ? await file.text() : content;
-        if (!yaml.trim()) throw new Error("请选择 YAML 文件或粘贴 YAML 配置。");
-        await onImport({ name: label || file?.name.replace(/\.ya?ml$/i, ""), content: yaml });
+        const encoding = file && supportsAge ? "base64" : undefined;
+        const profileText = file ? await (encoding ? readFileAsBase64(file) : file.text()) : content;
+        if (!profileText.trim()) throw new Error("请选择配置文件或粘贴节点列表。");
+        await onImport({
+          name: label || file?.name.replace(/\.(?:ya?ml|txt|json|age|asc|gz)$/i, ""),
+          content: profileText,
+          ageSecretKey: key,
+          encoding,
+        });
       }
       cancel();
     } catch (error) {
@@ -82,7 +106,7 @@ function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport
     <Card className="apple-view-card">
       <CardHeader>
         <CardTitle>导入配置</CardTitle>
-        <CardDescription>添加远程订阅，或从本机导入 Clash YAML。</CardDescription>
+        <CardDescription>添加远程订阅、Clash 配置或节点分享链接。</CardDescription>
       </CardHeader>
       <CardContent>
         <form id={formId} onSubmit={(event) => void submit(event)}>
@@ -94,7 +118,7 @@ function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport
             }}>
               <TabsList aria-label="配置来源">
                 <TabsTrigger value="remote" disabled={pending}><Link2 aria-hidden />订阅链接</TabsTrigger>
-                <TabsTrigger value="local" disabled={pending}><FileCode2 aria-hidden />本地 YAML</TabsTrigger>
+                <TabsTrigger value="local" disabled={pending}><FileCode2 aria-hidden />文件或粘贴</TabsTrigger>
               </TabsList>
               <TabsContent value="remote">
                 <Field data-disabled={pending} data-invalid={invalidSource}>
@@ -113,7 +137,7 @@ function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport
                 <FieldGroup className="gap-3">
                   <Field data-disabled={pending}>
                     <FieldLabel htmlFor={`${formId}-file`}>配置文件</FieldLabel>
-                    <Input id={`${formId}-file`} type="file" accept=".yaml,.yml,application/yaml,text/yaml" disabled={pending}
+                    <Input id={`${formId}-file`} type="file" accept=".yaml,.yml,.json,.txt,.age,.asc,.gz,application/yaml,text/plain" disabled={pending}
                       onChange={(event) => setFile(event.currentTarget.files?.[0])} />
                     {file && <FieldDescription className="wrap-anywhere">已选择 {file.name}</FieldDescription>}
                   </Field>
@@ -130,6 +154,18 @@ function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport
               <Input id={`${formId}-name`} value={name} maxLength={100} autoComplete="off" disabled={pending}
                 onChange={(event) => setName(event.currentTarget.value)} />
             </Field>
+            {supportsAge && (
+              <details className="profile-age-options">
+                <summary>加密订阅</summary>
+                <Field className="mt-3" data-disabled={pending}>
+                  <FieldLabel htmlFor={`${formId}-age`}>Age 私钥</FieldLabel>
+                  <Input id={`${formId}-age`} type="password" value={ageSecretKey} placeholder="AGE-SECRET-KEY-…"
+                    autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={pending}
+                    onChange={(event) => setAgeSecretKey(event.currentTarget.value)} />
+                  <FieldDescription>远程订阅的私钥保存在本机，用于后续更新。</FieldDescription>
+                </Field>
+              </details>
+            )}
             <ViewError message={error} />
           </FieldGroup>
         </form>
@@ -145,7 +181,7 @@ function ImportProfile({ onImport, cancel }: { onImport: ProfilesProps["onImport
   );
 }
 
-export function ProfilesView({ profiles, activeId, onImport, onSelect, onRefresh, onDelete, onRefreshAll }: ProfilesProps) {
+export function ProfilesView({ profiles, activeId, supportsAge, onImport, onSelect, onRefresh, onDelete, onRefreshAll }: ProfilesProps) {
   const [importing, setImporting] = useState(false);
   const [removing, setRemoving] = useState<Profile>();
   const [pending, setPending] = useState("");
@@ -178,9 +214,9 @@ export function ProfilesView({ profiles, activeId, onImport, onSelect, onRefresh
         </div>
       </div>
       <ViewError message={error} />
-      {importing && <ImportProfile onImport={onImport} cancel={() => setImporting(false)} />}
+      {importing && <ImportProfile onImport={onImport} supportsAge={supportsAge} cancel={() => setImporting(false)} />}
       {!profiles.length && !importing && <ViewEmpty icon={Files} title="还没有配置">
-        通过订阅链接或 YAML 文件添加一份配置，即可开始连接。
+        导入订阅链接、配置文件或节点列表后即可开始连接。
       </ViewEmpty>}
       {!!profiles.length && <div className="apple-profile-grid">
         {profiles.map((profile) => {

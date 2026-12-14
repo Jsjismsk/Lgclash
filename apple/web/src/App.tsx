@@ -1,14 +1,17 @@
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 import {
   Activity, CircleAlert, Command, FileText, GitBranch, LayoutGrid,
-  ListChecks, ScrollText, Settings2, Ellipsis, ChevronRight,
+  ListChecks, ScrollText, Settings2, Ellipsis, ChevronRight, Sparkles,
 } from "lucide-react"
 import appMark from "../../../src/assets/icon.webp"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast"
 import { Dashboard } from "@/Dashboard"
+import { AnimatedBackground } from "@/effects/backgrounds"
+import { AppearanceView } from "@/effects/AppearanceView"
+import { CursorLayer } from "@/effects/cursors/CursorLayer"
 import { cn } from "@/lib/utils"
-import { messageOf } from "@/runtime"
+import { appVersion, messageOf } from "@/runtime"
 import { useWorkspace } from "@/useWorkspace"
 import { ConnectionsView, LogsView, ProfilesView, ProxiesView, RulesView, SettingsView } from "@/views"
 
@@ -22,6 +25,7 @@ const mainPages = [
 const toolPages = [
   { key: "rules", label: "规则", icon: ListChecks },
   { key: "logs", label: "日志", icon: ScrollText },
+  { key: "appearance", label: "外观", icon: Sparkles },
   { key: "settings", label: "设置", icon: Settings2 },
 ] as const
 
@@ -38,6 +42,9 @@ export function App() {
   const { data, activeProfile, status, pending, ready, loadError } = workspace
   const [page, setPage] = useState(currentPage)
   const [more, setMore] = useState(false)
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches)
+  const { preferences } = data
+  const dark = preferences.appearance === "dark" || (preferences.appearance === "system" && systemDark)
   const title = [...mainPages, ...toolPages].find(({ key }) => key === page)!.label
 
   useEffect(() => {
@@ -46,13 +53,14 @@ export function App() {
     return () => window.removeEventListener("hashchange", update)
   }, [])
   useEffect(() => {
-    const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-    const appearance = data.preferences.appearance
-    const apply = () => document.documentElement.classList.toggle("dark", appearance === "dark" || (appearance === "system" && systemTheme.matches))
-    apply()
-    systemTheme.addEventListener("change", apply)
-    return () => systemTheme.removeEventListener("change", apply)
-  }, [data.preferences.appearance])
+    const query = window.matchMedia("(prefers-color-scheme: dark)")
+    const update = () => setSystemDark(query.matches)
+    query.addEventListener("change", update)
+    return () => query.removeEventListener("change", update)
+  }, [])
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("dark", dark)
+  }, [dark])
 
   function navigate(next: Page) {
     if (page !== next) window.location.hash = next
@@ -79,7 +87,10 @@ export function App() {
         profile={activeProfile}
         pending={pending}
         ready={ready}
-        mode={data.preferences.mode}
+        mode={preferences.mode}
+        art={preferences.dashboardArt}
+        artImage={preferences.dashboardArt === "strands" ? undefined : preferences.artImages[preferences.dashboardArt]}
+        onAppearance={() => navigate("appearance")}
         onToggle={() => report(status.running ? workspace.stop() : workspace.start())}
         onMode={(mode) => report(workspace.setMode(mode))}
         onProfiles={() => navigate("profiles")}
@@ -89,6 +100,7 @@ export function App() {
       <ProfilesView
         profiles={data.profiles}
         activeId={data.activeId}
+        supportsAge={status.platform !== "web"}
         onImport={workspace.importProfile}
         onRefresh={workspace.refreshProfile}
         onRefreshAll={workspace.refreshAll}
@@ -100,11 +112,14 @@ export function App() {
     connections: <ConnectionsView status={status} />,
     logs: <LogsView status={status} />,
     rules: <RulesView status={status} profile={activeProfile} />,
+    appearance: <AppearanceView preferences={preferences} dark={dark} busy={!ready || Boolean(pending)}
+      onChange={(change) => workspace.savePreferences({ ...preferences, ...change })} />,
     settings: <SettingsView status={status} preferences={data.preferences} onSave={workspace.savePreferences} />,
   }
 
   return (
-    <div className="app-shell" data-platform={status.platform}>
+    <div className="app-shell" data-platform={status.platform} data-cursor={preferences.cursor}>
+      <AnimatedBackground value={preferences.background} dark={dark} />
       <aside className="desktop-sidebar">
         <a className="brand" href="#overview" aria-label="Lgclash 概览">
           <img src={appMark} alt="" draggable={false} />
@@ -116,7 +131,7 @@ export function App() {
         </nav>
         <div className="sidebar-footer">
           <span className="platform-glyph" aria-hidden="true"><Command size={15} /></span>
-          <div><strong>{status.platform === "ios" ? "iOS" : status.platform === "macos" ? "macOS" : "Apple 版预览"}</strong><span>v0.1.0</span></div>
+          <div><strong>{status.platform === "ios" ? "iOS" : status.platform === "macos" ? "macOS" : "Apple 版预览"}</strong><span>v{appVersion}</span></div>
         </div>
       </aside>
 
@@ -155,6 +170,7 @@ export function App() {
           </button>
         </nav>
       </div>
+      <CursorLayer effect={preferences.cursor} dark={dark} />
       <GlassToaster side="top" align="end" maxVisible={3} title="通知" />
     </div>
   )

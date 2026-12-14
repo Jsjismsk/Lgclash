@@ -24,7 +24,7 @@ struct PrivateStorage {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
     }
 
-    var coreDirectory: URL { directory.appendingPathComponent("core", isDirectory: true) }
+    var coreDirectory: URL { directory.appendingPathComponent("concord", isDirectory: true) }
     var proxySnapshot: URL { directory.appendingPathComponent("system-proxy.plist") }
     private var state: URL { directory.appendingPathComponent("state.json") }
 
@@ -42,53 +42,149 @@ struct PrivateStorage {
     }
 }
 
-final class SubscriptionRedirect: NSObject, URLSessionTaskDelegate {
+private struct SubscriptionTarget {
+    let url: URL
+    let authorization: String?
+
+    init?(_ text: String) {
+        guard var components = URLComponents(string: text), components.scheme?.lowercased() == "https",
+              let host = components.host, !host.isEmpty,
+              components.port.map({ (1...65535).contains($0) }) ?? true else { return nil }
+        if components.user != nil || components.password != nil {
+            let credentials = (components.user ?? "") + ":" + (components.password ?? "")
+            authorization = "Basic " + Data(credentials.utf8).base64EncodedString()
+        } else {
+            authorization = nil
+        }
+        components.user = nil
+        components.password = nil
+        components.fragment = nil
+        guard let url = components.url else { return nil }
+        self.url = url
+    }
+}
+
+private struct SecureOrigin: Equatable {
+    let host: String
+    let port: Int
+
+    init?(_ url: URL?) {
+        guard let url, url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return nil }
+        self.host = host
+        self.port = url.port ?? 443
+    }
+}
+
+private final class SubscriptionRedirect: NSObject, URLSessionTaskDelegate {
+    private let lock = NSLock()
+    private var redirects = 0
+    private var userInfo: String?
+    private var authorization: String?
+
+    init(authorization: String?) {
+        self.authorization = authorization
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) {
-        completionHandler(request.url.flatMap { subscriptionURL($0.absoluteString) } == nil ? nil : request)
+        let forwarded: URLRequest? = lock.withLock {
+            redirects += 1
+            userInfo = Self.quota(from: response) ?? userInfo
+            guard redirects < 8, let url = request.url,
+                  url.user == nil, url.password == nil,
+                  let origin = SecureOrigin(url) else { return nil }
+            if origin != SecureOrigin(response.url) {
+                authorization = nil
+            }
+            var forwarded = request
+            forwarded.setValue(authorization, forHTTPHeaderField: "Authorization")
+            return forwarded
+        }
+        completionHandler(forwarded)
+    }
+
+    func quota(from response: HTTPURLResponse) -> String? {
+        lock.withLock { Self.quota(from: response) ?? userInfo }
+    }
+
+    private static func quota(from response: HTTPURLResponse) -> String? {
+        response.value(forHTTPHeaderField: "Subscription-Userinfo")
+            ?? response.value(forHTTPHeaderField: "X-Amz-Meta-Subscription-Userinfo")
     }
 }
 
-func subscriptionURL(_ text: String) -> URL? {
-    guard let url = URL(string: text), url.scheme?.lowercased() == "https", url.host != nil,
-          url.user == nil, url.password == nil else { return nil }
-    return url
-}
+func downloadSubscription(_ address: String, ageSecretKey: String? = nil) async throws -> [String: Any] {
+    guard let target = SubscriptionTarget(address) else { throw MacError("请输入有效的 HTTPS 订阅地址。") }
+    let url = target.url
+    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+    var validationError: MacError?
+    var responseError: MacError?
+    for agent in ["mihomo/1.19.35", "Clash.Meta", "Clash"] {
+        let remaining = ContinuousClock.now.duration(to: deadline)
+        guard remaining > .zero else { break }
+        let parts = remaining.components
+        let timeout = min(12, Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.setValue(agent, forHTTPHeaderField: "User-Agent")
+        request.setValue(target.authorization, forHTTPHeaderField: "Authorization")
+        request.setValue("application/yaml, text/yaml, text/plain, application/json, */*", forHTTPHeaderField: "Accept")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForResource = timeout
+        let redirect = SubscriptionRedirect(authorization: target.authorization)
+        let session = URLSession(configuration: configuration, delegate: redirect, delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
 
-func downloadSubscription(_ address: String) async throws -> [String: Any] {
-    guard let url = subscriptionURL(address) else { throw MacError("请输入有效的 HTTPS 订阅地址。") }
-    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 25)
-    request.setValue("Clash.Meta", forHTTPHeaderField: "User-Agent")
-    let configuration = URLSessionConfiguration.ephemeral
-    configuration.timeoutIntervalForResource = 35
-    let session = URLSession(configuration: configuration, delegate: SubscriptionRedirect(), delegateQueue: nil)
-    defer { session.invalidateAndCancel() }
-    do {
-        let (bytes, response) = try await session.bytes(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw MacError("订阅服务器返回 HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)。")
+        let result: (URLSession.AsyncBytes, URLResponse)
+        do {
+            result = try await session.bytes(for: request)
+        } catch {
+            if error is CancellationError { throw error }
+            responseError = MacError("下载订阅失败。请检查网络和订阅地址。")
+            continue
         }
-        guard response.expectedContentLength <= maxProfileBytes else {
+        guard let http = result.1 as? HTTPURLResponse else {
+            throw MacError("订阅服务器返回了无效的响应。")
+        }
+        let status = http.statusCode
+        guard (200..<300).contains(status) else {
+            let error = MacError("订阅服务器返回 HTTP \(status)。")
+            guard [400, 403, 404, 406, 415, 422].contains(status) else { throw error }
+            responseError = error
+            continue
+        }
+        guard result.1.expectedContentLength <= maxProfileBytes else {
             throw MacError("订阅大小超过 4 MiB。")
         }
         var data = Data()
-        for try await byte in bytes {
-            guard data.count < maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
-            data.append(byte)
+        do {
+            for try await byte in result.0 {
+                guard data.count < maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
+                data.append(byte)
+            }
+        } catch let error as MacError {
+            throw error
+        } catch {
+            if error is CancellationError { throw error }
+            responseError = MacError("读取订阅失败。请检查网络和订阅地址。")
+            continue
         }
-        let content = try profileText(data)
-        let suggestedName = response.suggestedFilename
-        let name = (suggestedName == nil || suggestedName == "Unknown" ? url.host : suggestedName) ?? "订阅"
+        let content: String
+        do {
+            content = try await normalizeSubscriptionData(data, ageSecretKey: ageSecretKey)
+        } catch let error as MacError {
+            validationError = validationError ?? error
+            continue
+        }
+
+        let suggested = http.value(forHTTPHeaderField: "Content-Disposition") == nil ? nil : http.suggestedFilename
+        let name = (suggested == nil || suggested == "Unknown" ? url.host : suggested) ?? "订阅"
         var profile: [String: Any] = ["name": name, "content": content]
-        profile["userInfo"] = http.value(forHTTPHeaderField: "subscription-userinfo")
+        profile["userInfo"] = redirect.quota(from: http)
         return profile
-    } catch let error as MacError {
-        throw error
-    } catch {
-        throw MacError("下载订阅失败。请检查网络和订阅地址。")
     }
+    throw validationError ?? responseError ?? MacError("下载订阅超时。")
 }
 
 func profileText(_ data: Data) throws -> String {
@@ -100,26 +196,51 @@ func profileText(_ data: Data) throws -> String {
 }
 
 func coreBinary() throws -> URL {
-    guard let binary = Bundle.main.executableURL?.deletingLastPathComponent()
-        .appendingPathComponent("lgclash-core"), FileManager.default.isExecutableFile(atPath: binary.path) else {
-        throw MacError("无法找到内置的 Mihomo 内核。")
+    guard let executable = Bundle.main.executableURL else {
+        throw MacError("无法打开 Lgclash 原生运行时。")
     }
-    return binary
+    let directory = executable.deletingLastPathComponent()
+    let helper = directory.appendingPathComponent("lgclash-core")
+    let core = directory.appendingPathComponent("concord")
+    guard [helper, core].allSatisfy({ FileManager.default.isExecutableFile(atPath: $0.path) }) else {
+        throw MacError("无法找到内置的 Concord 内核。")
+    }
+    return helper
 }
 
-func normalizeSubscription(_ content: String) async throws -> [String: String] {
-    let data = Data(content.utf8)
-    _ = try profileText(data)
+func normalizeSubscription(_ content: String, encoding: String?, ageSecretKey: String?) async throws -> [String: String] {
+    let data: Data
+    switch encoding {
+    case nil:
+        data = Data(content.utf8)
+    case "base64":
+        guard content.utf8.count <= 4 * ((maxProfileBytes + 2) / 3),
+              let bytes = Data(base64Encoded: content) else {
+            throw MacError("配置文件编码无效或超出 4 MiB。")
+        }
+        data = bytes
+    default:
+        throw MacError("不支持的配置文件编码。")
+    }
+    return ["content": try await normalizeSubscriptionData(data, ageSecretKey: ageSecretKey)]
+}
+
+private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?) async throws -> String {
+    guard data.count <= maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
     let binary = try coreBinary()
     return try await Task.detached(priority: .userInitiated) {
         let task = Process()
         let input = Pipe()
         let output = Pipe()
+        let failure = Pipe()
         task.executableURL = binary
         task.arguments = ["--normalize-profile"]
+        var environment = ProcessInfo.processInfo.environment
+        environment["LGCLASH_SUBSCRIPTION_AGE_KEY"] = ageSecretKey
+        task.environment = environment
         task.standardInput = input
         task.standardOutput = output
-        task.standardError = FileHandle.nullDevice
+        task.standardError = failure
         try task.run()
         let sink = input.fileHandleForWriting
         DispatchQueue.global(qos: .userInitiated).async {
@@ -127,8 +248,12 @@ func normalizeSubscription(_ content: String) async throws -> [String: String] {
             try? sink.write(contentsOf: data)
         }
         let result = try output.fileHandleForReading.readToEnd() ?? Data()
+        let details = try failure.fileHandleForReading.readToEnd() ?? Data()
         task.waitUntilExit()
-        guard task.terminationStatus == 0 else { throw MacError("无法识别订阅中的节点格式。") }
-        return ["content": try profileText(result)]
+        guard task.terminationStatus == 0 else {
+            let message = String(decoding: details.prefix(512), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            throw MacError(message.isEmpty ? "无法校验订阅配置。" : message)
+        }
+        return try profileText(result)
     }.value
 }

@@ -1,0 +1,4 @@
+module ConcordHost {
+  header "ConcordHost.h"
+  export *
+}
