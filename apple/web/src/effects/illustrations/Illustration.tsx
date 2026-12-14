@@ -7,17 +7,19 @@ import type { DashboardArt } from "./artwork"
 
 const colors = ["#e487a2", "#db657e", "#fdad83", "#ffdbc7", "#bdb8ff", "#7451ee", "#35449e"]
 
-export function Illustration({ art, image, connected = false, preview = false }: {
+export function Illustration({ art, image, connected = false, preview = false, surface }: {
   art: DashboardArt
   image?: string
   connected?: boolean
   preview?: boolean
+  surface?: "light" | "dark"
 }) {
   if (art === "strands") {
     return (
       <Strands
         className="hero-strands"
         colors={colors}
+        lightMode={surface === "light"}
         glassSize={1.02}
         energy={connected ? 0.92 : 0.64}
         speed={connected ? 1.13 : 0.82}
@@ -31,8 +33,8 @@ export function Illustration({ art, image, connected = false, preview = false }:
       <DitherVeil
         src={image || ditherExample}
         fit="cover"
-        inkColor="#130f1c"
-        paperColor="#e0ceff"
+        inkColor={surface === "light" ? "#39264d" : surface === "dark" ? "#000000" : "#130f1c"}
+        paperColor={surface === "light" ? "#ffffff" : "#e0ceff"}
         pixelSize={preview ? 2 : 3}
         revealRadius={preview ? 72 : 120}
         rim={0.075}
@@ -45,9 +47,9 @@ export function Illustration({ art, image, connected = false, preview = false }:
     <HalftoneReveal
       src={image || halftoneExample}
       mode="duotone"
-      inkColor="#f1dcff"
-      accentColor="#f99379"
-      paperColor="#181120"
+      inkColor={surface === "light" ? "#382a52" : "#f1dcff"}
+      accentColor={surface === "light" ? "#a65077" : "#f99379"}
+      paperColor={surface === "light" ? "#ffffff" : surface === "dark" ? "#000000" : "#181120"}
       cellSize={preview ? 4 : 5}
       revealRadius={preview ? 68 : 118}
       wander

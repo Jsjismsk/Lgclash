@@ -1,6 +1,8 @@
-import { Check, ImagePlus, MousePointer2, RotateCcw, ScanLine, WandSparkles } from "lucide-react"
+import { Check, ImagePlus, MousePointer2, RotateCcw, ScanLine, SlidersHorizontal, WandSparkles } from "lucide-react"
 import { useId, useRef, useState } from "react"
+import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
+import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
@@ -14,10 +16,13 @@ import "./appearance.css"
 
 type VisualPreferences = Pick<Preferences, "background" | "cursor" | "dashboardArt" | "artImages">
 
-export function AppearanceView({ preferences, dark, busy, onChange }: {
+export function AppearanceView({ preferences, dark, busy, glassTransparency, glassReady, onGlassChange, onChange }: {
   preferences: VisualPreferences
   dark: boolean
   busy: boolean
+  glassTransparency: number
+  glassReady: boolean
+  onGlassChange: (value: number) => void
   onChange: (change: Partial<VisualPreferences>) => Promise<void>
 }) {
   const fileId = useId()
@@ -62,6 +67,19 @@ export function AppearanceView({ preferences, dark, busy, onChange }: {
 
   return (
     <div className="appearance-page">
+      <Card className="appearance-card glass-settings">
+        <CardHeader>
+          <CardTitle className="appearance-title"><SlidersHorizontal /> 玻璃材质</CardTitle>
+          <CardDescription>调整按钮、侧栏控件与面板的透光程度。</CardDescription>
+        </CardHeader>
+        <CardContent className="glass-setting-range">
+          <RangeSlider label="玻璃透明度" value={glassTransparency} min={0} max={100} step={1}
+            startIcon="none" endIcon="none" showValue={false} color={dark ? "#c7aaff" : "#6f51a9"}
+            onChange={(value) => { if (glassReady) onGlassChange(value) }} />
+          <output className="glass-setting-value" aria-label="当前玻璃透明度">{glassTransparency}%</output>
+        </CardContent>
+      </Card>
+
       <Card className="appearance-card">
         <div className="instrument-editor">
           <div className="instrument-preview" key={art} data-art={art} aria-hidden="true">
@@ -107,7 +125,7 @@ export function AppearanceView({ preferences, dark, busy, onChange }: {
       <Card className="appearance-card">
         <CardHeader>
           <CardTitle className="appearance-title"><MousePointer2 /> 光标效果</CardTitle>
-          <CardDescription>移动指针或点击页面，即可预览所选效果。</CardDescription>
+          <CardDescription>在应用内显示所选自定义指针。</CardDescription>
         </CardHeader>
         <CardContent>
           <Field orientation="horizontal" className="cursor-picker">
@@ -116,7 +134,10 @@ export function AppearanceView({ preferences, dark, busy, onChange }: {
               <FieldDescription>{cursorOptions.find(({ value }) => value === preferences.cursor)?.label}</FieldDescription>
             </div>
             <Select value={preferences.cursor} disabled={locked} onValueChange={(cursor) => void commit({ cursor: cursor as CursorEffect })}>
-              <SelectTrigger id={cursorId} className="cursor-select"><SelectValue placeholder="系统光标" /></SelectTrigger>
+              <SelectTrigger id={cursorId} className="cursor-select" data-glass-host="">
+                <GlassLayer material="clear" tint={0.22} blur={12} live swell={false} pull={false} />
+                <SelectValue placeholder="液态玻璃" />
+              </SelectTrigger>
               <SelectContent align="end">
                 <SelectGroup>
                   {cursorOptions.map(({ value, name }) => <SelectItem value={value} key={value}>{name}</SelectItem>)}

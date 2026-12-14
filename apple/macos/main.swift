@@ -31,9 +31,12 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             view.loadFileURL(page, allowingReadAccessTo: root)
 
             let frame = NSRect(x: 0, y: 0, width: 1110, height: 760)
-            let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.title = "Lgclash"
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
+            window.titlebarSeparatorStyle = .none
             window.minSize = NSSize(width: 420, height: 560)
             window.contentView = view
             window.isReleasedWhenClosed = false

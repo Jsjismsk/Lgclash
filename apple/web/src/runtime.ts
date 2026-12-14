@@ -1,7 +1,7 @@
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
 import appPackage from "../package.json"
 import type { BackgroundID } from "@/effects/backgrounds"
-import type { CursorEffect } from "@/effects/cursors/catalog"
+import { defaultCursorEffect, type CursorEffect } from "@/effects/cursors/catalog"
 import type { ArtImages, DashboardArt } from "@/effects/illustrations/artwork"
 
 export const appVersion = appPackage.version
@@ -46,6 +46,7 @@ export interface Preferences {
   dashboardArt: DashboardArt
   artImages: ArtImages
   cursor: CursorEffect
+  glassTransparency: number
 }
 
 export interface AppData {
@@ -114,7 +115,8 @@ export const defaultPreferences: Preferences = {
   background: "SoftAurora",
   dashboardArt: "halftone",
   artImages: {},
-  cursor: "system",
+  cursor: defaultCursorEffect,
+  glassTransparency: 62,
 }
 
 const webDataKey = "lgclash.apple.data.v1"

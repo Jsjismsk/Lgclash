@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { normalizeCursorEffect } from "@/effects/cursors/catalog"
 import { toast } from "@/components/liquid-glass/glass-toast"
 import {
   appVersion, cleanProfileURL, defaultPreferences, messageOf, prepareImportedProfile, runtime,
@@ -39,7 +40,16 @@ export function useWorkspace() {
 
     void runtime.loadData()
       .then((stored) => {
-        if (active && stored) setData({ ...stored, preferences: { ...defaultPreferences, ...stored.preferences } })
+        if (active && stored) {
+          const preferences = { ...defaultPreferences, ...stored.preferences }
+          const glassTransparency = Number.isFinite(preferences.glassTransparency)
+            ? Math.max(0, Math.min(100, Math.round(preferences.glassTransparency)))
+            : defaultPreferences.glassTransparency
+          setData({
+            ...stored,
+            preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor) },
+          })
+        }
         if (active) setReady(true)
       })
       .catch((error: unknown) => { if (active) setLoadError(messageOf(error)) })

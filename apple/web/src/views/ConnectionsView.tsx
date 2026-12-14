@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, Cable, LoaderCircle, SearchX, X } from "lucide-react";
 import { useState } from "react";
+import { GlassCard } from "@/components/liquid-glass/glass-card";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter,
   GlassDialogTitle, GlassDialogTrigger } from "@/components/liquid-glass/glass-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -50,7 +51,7 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
         <div className="apple-view-actions">
           <span className="apple-view-count">{connections.length} 条连接</span>
           {!!connections.length && <GlassDialog alert>
-            <GlassDialogTrigger material="tinted" className="bg-secondary text-secondary-foreground" icon={<X />}
+            <GlassDialogTrigger material="tinted" className="apple-glass-button" icon={<X />}
               disabled={!!closing}>关闭全部</GlassDialogTrigger>
             <GlassDialogContent>
               <GlassDialogTitle>关闭所有连接？</GlassDialogTitle>
@@ -65,8 +66,12 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
       </div>
       <ViewError message={closeError || error} />
       {data && <div className="apple-connection-summary" aria-label="连接流量累计">
-        <dl><dt><ArrowDown aria-hidden />下载</dt><dd>{formatBytes(data.downloadTotal)}</dd></dl>
-        <dl><dt><ArrowUp aria-hidden />上传</dt><dd>{formatBytes(data.uploadTotal)}</dd></dl>
+        <GlassCard className="apple-stat-glass rounded-2xl" tint={0.14} blur={6} live>
+          <dl><dt><ArrowDown aria-hidden />下载</dt><dd>{formatBytes(data.downloadTotal)}</dd></dl>
+        </GlassCard>
+        <GlassCard className="apple-stat-glass rounded-2xl" tint={0.14} blur={6} live>
+          <dl><dt><ArrowUp aria-hidden />上传</dt><dd>{formatBytes(data.uploadTotal)}</dd></dl>
+        </GlassCard>
       </div>}
       {!filtered.length ? (
         <ViewEmpty icon={query && connections.length ? SearchX : Cable}
@@ -75,7 +80,7 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
             loading ? "等待代理核心返回连接状态。" : query && connections.length ? "试试其他地址或分流规则。" : "当前没有流量经过代理核心。"}
         </ViewEmpty>
       ) : (
-        <Card className="apple-view-card">
+        <Card className="apple-pane apple-reading-pane">
           <CardHeader><CardTitle>连接明细</CardTitle></CardHeader>
           <CardContent className="apple-view-card-list">
             <ul className="apple-view-list">
@@ -101,7 +106,7 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
                       <span><ArrowDown aria-label="下载" />{formatBytes(item.download)}</span>
                       <span><ArrowUp aria-label="上传" />{formatBytes(item.upload)}</span>
                     </div>
-                    <Button variant="ghost" size="icon" disabled={!!closing} aria-label={`关闭到 ${target} 的连接`}
+                    <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!closing} aria-label={`关闭到 ${target} 的连接`}
                       onClick={() => void close(item.id)}>
                       {closing === item.id ? <LoaderCircle className="motion-safe:animate-spin" /> : <X />}
                     </Button>

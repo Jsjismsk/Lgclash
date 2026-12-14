@@ -1,7 +1,7 @@
 import { ListChecks, RefreshCw, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { parseProfile, runtime, type Profile, type Rule, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
@@ -52,9 +52,9 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
         <ViewSearch query={filter} label="搜索规则或目标策略" setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
         <div className="apple-view-actions">
           <span className="apple-view-count">{rules.length} 条规则</span>
-          {status.running && <Button variant="outline" size="icon" aria-label="刷新分流规则" disabled={loading} onClick={reload}>
-            <RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />
-          </Button>}
+          {status.running && <GlassButton material="tinted" className="apple-glass-button apple-glass-icon"
+            aria-label="刷新分流规则" disabled={loading} onClick={reload}
+            icon={<RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />} />}
         </div>
       </div>
       <ViewError message={error} />
@@ -64,7 +64,7 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
           {rules.length ? "试试其他域名、规则类型或策略名称。" : "导入或启动含有规则的配置后，即可查看分流顺序。"}
         </ViewEmpty>
       ) : (
-        <Card className="apple-view-card">
+        <Card className="apple-pane apple-reading-pane">
           <CardHeader><CardTitle>匹配顺序</CardTitle></CardHeader>
           <CardContent className="apple-view-card-list">
             <ol className="apple-view-list">

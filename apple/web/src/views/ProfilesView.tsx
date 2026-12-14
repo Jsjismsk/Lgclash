@@ -2,6 +2,7 @@ import { Check, CloudDownload, FileCode2, Files, Link2, LoaderCircle, Plus, Refr
 import { useId, useState, type FormEvent } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
+import { GlassLens } from "@/components/liquid-glass/glass-lens";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cleanProfileURL, messageOf, type Profile, type ProfileInput } from "@/runtime";
-import { formatBytes, formatTimestamp, ViewEmpty, ViewError } from "./common";
+import { formatBytes, formatTimestamp, ViewEmpty, ViewError, ViewGlassField } from "./common";
 
 
 type ProfilesProps = {
@@ -103,7 +104,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
   }
 
   return (
-    <Card className="apple-view-card">
+    <Card className="apple-pane">
       <CardHeader>
         <CardTitle>导入配置</CardTitle>
         <CardDescription>添加远程订阅、Clash 配置或节点分享链接。</CardDescription>
@@ -116,20 +117,29 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
               setError("");
               setInvalidSource(false);
             }}>
-              <TabsList aria-label="配置来源">
-                <TabsTrigger value="remote" disabled={pending}><Link2 aria-hidden />订阅链接</TabsTrigger>
-                <TabsTrigger value="local" disabled={pending}><FileCode2 aria-hidden />文件或粘贴</TabsTrigger>
+              <TabsList aria-label="配置来源" data-glass-host="" className="apple-glass-segments apple-source-tabs">
+                <GlassLens value={kind} disabled={pending} />
+                <TabsTrigger value="remote" disabled={pending}>
+                  {kind === "remote" && <span className="apple-source-highlight" data-glass-highlight="" aria-hidden />}
+                  <span className="apple-source-label"><Link2 aria-hidden />订阅链接</span>
+                </TabsTrigger>
+                <TabsTrigger value="local" disabled={pending}>
+                  {kind === "local" && <span className="apple-source-highlight" data-glass-highlight="" aria-hidden />}
+                  <span className="apple-source-label"><FileCode2 aria-hidden />文件或粘贴</span>
+                </TabsTrigger>
               </TabsList>
               <TabsContent value="remote">
                 <Field data-disabled={pending} data-invalid={invalidSource}>
                   <FieldLabel htmlFor={`${formId}-url`}>订阅地址</FieldLabel>
-                  <Input id={`${formId}-url`} type="url" enterKeyHint="next" placeholder="https://"
-                    autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={pending} required
-                    aria-invalid={invalidSource} aria-describedby={invalidSource ? `${formId}-url-error` : undefined}
-                    value={source} onChange={(event) => {
-                      setSource(event.currentTarget.value);
-                      setInvalidSource(false);
-                    }} />
+                  <ViewGlassField>
+                    <Input id={`${formId}-url`} type="url" enterKeyHint="next" placeholder="https://"
+                      autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={pending} required
+                      aria-invalid={invalidSource} aria-describedby={invalidSource ? `${formId}-url-error` : undefined}
+                      value={source} onChange={(event) => {
+                        setSource(event.currentTarget.value);
+                        setInvalidSource(false);
+                      }} />
+                  </ViewGlassField>
                   {invalidSource && <FieldError id={`${formId}-url-error`}>请输入有效的 HTTPS 订阅链接。</FieldError>}
                 </Field>
               </TabsContent>
@@ -137,31 +147,39 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
                 <FieldGroup className="gap-3">
                   <Field data-disabled={pending}>
                     <FieldLabel htmlFor={`${formId}-file`}>配置文件</FieldLabel>
-                    <Input id={`${formId}-file`} type="file" accept=".yaml,.yml,.json,.txt,.age,.asc,.gz,application/yaml,text/plain" disabled={pending}
-                      onChange={(event) => setFile(event.currentTarget.files?.[0])} />
+                    <ViewGlassField>
+                      <Input id={`${formId}-file`} type="file" accept=".yaml,.yml,.json,.txt,.age,.asc,.gz,application/yaml,text/plain" disabled={pending}
+                        onChange={(event) => setFile(event.currentTarget.files?.[0])} />
+                    </ViewGlassField>
                     {file && <FieldDescription className="wrap-anywhere">已选择 {file.name}</FieldDescription>}
                   </Field>
                   {!file && <Field data-disabled={pending}>
                     <FieldLabel htmlFor={`${formId}-yaml`}>或粘贴配置</FieldLabel>
-                    <Textarea id={`${formId}-yaml`} className="min-h-28" spellCheck={false} disabled={pending}
-                      value={content} onChange={(event) => setContent(event.currentTarget.value)} />
+                    <ViewGlassField className="apple-glass-field-multiline">
+                      <Textarea id={`${formId}-yaml`} className="min-h-28" spellCheck={false} disabled={pending}
+                        value={content} onChange={(event) => setContent(event.currentTarget.value)} />
+                    </ViewGlassField>
                   </Field>}
                 </FieldGroup>
               </TabsContent>
             </Tabs>
             <Field data-disabled={pending}>
               <FieldLabel htmlFor={`${formId}-name`}>名称 <span className="text-muted-foreground">（可选）</span></FieldLabel>
-              <Input id={`${formId}-name`} value={name} maxLength={100} autoComplete="off" disabled={pending}
-                onChange={(event) => setName(event.currentTarget.value)} />
+              <ViewGlassField>
+                <Input id={`${formId}-name`} value={name} maxLength={100} autoComplete="off" disabled={pending}
+                  onChange={(event) => setName(event.currentTarget.value)} />
+              </ViewGlassField>
             </Field>
             {supportsAge && (
               <details className="profile-age-options">
                 <summary>加密订阅</summary>
                 <Field className="mt-3" data-disabled={pending}>
                   <FieldLabel htmlFor={`${formId}-age`}>Age 私钥</FieldLabel>
-                  <Input id={`${formId}-age`} type="password" value={ageSecretKey} placeholder="AGE-SECRET-KEY-…"
-                    autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={pending}
-                    onChange={(event) => setAgeSecretKey(event.currentTarget.value)} />
+                  <ViewGlassField>
+                    <Input id={`${formId}-age`} type="password" value={ageSecretKey} placeholder="AGE-SECRET-KEY-…"
+                      autoComplete="off" autoCapitalize="none" spellCheck={false} disabled={pending}
+                      onChange={(event) => setAgeSecretKey(event.currentTarget.value)} />
+                  </ViewGlassField>
                   <FieldDescription>远程订阅的私钥保存在本机，用于后续更新。</FieldDescription>
                 </Field>
               </details>
@@ -171,11 +189,11 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
         </form>
       </CardContent>
       <CardFooter className="justify-end gap-2">
-        <Button variant="ghost" disabled={pending} onClick={cancel}>取消</Button>
-        <Button type="submit" form={formId} disabled={pending}>
-          {pending ? <LoaderCircle data-icon="inline-start" className="motion-safe:animate-spin" /> : <CloudDownload data-icon="inline-start" />}
+        <GlassButton material="tinted" className="apple-glass-button" disabled={pending} onClick={cancel}>取消</GlassButton>
+        <GlassButton type="submit" form={formId} material="tinted" className="apple-glass-button apple-glass-button-primary"
+          icon={pending ? <LoaderCircle className="motion-safe:animate-spin" /> : <CloudDownload />} iconPosition="start" disabled={pending}>
           {pending ? "正在导入" : "导入配置"}
-        </Button>
+        </GlassButton>
       </CardFooter>
     </Card>
   );
@@ -206,10 +224,10 @@ export function ProfilesView({ profiles, activeId, supportsAge, onImport, onSele
         <span className="apple-view-count">{profiles.length} 份配置</span>
         <div className="apple-view-actions">
           {onRefreshAll && profiles.some((profile) => profile.source) && <GlassButton type="button" material="tinted"
-            className="bg-secondary text-secondary-foreground" disabled={!!pending || importing}
+            className="apple-glass-button" disabled={!!pending || importing}
             aria-label="更新全部订阅" icon={pending === "refresh-all" ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}
             onClick={() => void run("refresh-all", onRefreshAll)}>全部更新</GlassButton>}
-          {!importing && <GlassButton type="button" material="tinted" className="bg-primary text-primary-foreground"
+          {!importing && <GlassButton type="button" material="tinted" className="apple-glass-button apple-glass-button-primary"
             disabled={!!pending} icon={<Plus />} onClick={() => { setError(""); setImporting(true); }}>导入配置</GlassButton>}
         </div>
       </div>
@@ -227,7 +245,7 @@ export function ProfilesView({ profiles, activeId, supportsAge, onImport, onSele
           const locked = !!pending || importing;
           const refreshing = pending === `refresh:${profile.id}` || pending === "refresh-all";
           return (
-            <Card size="sm" className="apple-view-card apple-profile-card" data-active={active} key={profile.id}>
+            <Card size="sm" className="apple-pane apple-profile-card" data-active={active} key={profile.id}>
               <CardHeader>
                 <div className="apple-profile-heading">
                   <span className="apple-view-icon">{profile.source ? <Link2 aria-hidden /> : <FileCode2 aria-hidden />}</span>
@@ -245,17 +263,17 @@ export function ProfilesView({ profiles, activeId, supportsAge, onImport, onSele
                 </div>}
               </CardContent>
               <CardFooter className="apple-profile-actions">
-                {!active && <Button variant="secondary" size="sm" disabled={locked}
+                {!active && <Button variant="secondary" size="sm" className="apple-row-action" disabled={locked}
                   onClick={() => void run(`select:${profile.id}`, () => onSelect(profile.id))}>
                   {pending === `select:${profile.id}` && <LoaderCircle data-icon="inline-start" className="motion-safe:animate-spin" />}
                   使用配置
                 </Button>}
                 <div className="apple-view-actions">
-                  {profile.source && <Button variant="ghost" size="icon" aria-label={`更新 ${profile.name}`} disabled={locked}
+                  {profile.source && <Button variant="ghost" size="icon" className="apple-row-action" aria-label={`更新 ${profile.name}`} disabled={locked}
                     onClick={() => void run(`refresh:${profile.id}`, () => onRefresh(profile.id))}>
                     {refreshing ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}
                   </Button>}
-                  <Button variant="ghost" size="icon" aria-label={`删除 ${profile.name}`} disabled={locked}
+                  <Button variant="ghost" size="icon" className="apple-row-action" aria-label={`删除 ${profile.name}`} disabled={locked}
                     onClick={() => setRemoving(profile)}><Trash2 /></Button>
                 </div>
               </CardFooter>

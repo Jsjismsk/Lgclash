@@ -1,5 +1,6 @@
 import { Check, Search } from "lucide-react"
 import { memo, useId, useState } from "react"
+import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -70,7 +71,8 @@ export function BackgroundPicker({ value, dark, onChange, disabled }: {
             {name !== "solid" && <span>{backgroundLabels[name]}</span>}
           </div>
         </div>
-        <Field className="wallpaper-search" data-disabled={disabled}>
+        <Field className="wallpaper-search" data-disabled={disabled} data-glass-host="">
+          <GlassLayer material="clear" tint={0.20} blur={12} live swell={false} pull={false} />
           <FieldLabel className="sr-only" htmlFor={searchId}>搜索动态背景</FieldLabel>
           <Search className="wallpaper-search-icon" size={16} aria-hidden="true" />
           <Input id={searchId} type="search" value={search} placeholder="搜索动态背景"

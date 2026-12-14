@@ -1,6 +1,6 @@
 # Apple 界面效果的附加声明
 
-React Bits 组件按项目根目录 THIRD_PARTY_NOTICES.txt 中的 React Bits 条款随 Lgclash 分发。Apple 版使用了 Halftone Reveal、Dither Veil、Blob Cursor、Click Spark、Crosshair、Cursor Grid、Ghost Cursor、Glow Cursor、Image Trail、Meta Balls、Pixel Trail、Ribbons、Splash Cursor、Swarm Cursor、Target Cursor 和 Text Cursor。动态背景及其离线缩略图复用 Android 的 67 款组件。 [React Bits 源码与条款](https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md)
+React Bits 组件按项目根目录 THIRD_PARTY_NOTICES.txt 中的 React Bits 条款随 Lgclash 分发。Apple 版使用了 Halftone Reveal、Dither Veil、Glow Cursor、Ribbons、Target Cursor 和 Crosshair。动态背景及其离线缩略图复用 Android 的 67 款组件。 [React Bits 源码与条款](https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md)
 
 内置效果示例使用与 React Bits 文档相同的 Unsplash 照片。 [Unsplash 许可](https://unsplash.com/license)
 

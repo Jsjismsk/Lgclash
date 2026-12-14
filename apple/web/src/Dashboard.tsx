@@ -7,6 +7,7 @@ import { Illustration } from "@/effects/illustrations/Illustration"
 import type { DashboardArt } from "@/effects/illustrations/artwork"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
+import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { cn } from "@/lib/utils"
 import { runtime, type Mode, type Profile, type RuntimeStatus } from "@/runtime"
@@ -144,6 +145,7 @@ interface DashboardProps {
   pending: null | "start" | "stop" | "change"
   ready: boolean
   art: DashboardArt
+  dark: boolean
   artImage?: string
   onAppearance: () => void
   onToggle: () => void
@@ -151,7 +153,7 @@ interface DashboardProps {
   onProfiles: () => void
 }
 
-export function Dashboard({ status, profile, mode, pending, ready, art, artImage, onAppearance, onToggle, onMode, onProfiles }: DashboardProps) {
+export function Dashboard({ status, profile, mode, pending, ready, art, dark, artImage, onAppearance, onToggle, onMode, onProfiles }: DashboardProps) {
   const { running, startedAt, platform } = status
   const samples = useTraffic(running, startedAt)
   const latest = samples.at(-1) ?? emptySample
@@ -173,7 +175,7 @@ export function Dashboard({ status, profile, mode, pending, ready, art, artImage
             <GlassButton
               material="tinted"
               size="lg"
-              className={cn("hero-button", running ? "bg-hero-muted text-hero-foreground" : "bg-hero-button text-hero-button-foreground")}
+              className={cn("hero-button", running ? "bg-glass-control text-foreground" : "bg-glass-primary text-glass-primary-foreground")}
               onClick={!profile && !running ? onProfiles : onToggle}
               disabled={!ready || Boolean(pending) || Boolean(profile && platform === "web")}
               icon={!profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
@@ -186,10 +188,10 @@ export function Dashboard({ status, profile, mode, pending, ready, art, artImage
         </div>
         <div className={cn("hero-art", art !== "strands" && "hero-art-photo")} key={art} aria-hidden="true">
           {art === "strands" && <div className="hero-ticks" />}
-          <Illustration art={art} image={artImage} connected={running} />
+          <Illustration art={art} image={artImage} connected={running} surface={dark ? "dark" : "light"} />
         </div>
         <GlassButton size="md" aria-label="更换仪表效果" title="更换仪表效果" icon={<WandSparkles />}
-          className="hero-art-control w-10 px-0!" onClick={onAppearance} />
+          className="hero-art-control w-10 px-0! bg-glass-control text-foreground" material="tinted" onClick={onAppearance} />
       </section>
 
       <div className="dashboard-panels">
@@ -225,7 +227,8 @@ export function Dashboard({ status, profile, mode, pending, ready, art, artImage
               />
               <p>{modeDescription[mode]}</p>
             </div>
-            <button type="button" className="profile-link" onClick={onProfiles}>
+            <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
+              <GlassLayer material="clear" tint={0.18} blur={12} live />
               <span className="profile-icon"><FileText size={17} /></span>
               <span className="profile-link-text">
                 <span>当前配置</span>

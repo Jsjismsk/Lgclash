@@ -1,8 +1,8 @@
 import { ListFilter, Pause, Play, ScrollText, SearchX } from "lucide-react";
 import { useState } from "react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { runtime, type LogEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
@@ -42,16 +42,17 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
         <ViewSearch query={filter} label="搜索日志内容" setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
         <div className="apple-view-actions">
           <span className="apple-view-count">{paused ? "已暂停" : `${logs.length} 条日志`}</span>
-          <Button variant="outline" size="icon" aria-label={paused ? "继续刷新日志" : "暂停刷新日志"}
+          <GlassButton material="tinted" className="apple-glass-button apple-glass-icon" icon={paused ? <Play /> : <Pause />}
+            aria-label={paused ? "继续刷新日志" : "暂停刷新日志"}
             disabled={status.platform === "web" || loading} onClick={() => {
               if (paused) { setPaused(undefined); reload(); }
               else setPaused(logs);
-            }}>{paused ? <Play /> : <Pause />}</Button>
+            }} />
         </div>
       </div>
       <div className="apple-log-filters">
         <ListFilter aria-hidden />
-        <GlassTabs size="sm" aria-label="日志级别" highlightClassName="bg-glass-highlight" options={levelOptions} value={level} onValueChange={(value) => {
+        <GlassTabs size="sm" className="apple-glass-segments" aria-label="日志级别" highlightClassName="bg-glass-highlight" options={levelOptions} value={level} onValueChange={(value) => {
           setLevel(value);
           setLimit(pageSize);
         }} />
@@ -62,7 +63,7 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
           {logs.length ? "试试其他关键词或日志级别。" : "代理核心写入的运行与诊断信息会显示在这里。"}
         </ViewEmpty>
       ) : (
-        <Card className="apple-view-card">
+        <Card className="apple-pane apple-reading-pane">
           <CardHeader><CardTitle>运行记录</CardTitle></CardHeader>
           <CardContent className="apple-view-card-list">
             <ol className="apple-view-list">

@@ -1,5 +1,6 @@
 import { Activity, Check, ChevronDown, Gauge, Layers3, LoaderCircle, Network, RefreshCw, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -70,7 +71,7 @@ function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
   }
 
   return (
-    <Card className="apple-view-card apple-group-card">
+    <Card className="apple-pane apple-group-card">
       <CardHeader className="apple-group-header">
         <CardTitle>
           <Button variant="ghost" className="apple-group-toggle" aria-expanded={expanded} aria-disabled={!!query}
@@ -107,10 +108,10 @@ function GroupCard({ group, nodes, query, running, initiallyOpen, reload }: {
                           className={delay < 250 ? "text-success" : "text-warning"}>{delay} ms</span> : <span className="text-warning">未响应</span>}
                     </span>
                     <div className="apple-view-actions">
-                      {running && <Button variant="ghost" size="icon" disabled={isTesting} aria-label={`测试 ${name} 延迟`}
+                      {running && <Button variant="ghost" size="icon" className="apple-row-action" disabled={isTesting} aria-label={`测试 ${name} 延迟`}
                         onClick={() => void test(name)}><Gauge /></Button>}
                       {selected ? <Badge variant="secondary"><Check data-icon="inline-start" />当前</Badge> : canSelect &&
-                        <Button variant="outline" size="sm" disabled={!!selecting} aria-label={`选择 ${name}`}
+                        <Button variant="outline" size="sm" className="apple-row-action" disabled={!!selecting} aria-label={`选择 ${name}`}
                           onClick={() => void select(name)}>{selecting === name ? "切换中" : "选择"}</Button>}
                     </div>
                   </li>
@@ -146,8 +147,9 @@ export function ProxiesView({ status, profile }: { status: RuntimeStatus; profil
         <ViewSearch query={filter} setQuery={setFilter} label="搜索策略组或节点" />
         <div className="apple-view-actions">
           <span className="apple-view-count">{groups.length} 个策略组</span>
-          {status.running && <Button variant="outline" size="icon" aria-label="刷新代理策略组" disabled={loading}
-            onClick={reload}><RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} /></Button>}
+          {status.running && <GlassButton material="tinted" className="apple-glass-button apple-glass-icon"
+            aria-label="刷新代理策略组" disabled={loading} onClick={reload}
+            icon={<RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />} />}
         </div>
       </div>
       <ViewError message={error} />

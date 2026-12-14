@@ -1,27 +1,13 @@
-import { Component, useEffect, useState } from "react"
-import BlobCursor from "./vendor/BlobCursor"
-import ClickSpark from "./vendor/ClickSpark"
+import { Component, useEffect, useLayoutEffect, useState } from "react"
+import { normalizeCursorEffect } from "./catalog"
 import Crosshair from "./vendor/Crosshair"
-import CursorGrid from "./vendor/CursorGrid"
-import GhostCursor from "./vendor/GhostCursor"
 import GlowCursor from "./vendor/GlowCursor"
-import ImageTrail from "./vendor/ImageTrail"
-import MetaBalls from "./vendor/MetaBalls"
-import PixelTrail from "./vendor/PixelTrail"
 import Ribbons from "./vendor/Ribbons"
-import SplashCursor from "./vendor/SplashCursor"
-import SwarmCursor from "./vendor/SwarmCursor"
 import TargetCursor from "./vendor/TargetCursor"
-import TextCursor from "./vendor/TextCursor"
-import aurora from "../../../../../src/assets/backgrounds/Aurora-dark.webp?inline"
-import lightfall from "../../../../../src/assets/backgrounds/Lightfall-dark.webp?inline"
-import colorshift from "../../../../../src/assets/backgrounds/ColorBends-dark.webp?inline"
 import "./cursor-effects.css"
 
-const photos = [aurora, lightfall, colorshift]
-const interactive = "a, button, [role=button], [role=switch], [role=tab], select"
-const bright = ["#b8a0ff", "#ed87bd", "#86d9fa"]
-const darkInk = ["#6c39c8", "#cd5490", "#3677bd"]
+const animatedPointer = "(any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)"
+const interactive = "a[href], button:not(:disabled), [role=button], [role=switch], [role=tab], [role=option], select"
 
 class CursorBoundary extends Component {
   state = { unavailable: false }
@@ -36,40 +22,42 @@ class CursorBoundary extends Component {
 }
 
 export function CursorLayer({ effect, dark }) {
-  const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches)
+  const selected = normalizeCursorEffect(effect)
+  const [animate, setAnimate] = useState(() => matchMedia(animatedPointer).matches)
+
+  useLayoutEffect(() => {
+    // A custom CSS cursor stays above popovers and retains an exact hotspot.
+    // Only its decorative effects need to be drawn by the page.
+    const root = document.documentElement
+    root.dataset.lgclashCursor = selected
+    return () => { delete root.dataset.lgclashCursor }
+  }, [selected])
+
   useEffect(() => {
-    const query = matchMedia("(prefers-reduced-motion: reduce)")
-    const update = () => setReduced(query.matches)
+    const query = matchMedia(animatedPointer)
+    const update = () => setAnimate(query.matches)
+    update()
     query.addEventListener("change", update)
     return () => query.removeEventListener("change", update)
   }, [])
 
-  if (effect === "system" || reduced) return null
+  if (!animate || selected === "glass") return null
 
-  const colors = dark ? bright : darkInk
-  const [lilac, pink, ice] = colors
-  const theme = dark ? "dark" : "light"
-  const scenes = {
-    blob: <BlobCursor color={lilac} material="jelly" size={68} morph={0.35} trail={14} hideCursor={false} />,
-    spark: <ClickSpark sparkColor={colors} shape="star" sparkCount={14} sparkSize={11} sparkRadius={42} glow={0.8} ring />,
-    crosshair: <Crosshair color={lilac} lineStyle="dashed" targetSelector={interactive} gap={8} />,
-    grid: <CursorGrid color={lilac} gridColor={lilac} gridOpacity={0.015} fillOpacity={0.12} cellSize={28} lightMode={!dark} />,
-    ghost: <GhostCursor color={lilac} brightness={1.2} size={65} bloomStrength={0.85} theme={theme} />,
-    glow: <GlowCursor color={lilac} secondaryColor={pink} glow={1.5} trailWidth={3.6} theme={theme} />,
-    image: <ImageTrail items={photos} size={104} aspectRatio={1.2} threshold={80} drift={0.4} tilt={0.8} />,
-    meta: <MetaBalls color={lilac} cursorBallColor={pink} ballCount={8} animationSize={18} variant="contour" enableTransparency />,
-    pixel: <PixelTrail color={lilac} trailColor={pink} gridSize={68} maxAge={500} glow={0.75} sparkle={0.32} clickBurst />,
-    ribbons: <Ribbons colors={colors} thickness={15} length={1.5} softness={0.25} spread={11} wave={0.2} fade />,
-    splash: <SplashCursor colors={colors} rainbow={false} glow={0.45} size={0.75} trail={1.15} theme={theme} />,
-    swarm: <SwarmCursor color={lilac} accentColor={ice} count={850} spread={64} idle="hide" targets={interactive} lightMode={!dark} />,
-    target: <TargetCursor cursorColor={lilac} cursorColorOnTarget={pink} targetSelector={interactive} blendMode="normal" showLabel={false} />,
-    text: <TextCursor text="Lgclash" mode="ribbon" spacing={68} fontSize={19} color={lilac} />,
+  const colors = dark ? ["#cfbbff", "#9ccade"] : ["#6550a2", "#6396ac"]
+  const [lilac, aqua] = colors
+  const effects = {
+    glow: <GlowCursor color={lilac} secondaryColor={aqua} glow={0.78} trailWidth={2} intensity={0.85} clickBurst={false} theme={dark ? "dark" : "light"} />,
+    ribbons: <Ribbons colors={colors} thickness={9} length={0.8} softness={0.22} spread={7} opacity={0.66} fade />,
+    target: <TargetCursor cursorColor={lilac} cursorColorOnTarget={aqua} targetSelector={interactive} blendMode="normal"
+      dotSize={0} cornerSize={9} padding={3} size={23} spinDuration={0} thickness={1} hideDefaultCursor={false} showLabel={false} />,
+    crosshair: <Crosshair color={lilac} lineStyle="dotted" targetEffect="none" opacity={0.42} gap={9} fade={0.8}
+      showCoordinates={false} clickPulse={false} hideCursor={false} />,
   }
 
   return (
-    <CursorBoundary key={effect}>
-      <div className="cursor-effects-layer" aria-hidden="true" data-active-cursor={effect}>
-        {scenes[effect]}
+    <CursorBoundary key={selected}>
+      <div className="cursor-effects-layer" aria-hidden="true" data-active-cursor={selected}>
+        {effects[selected]}
       </div>
     </CursorBoundary>
   )

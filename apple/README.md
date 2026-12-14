@@ -8,9 +8,9 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 ## 外观
 
-从侧栏「外观」、iPhone 的「更多 → 外观」，或概览仪表右上角的按钮进入。仪表可切换 Halftone Reveal、Dither Veil 和 Strands。前两种各自保存自选图片，也可以恢复出厂示例图。图片始终保存在本机，内置示例支持离线播放。
+从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览仪表与动态背景共用画布上的空间，连接状态、流量与路由控件浮在背景上。仪表可切换 Halftone Reveal、Dither Veil 和 Strands。前两种分别保存自选图片，也可以恢复内置示例。图片保存在本机，示例可离线播放。
 
-动态背景收录 67 款可无素材运行的 React Bits 效果。需要提供图片的 Grid Distortion 已排除。光标菜单收录 React Bits 免费库的 14 种指针效果，包括 Target Cursor、Glow Cursor、Swarm Cursor、Crosshair 和 Splash Cursor。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+动态背景收录 67 款可无素材运行的 React Bits 效果。光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair，页面、弹窗及菜单均显示所选自定义指针。原生文件选择器由 macOS 管理。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
 
 ## macOS 安装包
 
@@ -23,6 +23,8 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。Concord 的可选 Tailscale 库需另行构建。
 
 默认构建使用本地临时签名。对外分发时，可通过 `APPLE_SIGN_IDENTITY` 指定 Developer ID Application 证书，再通过 `APPLE_NOTARY_PROFILE` 指定 `notarytool` 的钥匙串配置来公证并装订 DMG。仅需本机架构时，设置 `MAC_ARCHS=arm64` 或 `MAC_ARCHS=x86_64`。 [Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+
+Android 和 macOS 的标签、签名及发布隔离见 [双平台发布管理](../docs/releases.md)。
 
 ## iOS 构建
 

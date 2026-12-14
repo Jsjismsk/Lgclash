@@ -2,7 +2,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
   container: apple-view / inline-size;
 }
 
@@ -53,14 +53,154 @@
 }
 
 .apple-view-empty {
-  min-height: 218px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl, 18px);
-  background: var(--card);
+  min-height: min(300px, 55vh);
+  border: 0;
+  background: transparent;
 }
 
-.apple-view-card {
-  border-radius: var(--radius-xl, 18px);
+.apple-view-empty [data-slot="empty-icon"] {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--glass-control, var(--muted));
+  box-shadow: inset 0 1px 0 var(--glass-hairline, var(--border));
+  color: var(--primary);
+}
+
+.apple-pane {
+  overflow: visible;
+  border-radius: 24px;
+  background: var(--glass-surface, var(--card));
+  box-shadow: inset 0 1px 0 var(--glass-hairline, var(--border));
+  backdrop-filter: blur(15px) saturate(132%);
+}
+
+.apple-reading-pane {
+  background: color-mix(in srgb, var(--glass-surface, var(--card)) 36%, transparent);
+  box-shadow: none;
+  backdrop-filter: blur(7px) saturate(112%);
+}
+
+.apple-glass-button,
+.apple-glass-segments,
+.apple-glass-field {
+  background: var(--glass-control, var(--muted));
+  color: var(--foreground);
+}
+
+.apple-glass-button,
+.apple-glass-field {
+  border: 1px solid var(--glass-hairline, var(--border));
+}
+
+.apple-glass-button-primary {
+  background: color-mix(in srgb, var(--primary) 21%, var(--glass-control, var(--muted)));
+}
+
+.apple-glass-icon {
+  width: 40px;
+  padding-inline: 0;
+}
+
+.apple-glass-segments {
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 var(--glass-hairline, var(--border));
+}
+
+.apple-source-tabs [data-slot="tabs-trigger"] {
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+}
+
+.apple-source-tabs[data-glass-traveling] [data-slot="tabs-trigger"] {
+  color: var(--muted-foreground);
+}
+
+.apple-source-highlight {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--glass-highlight);
+}
+
+.apple-source-tabs[data-glass-moving] .apple-source-highlight {
+  opacity: 0;
+}
+
+.apple-source-label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apple-glass-field {
+  position: relative;
+  width: 100%;
+  border-radius: 999px;
+}
+
+.apple-glass-field-multiline {
+  border-radius: 18px;
+}
+
+.apple-glass-field:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--ring) 62%, transparent);
+  outline-offset: 1px;
+}
+
+.apple-glass-field > :is(input, textarea) {
+  min-height: 38px;
+  padding-inline: 14px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  color: var(--foreground);
+}
+
+.apple-glass-field > textarea { padding-block: 10px; }
+.apple-glass-field > input[type="file"] { padding-block: 6px; }
+.apple-glass-field > input[type="file"]::file-selector-button {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--glass-surface, var(--card));
+  color: var(--foreground);
+}
+.apple-view-search.apple-glass-field > input { padding-inline-start: 36px; }
+.apple-port-field { max-width: 144px; }
+
+.apple-row-action {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--glass-control, var(--muted));
+  box-shadow: inset 0 1px 0 var(--glass-hairline, var(--border));
+}
+
+.apple-row-action:is(:hover, :focus-visible) {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.apple-glass-switch {
+  background: var(--glass-control, var(--muted));
+  box-shadow: inset 0 1px 0 var(--glass-hairline, var(--border));
+}
+
+.apple-glass-switch[data-state="checked"] {
+  background: color-mix(in srgb, var(--primary) 70%, var(--glass-control, var(--muted)));
+}
+
+.apple-glass-switch [data-slot="switch-thumb"] {
+  background: color-mix(in srgb, var(--card) 74%, var(--foreground) 26%);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+}
+
+.apple-view-error {
+  background: color-mix(in srgb, var(--destructive) 8%, var(--glass-surface, var(--card)));
 }
 
 .apple-profile-grid,
@@ -83,7 +223,8 @@
 }
 
 .apple-profile-card[data-active="true"] {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--primary), transparent 52%);
+  background: color-mix(in srgb, var(--primary) 8%, var(--glass-surface, var(--card)));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--primary) 34%, var(--glass-hairline, var(--border)));
 }
 
 .apple-profile-heading,
@@ -116,8 +257,9 @@
   height: 39px;
   flex-shrink: 0;
   place-items: center;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--primary) 13%, var(--card));
+  border-radius: 50%;
+  background: var(--glass-control, var(--muted));
+  box-shadow: inset 0 1px 0 var(--glass-hairline, var(--border));
   color: var(--primary);
 }
 
@@ -161,6 +303,7 @@
   min-height: 68px;
   gap: 12px;
   padding-inline: 16px;
+  border-radius: 24px;
   text-align: start;
 }
 
@@ -197,9 +340,10 @@
   align-items: center;
   gap: 10px;
   padding-block: 7px;
-  border-block-start: 1px solid var(--border);
+  border-block-start: 1px solid var(--glass-hairline, var(--border));
 }
 
+.apple-view-row:first-child { border-block-start: 0; }
 .apple-view-row > button { justify-self: end; }
 .apple-node-row { grid-template-columns: minmax(0, 1fr) 62px auto; }
 
@@ -259,9 +403,11 @@
   gap: 9px;
   margin: 0;
   padding: 15px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl, 18px);
-  background: var(--card);
+}
+
+.apple-stat-glass {
+  background: var(--glass-surface, var(--card));
+  color: var(--foreground);
 }
 
 .apple-connection-summary dt,
