@@ -1,6 +1,6 @@
 [package]
 name = "lgclash"
-version = "0.1.40"
+version = "0.1.41"
 description = "Lgclash"
 edition = "2024"
 
