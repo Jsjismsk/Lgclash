@@ -300,7 +300,8 @@ export const runtime = {
   setSystemProxy: (enabled: boolean): Promise<void> => invoke("setSystemProxy", { enabled }),
   proxies: (): Promise<{ proxies: Record<string, ProxyEntry> }> => invoke("proxies"),
   selectProxy: (group: string, name: string): Promise<void> => invoke("selectProxy", { group, name }),
-  testProxy: (name: string): Promise<{ delay: number }> => invoke("testProxy", { name }),
+  testProxy: (name: string, profileId?: string): Promise<{ delay: number }> =>
+    invoke("testProxy", profileId ? { name, profileId } : { name }),
   connections: (): Promise<ConnectionSnapshot> => invoke("connections"),
   closeConnection: (id?: string): Promise<void> => invoke("closeConnection", id ? { id } : {}),
   logs: (): Promise<LogEntry[]> => invoke("logs"),

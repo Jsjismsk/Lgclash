@@ -10,6 +10,7 @@ final class MacProxyRuntime {
     private let storage: PrivateStorage
     private let systemProxy: MacSystemProxy
     private var child: CoreProcess?
+    private var probes: ProbeSession?
     private var state = "disconnected"
     private var mode: RoutingMode = .rule
     private var mixedPort = 7897
@@ -95,6 +96,10 @@ final class MacProxyRuntime {
         entries = []
         child = run
         do {
+            if let previous = takeProbes() {
+                await previous.stop()
+                guard child === run else { throw MacError("连接已取消。") }
+            }
             try run.launch(binary: binary, home: storage.coreDirectory, config: data, port: port, tun: tun,
                            mode: selectedMode, receive: { [weak self, weak run] events in
                 guard let self, let run, self.child === run else { return }
@@ -103,20 +108,8 @@ final class MacProxyRuntime {
                 guard let self, let run, self.child === run, self.state == "connected" else { return }
                 self.unexpectedExit(run)
             })
-            let deadline = ContinuousClock.now.advanced(by: .seconds(45))
-            while run.controllerPort == nil && run.failure == nil && ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(80))
-                guard child === run else { throw MacError("连接已取消。") }
-                if !run.process.isRunning {
-                    // The last output chunk may be delivered just after termination.
-                    try await Task.sleep(for: .milliseconds(140))
-                    break
-                }
-            }
-            if let failure = run.failure { throw MacError(failure) }
-            guard run.controllerPort != nil, run.process.isRunning else {
-                throw MacError(run.process.isRunning ? "代理内核启动超时。" : "代理内核在启动时退出。")
-            }
+            try await run.waitUntilReady()
+            guard child === run else { throw MacError("连接已取消。") }
             guard tun == run.tun else { throw MacError("Concord 未确认 TUN 网卡已启动。") }
             _ = try await api("GET", "/version", run: run)
             guard child === run, run.process.isRunning else { throw MacError("连接已取消。") }
@@ -149,6 +142,7 @@ final class MacProxyRuntime {
         state = "disconnecting"
         startedAt = nil
         lastError = nil
+        await takeProbes()?.stop()
         await run?.stop()
         state = "disconnected"
         return status
@@ -192,8 +186,53 @@ final class MacProxyRuntime {
         return result
     }
 
-    func testProxy(name: String) async throws -> Any {
-        try await api("GET", "/proxies/\(pathSegment(name))/delay", run: connected(), query: [
+    func testProxy(name: String, profileID: String?) async throws -> Any {
+        let path = "/proxies/\(try pathSegment(name))/delay"
+        guard let profileID else { return try await measure(path, run: connected()) }
+
+        // Offline requests must never cross over into a newly started connection.
+        guard child == nil, state != "disconnecting", let profile = storage.activeProfile,
+              profile.id == profileID else { throw MacError("配置或连接状态已更改。") }
+        let session: ProbeSession
+        if let current = probes, current.profile == profile {
+            session = current
+        } else {
+            if let old = takeProbes() { Task { await old.stop() } }
+            session = try ProbeSession(profile, storage: storage)
+            probes = session
+        }
+        session.idle?.cancel()
+        session.pending += 1
+        defer {
+            session.pending -= 1
+            if session.pending == 0, session === probes {
+                session.idle = Task { [weak self, weak session] in
+                    // Leave time for the queue to refill a freed slot.
+                    try? await Task.sleep(for: .seconds(2))
+                    guard !Task.isCancelled, let self, let session, session === self.probes else { return }
+                    session.idle = nil
+                    await self.takeProbes()?.stop()
+                }
+            }
+        }
+        try await session.ready.value
+        guard session === probes, profile == storage.activeProfile, session.run.process.isRunning else {
+            throw MacError("配置或连接状态已更改。")
+        }
+        let result = try await measure(path, run: session.run)
+        guard session === probes, profile == storage.activeProfile else { throw MacError("配置或连接状态已更改。") }
+        return result
+    }
+
+    private func takeProbes() -> CoreProcess? {
+        let current = probes
+        probes = nil
+        current?.idle?.cancel()
+        return current?.run
+    }
+
+    private func measure(_ path: String, run: CoreProcess) async throws -> Any {
+        try await api("GET", path, run: run, query: [
             URLQueryItem(name: "url", value: "https://www.gstatic.com/generate_204"),
             URLQueryItem(name: "timeout", value: "5000"),
         ], session: latencyController)
@@ -318,6 +357,29 @@ private struct CoreEvent: Decodable {
 }
 
 @MainActor
+private final class ProbeSession {
+    let profile: PrivateStorage.ActiveProfile
+    let run = CoreProcess()
+    let ready: Task<Void, Error>
+    var pending = 0
+    var idle: Task<Void, Never>?
+
+    init(_ profile: PrivateStorage.ActiveProfile, storage: PrivateStorage) throws {
+        self.profile = profile
+        let data = Data(profile.config.utf8)
+        _ = try profileText(data)
+        run.selection = MacProxySelections(storage: storage, profileID: profile.id)
+        try run.launch(binary: coreBinary(), config: data, arguments: ["-probe-only"], receive: { [weak run] events in
+            for event in events {
+                if event.kind == "ready" { run?.controllerPort = event.port }
+                if event.kind == "error" { run?.failure = event.message }
+            }
+        }, exit: {})
+        ready = Task { [run] in try await run.waitUntilReady() }
+    }
+}
+
+@MainActor
 private final class CoreProcess {
     let process = Process()
     let secret = UUID().uuidString + UUID().uuidString
@@ -330,15 +392,19 @@ private final class CoreProcess {
 
     func launch(binary: URL, home: URL, config: Data, port: Int, tun: Bool, mode: RoutingMode,
                 receive: @escaping @MainActor ([CoreEvent]) -> Void, exit: @escaping @MainActor () -> Void) throws {
-        process.executableURL = binary
-        var arguments = ["-home", home.path, "-port", String(port), "-mode", mode.rawValue,
-                         "-parent", String(getpid())]
+        var arguments = ["-home", home.path, "-port", String(port), "-mode", mode.rawValue]
         if tun {
             requestsTun = true
             arguments.append("-tun")
-        } else if MacTunService.otherFakeIPTunnel {
-            arguments.append("-external-fake-ip")
         }
+        try launch(binary: binary, config: config, arguments: arguments, receive: receive, exit: exit)
+    }
+
+    func launch(binary: URL, config: Data, arguments: [String],
+                receive: @escaping @MainActor ([CoreEvent]) -> Void, exit: @escaping @MainActor () -> Void) throws {
+        process.executableURL = binary
+        var arguments = arguments + ["-parent", String(getpid())]
+        if !requestsTun && MacTunService.otherFakeIPTunnel { arguments.append("-external-fake-ip") }
         if let directory = Bundle.main.resourceURL?.appendingPathComponent("Geo", isDirectory: true),
            FileManager.default.fileExists(atPath: directory.path) {
             arguments += ["-geo-assets", directory.path]
@@ -377,6 +443,22 @@ private final class CoreProcess {
         DispatchQueue.global(qos: .userInitiated).async {
             defer { try? sink.close() }
             try? sink.write(contentsOf: config)
+        }
+    }
+
+    func waitUntilReady() async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(45))
+        while controllerPort == nil && failure == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(80))
+            if !process.isRunning {
+                // The last output chunk may be delivered just after termination.
+                try await Task.sleep(for: .milliseconds(140))
+                break
+            }
+        }
+        if let failure { throw MacError(failure) }
+        guard controllerPort != nil, process.isRunning else {
+            throw MacError(process.isRunning ? "代理内核启动超时。" : "代理内核在启动时退出。")
         }
     }
 

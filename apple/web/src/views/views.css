@@ -506,18 +506,24 @@
 
 .apple-connection-mobile-meta { display: none; }
 
+.apple-log-filter-effect { align-self: flex-start; max-width: 100%; }
 .apple-log-filters {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
 }
 
 .apple-log-filters > svg {
+  position: absolute;
+  inset-inline-start: 12px;
+  z-index: 1;
+  pointer-events: none;
   width: 16px;
   height: 16px;
   color: var(--muted-foreground);
 }
+
+.apple-log-filters .apple-glass-segments { padding-inline-start: 36px; }
 
 .apple-log-row { grid-template-columns: 64px minmax(36px, auto) minmax(0, 1fr); }
 .apple-log-row > [data-slot="badge"] { justify-self: start; }
@@ -574,6 +580,7 @@
   .apple-connection-row { grid-template-columns: minmax(0, 1fr) auto auto; }
   .apple-connection-route { display: none; }
   .apple-connection-mobile-meta { display: block; }
+  .apple-log-filters [role="radio"] { padding-inline: 1.7cqi; }
   .apple-log-row { grid-template-columns: 64px minmax(0, 1fr); gap: 6px 8px; }
   .apple-log-message { grid-column: 1 / -1; }
 }

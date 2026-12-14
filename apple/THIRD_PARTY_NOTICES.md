@@ -4,7 +4,9 @@ React Bits 组件按项目根目录 THIRD_PARTY_NOTICES.txt 中的 React Bits �
 
 另外，主题缩略图等待状态和左上角应用标志使用 React Bits Lattice Loader 与 Metallic Paint。界面动效使用了 Shiny Text、Gradient Text、Echo Text、Depth Text、Glitch Text、Fold Text、Decrypted Text、Stroke Text、Border Glow、Electric Border、Star Border、Glare Hover、Spotlight Card、Click Spark、Magnet、Gradual Blur、Noise、Fade Content、Animated Content、Status Mark、Slosh Gauge 和 Warm Tooltip。
 
-配置列表和首页控制面板使用 React Bits Reflective Card，反射视频为本项目生成的离线素材。首页的计时和流量信息使用 React Bits Counter 和 Comet Dial。 [Reflective Card](https://reactbits.dev/components/reflective-card)
+配置列表使用 React Bits Reflective Card，反射视频为本项目生成的离线素材。首页卡片使用 Magnet 的倾斜效果，计时和流量信息使用 Counter 和 Comet Dial。 [Reflective Card](https://reactbits.dev/components/reflective-card)
+
+Liquid Glass UI 的 Sweep 使用 [Distortion Waves](https://github.com/Jakubantalik/Libraries.dev) 的波形与渲染代码。MIT License, Copyright (c) 2026 Jakub Antalik. 许可全文见随包提供的 `THIRD_PARTY_NOTICES.txt` 中的 MIT License（NOTICE 001）。
 
 内置字体来自 Fontsource。macOS 应用附带各字体的原始许可文件，存放于 `Contents/Resources/FontLicenses`。
 

@@ -1,29 +1,43 @@
 .cursor-effects-layer {
   position: fixed;
   inset: 0;
-  z-index: 58;
+  margin: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  z-index: 2147483646;
   pointer-events: none;
   overflow: clip;
 }
 
+.cursor-effects-layer::backdrop,
 .cursor-effects-layer * { pointer-events: none !important; }
 
-@media (any-pointer: fine) {
+@media (any-hover: hover) and (any-pointer: fine) {
+  /* Keep a title's brackets around its text, clear of the rest of the row. */
+  :root:is([data-lgclash-cursor="target"], [data-lgclash-cursor="crosshair"]) :where(
+    .nav-heading, #app-route-heading:not(.masked-heading), .hero-kicker, #connection-state,
+    .tun-control-caption strong, .reflective-profile-name, [data-slot=card-title]:not(.apple-group-header *)
+  ) { inline-size: fit-content; }
+
   :root {
-    --lgclash-pointer: url("./artwork/glass.svg") 5 3;
-    --lgclash-text-pointer: url("./artwork/text.svg") 8 11;
+    --lgclash-pointer: url("./artwork/glass.svg") 5 3, none;
+    --lgclash-text-pointer: url("./artwork/text.svg") 8 11, none;
   }
-  :root[data-lgclash-cursor="glow"] { --lgclash-pointer: url("./artwork/glow.svg") 11 11; }
-  :root[data-lgclash-cursor="ribbons"] { --lgclash-pointer: url("./artwork/ribbons.svg") 4 4; }
-  :root[data-lgclash-cursor="target"] { --lgclash-pointer: url("./artwork/target.svg") 10 10; }
-  :root[data-lgclash-cursor="crosshair"] { --lgclash-pointer: url("./artwork/crosshair.svg") 11 11; }
+  :root[data-lgclash-cursor="ribbons"] {
+    --lgclash-pointer: none;
+    --lgclash-text-pointer: none;
+  }
 
   :root,
   :root *,
   :root *::before,
   :root *::after,
+  :root input::file-selector-button,
   :root *::backdrop {
-    cursor: var(--lgclash-pointer), none !important;
+    cursor: var(--lgclash-pointer) !important;
   }
 
   :root :is(
@@ -32,6 +46,6 @@
     textarea,
     [contenteditable="true"]
   ):not(:disabled) {
-    cursor: var(--lgclash-text-pointer), none !important;
+    cursor: var(--lgclash-text-pointer) !important;
   }
 }

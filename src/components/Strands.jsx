@@ -357,16 +357,20 @@ function setup(gl) {
 
 // Reuse the drawing buffer and program across tab switches while the app is visible.
 let spare;
-function acquire() {
+function acquire(captureInGlass) {
   if (spare) {
     const surface = spare;
     spare = undefined;
     document.removeEventListener('visibilitychange', releaseHiddenSurface);
-    if (!surface.gl.isContextLost()) return surface;
+    if (!surface.gl.isContextLost()) {
+      if (surface.captureInGlass === captureInGlass) return surface;
+      dispose(surface);
+    }
   }
   const canvas = document.createElement('canvas');
   const gl = canvas.getContext('webgl2', {
     alpha: true, premultipliedAlpha: true, antialias: false, depth: false,
+    preserveDrawingBuffer: captureInGlass,
   });
   if (!gl) return null;
   const pipeline = setup(gl);
@@ -374,7 +378,7 @@ function acquire() {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
     return null;
   }
-  return { canvas, gl, pipeline };
+  return { canvas, gl, pipeline, captureInGlass };
 }
 
 function dispose(surface) {
@@ -427,7 +431,7 @@ export default function Strands({
   saturation = 1, opacity = 1, scale = 1, glass = true, refraction = 1,
   dispersion = 1, glassSize = 1, rim = 1, energy = 0.65, listening = false,
   level, interactive = true, clickPulse = true, intro = true, lightMode = false,
-  maxDevicePixelRatio = 2, className = '', style, fallback = null,
+  maxDevicePixelRatio = 2, captureInGlass = false, className = '', style, fallback = null,
 }) {
   const containerRef = useRef(null);
   const propsRef = useRef(null);
@@ -447,7 +451,7 @@ export default function Strands({
 
   useEffect(() => {
     const container = containerRef.current;
-    const surface = acquire();
+    const surface = acquire(captureInGlass);
     if (!surface) {
       setFailed(true);
       return;
@@ -620,11 +624,11 @@ export default function Strands({
       intersection?.disconnect();
       release(surface);
     };
-  }, []);
+  }, [captureInGlass]);
 
   return (
     <div ref={containerRef} className={`strands-container ${className}`.trim()} style={style}
-      aria-hidden="true" data-glass-skip="">
+      aria-hidden="true" data-glass-skip={captureInGlass ? undefined : ""}>
       {failed && fallback}
     </div>
   );

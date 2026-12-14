@@ -16,6 +16,24 @@ struct MacError: LocalizedError {
 final class PrivateStorage {
     let directory: URL
     private var profileIDs: Set<UUID>?
+    private(set) var activeProfile: ActiveProfile?
+
+    // Read once per committed workspace change, not once per node. Match
+    // effectiveContent() so probes see the same overrides as a connection.
+    struct ActiveProfile: Equatable {
+        let id: String
+        let config: String
+
+        init?(_ value: Any) {
+            guard let data = value as? [String: Any], let id = data["activeId"] as? String,
+                  let profiles = data["profiles"] as? [[String: Any]],
+                  let profile = profiles.first(where: { $0["id"] as? String == id }),
+                  let content = profile["content"] as? String else { return nil }
+            self.id = id
+            let overrides = profile["overrides"] as? [String: Any]
+            config = overrides?["enabled"] as? Bool == true ? profile["effectiveConfig"] as? String ?? content : content
+        }
+    }
 
     init() throws {
         directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
@@ -31,9 +49,13 @@ final class PrivateStorage {
     private var state: URL { directory.appendingPathComponent("state.json") }
 
     func load() throws -> Any {
-        guard FileManager.default.fileExists(atPath: state.path) else { return NSNull() }
+        guard FileManager.default.fileExists(atPath: state.path) else {
+            activeProfile = nil
+            return NSNull()
+        }
         let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: state))
         profileIDs = Self.ids(in: saved)
+        activeProfile = ActiveProfile(saved)
         return saved
     }
 
@@ -43,6 +65,7 @@ final class PrivateStorage {
         }
         let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
         try data.write(to: state, options: .atomic)
+        activeProfile = ActiveProfile(value)
         // Delete only records belonging to profiles removed by this committed
         // save. Never infer a removal from malformed data or a missing file.
         let retained = Self.ids(in: value)

@@ -19,6 +19,7 @@ const nativeErrors: Record<string, string> = {
   "代理内核启动超时。": "The proxy core took too long to start.",
   "代理内核在启动时退出。": "The proxy core exited during startup.",
   "代理正在切换。": "The proxy is changing state.",
+  "配置或连接状态已更改。": "The active profile or connection has changed.",
   "代理已断开。": "The proxy disconnected.",
   "请先启动代理。": "Start the proxy first.",
   "代理内核意外退出。": "The proxy core exited unexpectedly.",

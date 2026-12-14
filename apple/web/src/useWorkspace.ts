@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { effectiveContent, type ProfileOverrides } from "@/profileOverrides"
 import { normalizeVisualEffects } from "@/effects/library/preferences"
+import { sweepAction } from "@/effects/actionSweep"
 import { normalizeColors } from "@/effects/palette/theme"
 import { normalizeCursorEffect } from "@/effects/cursors/catalog"
 import { normalizeFont } from "@/fonts"
@@ -109,10 +110,13 @@ export function useWorkspace() {
     }
   }
 
-  async function connect(profile: Profile, preferences: Preferences) {
-    const next = await runtime.start(effectiveContent(profile), preferences, profile.id)
+  function showConnection(next: RuntimeStatus) {
     setStatus(next)
     if (next.routeWarning) toast.warning(messageOf(next.routeWarning))
+  }
+
+  async function connect(profile: Profile, preferences: Preferences) {
+    showConnection(await runtime.start(effectiveContent(profile), preferences, profile.id))
   }
 
   async function disconnect() {
@@ -140,8 +144,8 @@ export function useWorkspace() {
     }
   }
 
-  async function importProfile(input: ProfileInput) {
-    await exclusive("change", async () => {
+  async function importProfile(input: ProfileInput, button: Element | null, close: () => void) {
+    async function persist() {
       const url = input.source ? cleanProfileURL(input.source) : undefined
       if (url && data.profiles.some(({ source }) => source === url.href)) {
         throw new Error(t("这条订阅链接已经添加。", "This subscription URL has already been added."))
@@ -156,9 +160,15 @@ export function useWorkspace() {
         userInfo: fetched?.userInfo,
         ageSecretKey: url ? input.ageSecretKey : undefined,
       }
-      await save({ ...data, profiles: [...data.profiles, profile], activeId: data.activeId ?? profile.id })
+      const next = { ...data, profiles: [...data.profiles, profile], activeId: data.activeId ?? profile.id }
+      await runtime.saveData(next)
+      return { next, profile }
+    }
+    await exclusive("change", () => sweepAction(button, persist(), ({ next, profile }) => {
+      setData(next)
+      close()
       toast.success(t("已导入配置", "Profile imported"), { description: profile.name })
-    })
+    }))
   }
 
   async function refreshed(profile: Profile): Promise<Profile> {
@@ -276,21 +286,29 @@ export function useWorkspace() {
     manageTunService: (remove: boolean) => exclusive("change", async () => {
       setStatus(await runtime.manageTunService(remove))
     }),
-    start: (route?: "system" | "tun" | "local") => exclusive("start", async () => {
+    start: (button: Element | null, route?: "system" | "tun" | "local") => exclusive("start", async () => {
       if (!activeProfile) throw new Error(t("请先导入一份配置。", "Import a profile first."))
       const preferences = route ? {
         ...data.preferences, systemProxy: route === "system", tun: route === "tun", localOnlyConfirmed: route === "local",
       } : data.preferences
-      await prepareTunnel(preferences)
-      await connect(activeProfile, preferences)
-      if (route) {
-        try {
-          await save({ ...data, preferences })
-        } catch (error) {
-          await disconnect()
-          throw error
+      const work = async (profile: Profile) => {
+        await prepareTunnel(preferences)
+        const next = await runtime.start(effectiveContent(profile), preferences, profile.id)
+        if (route) {
+          try {
+            await runtime.saveData({ ...data, preferences })
+          } catch (error) {
+            await disconnect()
+            throw error
+          }
         }
+        return next
       }
+      await sweepAction(button, work(activeProfile), (next) => {
+        if (route) setData({ ...data, preferences })
+        showConnection(next)
+        setPending(null)
+      })
     }),
     stop: () => exclusive("stop", disconnect),
     setMode: (mode: Mode) => savePreferences({ ...data.preferences, mode }),

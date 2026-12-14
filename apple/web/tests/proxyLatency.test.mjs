@@ -1,9 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
-import { createLatencyQueue } from "../src/views/proxyLatency.ts";
+import { getConfiguredProxies } from "../src/views/proxyCatalog.ts";
+import { canTestLatency, createLatencyQueue } from "../src/views/proxyLatency.ts";
 
 const nodes = Array.from({ length: 23 }, (_, i) => `node-${i}`);
+
+test("a disconnected group can test configured and inline nodes before providers load", () => {
+  const { proxies } = getConfiguredProxies({
+    proxies: [{ name: "Local", type: "socks5" }],
+    "proxy-providers": {
+      local: { type: "inline", payload: [{ name: "Inline", type: "ss" }] },
+      remote: { type: "http" },
+    },
+    "proxy-groups": [
+      { name: "Unloaded", type: "select", use: ["remote"] },
+      { name: "Group", type: "select", proxies: ["Local", "Unloaded", "REJECT", "Missing"], use: ["local"] },
+    ],
+  });
+  assert.deepEqual(proxies.Group.all.filter((name) => canTestLatency(proxies, name)), ["Local", "Inline"]);
+  assert.equal(canTestLatency(proxies, "Group"), true);
+  assert.equal(canTestLatency({}, "Local"), false);
+});
 
 test("groups and single probes share 20 slots and deduplicate overlapping nodes", async () => {
   const started = [];

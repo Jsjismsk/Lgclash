@@ -1,6 +1,6 @@
 import { translateCurrent, useI18n } from "@/i18n";
 import { CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Plus, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useId, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassLens } from "@/components/liquid-glass/glass-lens";
@@ -27,7 +27,7 @@ type ProfilesProps = {
   activeId?: string | null;
   supportsAge?: boolean;
   controlColor?: string;
-  onImport: (input: ProfileInput) => Promise<void>;
+  onImport: (input: ProfileInput, button: Element | null, close: () => void) => Promise<void>;
   onSelect: (id: string) => Promise<void>;
   onRefresh: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
@@ -68,6 +68,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
 }) {
   const { t } = useI18n();
   const formId = useId();
+  const submitButton = useRef<HTMLButtonElement>(null);
   const [kind, setKind] = useState("remote");
   const [source, setSource] = useState("");
   const [name, setName] = useState("");
@@ -96,7 +97,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
     setPending(true);
     try {
       if (url) {
-        await onImport({ name: label, source: url.href, ageSecretKey: key });
+        await onImport({ name: label, source: url.href, ageSecretKey: key }, submitButton.current, cancel);
       } else {
         const encoding = file && supportsAge ? "base64" : undefined;
         const profileText = file ? await (encoding ? readFileAsBase64(file) : file.text()) : content;
@@ -106,9 +107,8 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
           content: profileText,
           ageSecretKey: key,
           encoding,
-        });
+        }, submitButton.current, cancel);
       }
-      cancel();
     } catch (error) {
       setError(messageOf(error));
     } finally {
@@ -203,7 +203,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
       </CardContent>
       <CardFooter className="justify-end gap-2">
         <GlassButton material="tinted" className="apple-glass-button" disabled={pending} onClick={cancel}>{t("取消", "Cancel")}</GlassButton>
-        <GlassButton type="submit" form={formId} material="tinted" className="apple-glass-button apple-glass-button-primary"
+        <GlassButton ref={submitButton} type="submit" form={formId} aria-busy={pending} material="tinted" className="apple-glass-button apple-glass-button-primary"
           icon={pending ? <LoaderCircle className="motion-safe:animate-spin" /> : <CloudDownload />} iconPosition="start" disabled={pending}>
           {pending ? t("正在导入", "Importing") : t("导入配置", "Import profile")}
         </GlassButton>
@@ -283,7 +283,7 @@ export function ProfilesView({
 
             return (
               <article className="reflective-profile-tile" data-active={active} aria-label={profile.name} key={profile.id}>
-                <ReflectiveSurface variant="profile">
+                <ReflectiveSurface>
                   <header className="reflective-profile-head">
                     <span className="reflective-profile-icon">{profile.source ? <Link2 aria-hidden /> : <FileCode2 aria-hidden />}</span>
                     <div className="apple-view-actions">

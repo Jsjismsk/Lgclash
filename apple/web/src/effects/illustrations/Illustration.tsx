@@ -8,6 +8,7 @@ export function Illustration({ connected = false, dark, colors }: {
   return (
     <Strands
       className="hero-strands"
+      captureInGlass
       colors={colors}
       lightMode={!dark}
       glassSize={1.02}

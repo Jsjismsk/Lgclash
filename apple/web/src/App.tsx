@@ -8,7 +8,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { toast } from "@/components/liquid-glass/glass-toast"
-import { Dashboard } from "@/Dashboard"
+import { Dashboard, DashboardTraffic } from "@/Dashboard"
+import { ConnectionsProvider } from "@/views/ConnectionsProvider"
 import { DashboardEffect } from "@/effects/library/dashboard"
 import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
@@ -66,6 +67,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const [page, setPage] = useState(currentPage)
   const [more, setMore] = useState(false)
   const desktopNav = useSidebarProximity()
+  const content = useRef<HTMLElement>(null)
+  useLayoutEffect(() => { content.current?.scrollTo(0, 0) }, [page])
   const moreButton = useRef<HTMLButtonElement>(null)
   const mobileTools = useRef<HTMLDivElement>(null)
   const [glassDraft, setGlassDraft] = useState<number>()
@@ -170,7 +173,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         systemProxy={preferences.systemProxy}
         onSystemProxyChange={(systemProxy) => report(savePreferences({ ...preferences, systemProxy }))}
         localOnlyConfirmed={preferences.localOnlyConfirmed}
-        onToggle={(route) => report(status.running ? workspace.stop() : workspace.start(route))}
+        onToggle={(button, route) => report(status.running ? workspace.stop() : workspace.start(button, route))}
         onMode={(mode) => report(workspace.setMode(mode))}
         onProfiles={() => navigate("profiles")}
       />
@@ -244,23 +247,27 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
             )}
           </div>
         </header>
-        <main className="content" key={page}>
-          <div className="content-inner">
-            <RouteHeading title={title} />
-            {(loadError || status.error) && (
-              <DashboardEffect effect="electric-border" color={preferences.colors[0]} dark={dark} className="mb-4">
-                <Alert variant="destructive">
-                  <CircleAlert aria-hidden="true" />
-                  <AlertTitle>
-                    <AnimatedTitle text={loadError ? t("无法读取配置", "Could not load profiles") : t("代理运行状态异常", "Proxy runtime error")}
-                      effect="glitch-text" colors={preferences.colors} />
-                  </AlertTitle>
-                  <AlertDescription>{messageOf(loadError || status.error)}</AlertDescription>
-                </Alert>
-              </DashboardEffect>
-            )}
-            {views[page]}
-          </div>
+        <main className="content" ref={content}>
+          <ConnectionsProvider status={status}>
+            <div className="content-inner" key={page}>
+              <RouteHeading title={title} />
+              {(loadError || status.error) && (
+                <DashboardEffect effect="electric-border" color={preferences.colors[0]} dark={dark} className="mb-4">
+                  <Alert variant="destructive">
+                    <CircleAlert aria-hidden="true" />
+                    <AlertTitle>
+                      <AnimatedTitle text={loadError ? t("无法读取配置", "Could not load profiles") : t("代理运行状态异常", "Proxy runtime error")}
+                        effect="glitch-text" colors={preferences.colors} />
+                    </AlertTitle>
+                    <AlertDescription>{messageOf(loadError || status.error)}</AlertDescription>
+                  </Alert>
+                </DashboardEffect>
+              )}
+              {views[page]}
+            </div>
+            <DashboardTraffic key={status.running ? status.startedAt ?? "connected" : "offline"}
+              running={status.running} visible={page === "overview"} />
+          </ConnectionsProvider>
         </main>
       </div>
 

@@ -2,11 +2,10 @@
 .reflective-card { user-select: auto; -webkit-user-select: auto; }
 .reflective-card .reflective-card__body { min-height: 100%; height: auto; }
 .reflective-card .reflective-card__canvas { opacity: var(--glass-optics-opacity); pointer-events: none; }
-.panel-reflective { min-width: 0; }
-.panel-reflective .reflective-card__body { backdrop-filter: blur(var(--glass-blur)); }
-.panel-reflective .reflective-card__canvas { opacity: calc(var(--glass-optics-opacity) * .62); }
-.panel-reflective .reflective-card__content { height: auto; padding: 0; }
-.panel-reflective .reflective-card__rim { display: none; }
+.profile-reflective .reflective-card__body {
+  outline: 1px solid var(--control-ink);
+  outline-offset: -1px;
+}
 .profile-reflective .reflective-card__content { gap: 12px; min-height: 232px; padding: 14px; height: auto; }
 .profile-reflective .reflective-profile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .reflective-profile-head .apple-view-actions { align-items: center; gap: 6px; }

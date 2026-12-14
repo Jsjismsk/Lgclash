@@ -23,10 +23,7 @@ const glassMaterial = {
   "--rc-muted": "var(--muted-foreground)",
 } as CSSProperties
 
-export function ReflectiveSurface({ variant, children }: {
-  variant: "profile" | "panel"
-  children: ReactNode
-}) {
+export function ReflectiveSurface({ children }: { children: ReactNode }) {
   const { dark, colors } = useVisualEffects()
   const reduced = useReducedMotion()
   const transparent = useSyncExternalStore(subscribeToGlass, fullyTransparent, () => false)
@@ -49,8 +46,8 @@ export function ReflectiveSurface({ variant, children }: {
       radius={22}
       enableTilt={!reduced && !transparent}
       tiltStrength={4}
-      intro={variant === "profile" && !reduced && !transparent}
-      className={variant === "profile" ? "profile-reflective" : "panel-reflective"}
+      intro={!reduced && !transparent}
+      className="profile-reflective"
       style={glassMaterial}
     >
       {children}

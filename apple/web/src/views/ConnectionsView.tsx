@@ -13,9 +13,8 @@ import { ViewEffect } from "./ViewEffect";
 import { MotionBytes } from "./BusinessEffects";
 import { MicroEffect } from "@/effects/library/text-micro";
 import { WarmTooltipGroup } from "@/effects/library/text-micro/upstream/WarmTooltip";
-import { useRuntimeResource } from "./useRuntimeResource";
+import { useConnections } from "./ConnectionsProvider";
 
-const readConnections = () => runtime.connections();
 const pageSize = 60;
 
 function destination(connection: Connection, unknown: string) {
@@ -32,7 +31,7 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
   const [limit, setLimit] = useState(pageSize);
   const [closing, setClosing] = useState<string>();
   const [closeError, setCloseError] = useState("");
-  const { data, error, loading, reload } = useRuntimeResource(readConnections, status.running, 1_400, `${status.startedAt ?? ""}`);
+  const { data, error, loading, reload } = useConnections();
   const connections = data?.connections ?? [];
   const query = filter.trim().toLocaleLowerCase();
   const filtered = connections.filter((item) => matchesSearch(query, destination(item, unknown), item.metadata.sourceIP,

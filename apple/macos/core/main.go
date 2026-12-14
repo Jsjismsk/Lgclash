@@ -39,6 +39,7 @@ func main() {
 	mode := flag.String("mode", "rule", "proxy mode")
 	parent := flag.Int("parent", 0, "parent application process ID")
 	tun := flag.Bool("tun", false, "start session-scoped macOS TUN routing")
+	probeOnly := flag.Bool("probe-only", false, "load outbounds for delay tests without starting the engine")
 	externalFakeIP := flag.Bool("external-fake-ip", false, "another tunnel owns the fake IP range")
 	showVersion := flag.Bool("version", false, "show the packaged Concord version")
 	normalizeProfile := flag.Bool("normalize-profile", false, "normalize and validate a subscription read from stdin")
@@ -82,7 +83,7 @@ func main() {
 	if validationMode {
 		err = runNormalize(binary, input, os.Getenv("LGCLASH_SUBSCRIPTION_AGE_KEY"))
 	} else {
-		err = run(binary, *home, *assets, *port, *mode, *parent, input, *tun, *externalFakeIP)
+		err = run(binary, *home, *assets, *port, *mode, *parent, input, *tun, *externalFakeIP, *probeOnly)
 	}
 	if err != nil {
 		fail(err, validationMode)
@@ -120,9 +121,9 @@ func runNormalize(binary string, input []byte, key string) error {
 	return err
 }
 
-func run(binary, home, assets string, port int, mode string, parent int, input []byte, tun, externalFakeIP bool) error {
+func run(binary, home, assets string, port int, mode string, parent int, input []byte, tun, externalFakeIP, probeOnly bool) error {
 	secret := os.Getenv("LGCLASH_CONTROLLER_SECRET")
-	if home == "" || len(secret) < 32 || port < 1024 || port > 65535 {
+	if len(secret) < 32 || (!probeOnly && (home == "" || port < 1024 || port > 65535)) {
 		return errors.New("代理启动参数无效。")
 	}
 	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -136,6 +137,19 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 		return err
 	}
 	addDefaultRouting(root)
+	if probeOnly {
+		// Isolate ephemeral tests from the active configuration and its cache.
+		home, err = os.MkdirTemp("", "lgclash-probes-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(home)
+		port, mode, tun = 0, "rule", false
+		// A resolver policy may use the bundled GeoSite or GeoIP database.
+		if field(root, "dns") == nil {
+			assets = ""
+		}
+	}
 	if !tun && externalFakeIP {
 		avoidFakeIPCollision(root)
 	}
@@ -201,13 +215,59 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 	}
 	rpc.logs = logs.Sub
 
-	reservation, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	plan := planRoutes(root, os.Getenv("LGCLASH_SELECTION_FILE"))
+	controller, err := rpc.applyController(plan, secret)
 	if err != nil {
 		return err
 	}
+	// config.apply makes the authenticated loopback controller available.
+	// Only a real connection should start listeners, TUN or automatic selection.
+	if !probeOnly {
+		if err := startEngine(rpc, port, tun); err != nil {
+			return err
+		}
+	}
+	if err := waitForController(stop, controller, secret); err != nil {
+		return err
+	}
+	ready := event{Kind: "ready", Port: controller, Version: version, TUN: tun}
+	if !probeOnly {
+		if err := checkMixedProxy(stop, port); err != nil {
+			return err
+		}
+		if parent > 0 && plan.shouldProbe(mode) {
+			found, err := rpc.selectReachable(plan, "https://www.gstatic.com/generate_204")
+			if err != nil {
+				return err
+			}
+			if !found {
+				ready.Message = "候选节点均未通过连通性测试，请到代理页手动选择其他节点。"
+			}
+		}
+	}
+	emit(ready)
+
+	for {
+		message, err := rpc.read()
+		if err != nil {
+			if stop.Err() != nil {
+				return nil
+			}
+			return errors.New("Concord 内核连接断开。")
+		}
+		if err := rpc.receive(message); err != nil {
+			return err
+		}
+	}
+}
+
+func (rpc *concordRPC) applyController(plan routePlan, secret string) (int, error) {
+	reservation, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		return 0, err
+	}
 	controller := reservation.Addr().(*net.TCPAddr).Port
 	_ = reservation.Close()
-	plan := planRoutes(root, os.Getenv("LGCLASH_SELECTION_FILE"))
 	if err := rpc.call("config.apply", map[string]any{
 		"selection": plan.picks,
 		"host": map[string]any{
@@ -218,8 +278,12 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 			},
 		},
 	}, nil); err != nil {
-		return errors.New("Concord 无法应用当前配置，请检查节点、规则和数据文件。")
+		return 0, errors.New("Concord 无法应用当前配置，请检查节点、规则和数据文件。")
 	}
+	return controller, nil
+}
+
+func startEngine(rpc *concordRPC, port int, tun bool) error {
 	if err := rpc.call("engine.start", map[string]any{}, nil); err != nil {
 		return err
 	}
@@ -245,36 +309,7 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 			return errors.New("Concord 未能创建 TUN 网卡或设置系统路由。请检查管理员权限以及其他 VPN。")
 		}
 	}
-	if err := waitForController(stop, controller, secret); err != nil {
-		return err
-	}
-	if err := checkMixedProxy(stop, port); err != nil {
-		return err
-	}
-	ready := event{Kind: "ready", Port: controller, Version: version, TUN: tun}
-	if parent > 0 && plan.shouldProbe(mode) {
-		found, err := rpc.selectReachable(plan, "https://www.gstatic.com/generate_204")
-		if err != nil {
-			return err
-		}
-		if !found {
-			ready.Message = "候选节点均未通过连通性测试，请到代理页手动选择其他节点。"
-		}
-	}
-	emit(ready)
-
-	for {
-		message, err := rpc.read()
-		if err != nil {
-			if stop.Err() != nil {
-				return nil
-			}
-			return errors.New("Concord 内核连接断开。")
-		}
-		if err := rpc.receive(message); err != nil {
-			return err
-		}
-	}
+	return nil
 }
 
 func readProfile() ([]byte, error) {

@@ -1,18 +1,17 @@
-import { useEffect, useId, useState, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import {
   Activity, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, AudioLines, Clock3,
   FileText, GitBranch, Globe2, Power, Server, Shield, Unplug,
 } from "lucide-react"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { DashboardEffect } from "@/effects/library/dashboard"
-import { ReflectiveSurface } from "@/effects/library/reflective/ReflectiveSurface"
 import { useVisualEffects } from "@/effects/library/preferences"
 import { AnimatedTitle } from "@/effects/library/text-micro"
 import StatusMark from "@/effects/library/text-micro/upstream/StatusMark"
 import Counter from "@/effects/library/traffic/Counter"
 import CometDial from "@/effects/library/traffic/CometDial"
 import FadeContent from "@/effects/library/dashboard/upstream/FadeContent"
-import GlareHover from "@/effects/library/dashboard/upstream/GlareHover"
+import Magnet from "@/effects/library/dashboard/upstream/Magnet"
 import LatticeLoader from "@/effects/backgrounds/LatticeLoader"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
 import { Illustration } from "@/effects/illustrations/Illustration"
@@ -25,7 +24,9 @@ import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
-import { runtime, type Mode, type Profile, type RuntimeStatus } from "@/runtime"
+import type { Mode, Profile, RuntimeStatus } from "@/runtime"
+import { useConnections } from "@/views/ConnectionsProvider"
+import { appendTrafficSample, emptySample, sampleCount, type Sample } from "@/traffic"
 
 const modes = [
   { value: "rule", label: "规则", english: "Rule", icon: <GitBranch /> },
@@ -39,61 +40,16 @@ const modeDescription = {
   direct: ["请求直接连接目标，不经过配置中的代理节点。", "Connect directly without using the profile’s proxy nodes."],
 } as const
 
-interface Sample {
-  time: number
-  down: number
-  up: number
-  downloaded: number
-  uploaded: number
-}
-const emptySample: Sample = { time: 0, down: 0, up: 0, downloaded: 0, uploaded: 0 }
-const sampleCount = 36
 const counterFormat = { useGrouping: false }
 
-function useTraffic(running: boolean, startedAt?: number) {
+function useTraffic() {
+  const { data } = useConnections()
   const [samples, setSamples] = useState<Sample[]>([])
   useEffect(() => {
-    let visible = true
-    let timer = 0
-    let request = 0
-    let previous: Sample | undefined
-    setSamples([])
-
-    const refresh = async () => {
-      const current = ++request
-      if (document.visibilityState === "visible" && running) {
-        try {
-          const connection = await runtime.connections()
-          if (!visible || current !== request) return
-          const time = performance.now()
-          const seconds = previous ? (time - previous.time) / 1000 : 0
-          const downloaded = connection.downloadTotal
-          const uploaded = connection.uploadTotal
-          const sample = {
-            time, downloaded, uploaded,
-            down: previous && seconds > 0 ? Math.max(0, (downloaded - previous.downloaded) / seconds) : 0,
-            up: previous && seconds > 0 ? Math.max(0, (uploaded - previous.uploaded) / seconds) : 0,
-          }
-          previous = sample
-          setSamples((items) => [...items.slice(-(sampleCount - 1)), sample])
-        } catch {
-          previous = undefined
-        }
-      }
-      if (visible && current === request && running) timer = window.setTimeout(refresh, 1000)
-    }
-    const wake = () => {
-      window.clearTimeout(timer)
-      void refresh()
-    }
-    wake()
-    document.addEventListener("visibilitychange", wake)
-    return () => {
-      visible = false
-      window.clearTimeout(timer)
-      document.removeEventListener("visibilitychange", wake)
-    }
-  }, [running, startedAt])
+    if (!data) return
+    const time = performance.now()
+    setSamples((items) => appendTrafficSample(items, data, time))
+  }, [data])
   return samples
 }
 
@@ -223,6 +179,16 @@ function TrafficMetric({ down, speed, total, share }: {
   )
 }
 
+function TiltSurface({ children }: { children: ReactNode }) {
+  const reduced = useReducedMotion()
+  return (
+    <Magnet wrapperClassName="dashboard-tilt" innerClassName="dashboard-tilt-body"
+      padding={0} maxOffset={0} tilt={4} disabled={reduced}>
+      {children}
+    </Magnet>
+  )
+}
+
 function DashboardPanel({ title, icon, children, className, detail }: {
   title: string
   icon: ReactNode
@@ -232,7 +198,7 @@ function DashboardPanel({ title, icon, children, className, detail }: {
 }) {
   const heading = useId()
   return (
-    <ReflectiveSurface variant="panel">
+    <TiltSurface>
       <section className={cn("dashboard-panel", className)} aria-labelledby={heading}>
         <header className="panel-heading">
           <div className="panel-title">{icon}<h2 id={heading}>{title}</h2></div>
@@ -240,7 +206,7 @@ function DashboardPanel({ title, icon, children, className, detail }: {
         </header>
         <div className="panel-body">{children}</div>
       </section>
-    </ReflectiveSurface>
+    </TiltSurface>
   )
 }
 
@@ -257,7 +223,7 @@ interface DashboardProps {
   onSystemProxyChange: (enabled: boolean) => Promise<boolean>
   dark: boolean
   localOnlyConfirmed?: boolean
-  onToggle: (route?: "system" | "tun" | "local") => void
+  onToggle: (button: Element | null, route?: "system" | "tun" | "local") => void
   onMode: (mode: Mode) => void
   onProfiles: () => void
 }
@@ -270,10 +236,7 @@ export function Dashboard({
   const { visualEffects } = useVisualEffects()
   const reducedMotion = useReducedMotion()
   const { running, startedAt, platform } = status
-  const samples = useTraffic(running, startedAt)
-  const latest = samples.at(-1) ?? emptySample
-  const sessionBytes = latest.downloaded + latest.uploaded
-  const downloadShare = sessionBytes > 0 ? Math.round(latest.downloaded / sessionBytes * 100) : undefined
+  const connectButton = useRef<HTMLButtonElement>(null)
   const interim = pending === "start" || pending === "stop"
   const busy = !ready || Boolean(pending)
   const [choosingRoute, setChoosingRoute] = useState(false)
@@ -298,7 +261,7 @@ export function Dashboard({
       <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
       <span className="profile-link-text">
         <span>{t("当前配置", "Active profile")}</span>
-        <strong><AnimatedTitle text={profile?.name ?? t("未选择配置", "No profile selected")} effect="shiny-text" colors={colors} /></strong>
+        <strong>{profile?.name ?? t("未选择配置", "No profile selected")}</strong>
       </span>
       <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
     </button>
@@ -315,13 +278,15 @@ export function Dashboard({
           <div className="hero-action">
             <DashboardEffect effect={visualEffects.connectFeedback} color={colors[0]} dark={dark} className="hero-primary-effect">
               <GlassButton
+                ref={connectButton}
+                aria-busy={interim}
                 material="tinted"
                 size="lg"
-                className={cn("hero-button", running ? "bg-glass-control text-foreground" : "bg-glass-primary text-glass-primary-foreground")}
+                className={cn("hero-button text-foreground", running ? "bg-glass-control" : "apple-glass-button-primary")}
                 onClick={() => {
                   if (!profile && !running) onProfiles()
                   else if (localOnly && !running && !localOnlyConfirmed) setChoosingRoute(true)
-                  else onToggle()
+                  else onToggle(connectButton.current)
                 }}
                 disabled={busy || Boolean(profile && platform === "web")}
                 icon={interim
@@ -329,7 +294,7 @@ export function Dashboard({
                   : !profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
                 iconPosition="start"
               >
-                {interim ? t("请稍候", "Please wait") : action}
+                {interim ? stateLabel : action}
               </GlassButton>
             </DashboardEffect>
             <span className="hero-uptime"><Clock3 size={16} aria-hidden="true" /><Uptime startedAt={running ? startedAt : undefined} /></span>
@@ -353,9 +318,9 @@ export function Dashboard({
                 "System Proxy works with browsers. TUN routes device traffic after a one-time service installation. A local port requires manual setup.")}
           </GlassDialogDescription>
           <GlassDialogFooter stack>
-            <GlassDialogClose onClick={() => onToggle("local")}>{t("仅开放本地端口", "Local Port Only")}</GlassDialogClose>
-            <GlassDialogClose disabled={status.tunConflict} onClick={() => onToggle("tun")}>{t("使用 TUN", "Use TUN")}</GlassDialogClose>
-            <GlassDialogClose variant="solid" className="bg-glass-primary! text-glass-primary-foreground!" onClick={() => onToggle("system")}>
+            <GlassDialogClose onClick={() => onToggle(connectButton.current, "local")}>{t("仅开放本地端口", "Local Port Only")}</GlassDialogClose>
+            <GlassDialogClose disabled={status.tunConflict} onClick={() => onToggle(connectButton.current, "tun")}>{t("使用 TUN", "Use TUN")}</GlassDialogClose>
+            <GlassDialogClose variant="solid" className="bg-glass-primary! text-glass-primary-foreground!" onClick={() => onToggle(connectButton.current, "system")}>
               {t("使用系统代理", "Use System Proxy")}
             </GlassDialogClose>
           </GlassDialogFooter>
@@ -394,26 +359,37 @@ export function Dashboard({
               </FadeContent>
             )}
           </div>
-          {reducedMotion ? profileControl : (
-            <GlareHover className="dashboard-profile-glare" width="100%" height="auto" borderRadius="13px"
-              background="transparent" borderColor="transparent" glareColor={colors[0]}
-              mode="follow" transitionDuration={390} glareOpacity={0.25} glareSize={43} rimGlint={false}>
-              {profileControl}
-            </GlareHover>
-          )}
+          {profileControl}
         </DashboardPanel>
       </div>
+    </div>
+  )
+}
 
+// Keep the SVG and its rolling window alive across routes. Animated counters
+// and the rest of the dashboard only run while the overview is visible.
+export function DashboardTraffic({ running, visible }: { running: boolean; visible: boolean }) {
+  const { t } = useI18n()
+  const samples = useTraffic()
+  const latest = samples.at(-1) ?? emptySample
+  const sessionBytes = latest.downloaded + latest.uploaded
+  const downloadShare = sessionBytes > 0 ? Math.round(latest.downloaded / sessionBytes * 100) : undefined
+  return (
+    <div className="content-inner mt-[18px] max-[650px]:mt-4" hidden={!visible}>
       <section className="dashboard-traffic" aria-labelledby="traffic-heading">
         <header className="panel-heading">
           <div className="panel-title"><Activity size={18} aria-hidden="true" /><h2 id="traffic-heading">{t("实时流量", "Live traffic")}</h2></div>
           <span className="traffic-legend" aria-label={t("下载与上传图例", "Download and upload legend")}><i /> {t("下载", "Download")} <i /> {t("上传", "Upload")}</span>
         </header>
         <div className="dashboard-traffic-body">
-          <div className="traffic-metrics">
-            <TrafficMetric down speed={latest.down} total={latest.downloaded} share={downloadShare} />
-            <TrafficMetric speed={latest.up} total={latest.uploaded} share={downloadShare === undefined ? undefined : 100 - downloadShare} />
-          </div>
+          {visible && <div className="traffic-metrics">
+            <TiltSurface>
+              <TrafficMetric down speed={latest.down} total={latest.downloaded} share={downloadShare} />
+            </TiltSurface>
+            <TiltSurface>
+              <TrafficMetric speed={latest.up} total={latest.uploaded} share={downloadShare === undefined ? undefined : 100 - downloadShare} />
+            </TiltSurface>
+          </div>}
           <TrafficChart samples={samples} running={running} />
         </div>
       </section>

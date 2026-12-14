@@ -35,7 +35,8 @@ const TargetCursor = ({
   blendMode = 'difference',
   showLabel = true,
   clickEffect = true,
-  container
+  container,
+  portalContainer
 }) => {
   const [host, setHost] = useState(null);
   const rootRef = useRef(null);
@@ -65,12 +66,12 @@ const TargetCursor = ({
   settingsRef.current = settings;
 
   useEffect(() => {
-    const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
-    const update = () => setHost(finePointer.matches ? document.body : null);
+    const finePointer = window.matchMedia('(any-hover: hover) and (any-pointer: fine)');
+    const update = () => setHost(finePointer.matches ? resolveElement(portalContainer) ?? document.body : null);
     update();
     finePointer.addEventListener('change', update);
     return () => finePointer.removeEventListener('change', update);
-  }, []);
+  }, [portalContainer]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -323,6 +324,8 @@ const TargetCursor = ({
       wake();
     };
 
+    // A popup can change the hovered element without moving the pointer.
+    window.addEventListener('pointerover', onPointerMove, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });
     window.addEventListener('pointerup', onPointerUp, { passive: true });
@@ -333,6 +336,7 @@ const TargetCursor = ({
     return () => {
       cancelAnimationFrame(raf);
       wakeRef.current = null;
+      window.removeEventListener('pointerover', onPointerMove);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);

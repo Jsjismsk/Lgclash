@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -91,9 +93,10 @@ func TestProbePolicy(t *testing.T) {
 	}
 }
 
-// Optional integration check against the packaged core. Both the failed
+// Optional integration checks against the packaged core. Both the failed
 // outbound and the successful HTTP 204 server are loopback-only fixtures.
-func TestConcordAutomaticSelection(t *testing.T) {
+func concordFixture(t *testing.T) (*concordRPC, string, *yaml.Node) {
+	t.Helper()
 	bin := os.Getenv("LGCLASH_TEST_CONCORD")
 	if bin == "" {
 		t.Skip("set LGCLASH_TEST_CONCORD to the bundled concord executable")
@@ -102,7 +105,7 @@ func TestConcordAutomaticSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer server.Close()
+	t.Cleanup(func() { server.Close() })
 	go func() {
 		c, err := server.Accept()
 		if err != nil {
@@ -138,15 +141,62 @@ func TestConcordAutomaticSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(home, "config.yaml"), []byte(profile), 0600); err != nil {
-		t.Fatal(err)
-	}
 	rpc, err := openConcord(bin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rpc.close()
+	t.Cleanup(rpc.close)
 	if _, err = rpc.initialize(home); err != nil {
+		t.Fatal(err)
+	}
+	return rpc, home, root
+}
+
+func TestConcordOfflineDelay(t *testing.T) {
+	rpc, home, root := concordFixture(t)
+	setField(root, "proxy-providers", map[string]any{
+		"remote": map[string]any{"type": "http", "url": "https://unused.invalid/nodes"},
+	})
+	prepared, err := prepareProfile(root, 0, "rule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(home, "config.yaml"), prepared, 0600); err != nil {
+		t.Fatal(err)
+	}
+	secret := strings.Repeat("a", 32)
+	port, err := rpc.applyController(planRoutes(root, ""), secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = waitForController(t.Context(), port, secret); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("http://127.0.0.1:%d/proxies/B/delay?timeout=3000&url=http://127.0.0.1/generate_204", port)
+	request, err := http.NewRequestWithContext(t.Context(), "GET", path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+secret)
+	client := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{DisableKeepAlives: true}}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var result struct{ Delay int }
+	if err := json.NewDecoder(response.Body).Decode(&result); err != nil || result.Delay <= 0 {
+		t.Fatalf("delay without engine.start: %s %+v %v", response.Status, result, err)
+	}
+}
+
+func TestConcordAutomaticSelection(t *testing.T) {
+	rpc, home, root := concordFixture(t)
+	profile, err := yaml.Marshal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(home, "config.yaml"), profile, 0600); err != nil {
 		t.Fatal(err)
 	}
 	plan := planRoutes(root, "")

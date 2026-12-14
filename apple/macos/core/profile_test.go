@@ -21,6 +21,47 @@ rules:
   - MATCH,Route
 `
 
+func TestProbeOnlyProfile(t *testing.T) {
+	root, err := parseProfile([]byte(selectorFixture + `
+mixed-port: 9000
+tun: {enable: true}
+external-controller: 0.0.0.0:9001
+dns: {enable: true, listen: "0.0.0.0:9002", nameserver: [system]}
+proxy-providers:
+  remote: {type: http, url: https://unused.invalid/nodes}
+  local:
+    type: inline
+    path: ../cache
+    health-check: {enable: true}
+    payload: [{name: C, type: socks5, server: 127.0.0.1, port: 18083}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := prepareProfile(root, 0, "rule")
+	if err != nil {
+		t.Fatal(err)
+	}
+	config, err := parseProfile(prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"mixed-port", "tun", "external-controller", "rules"} {
+		if field(config, key) != nil {
+			t.Fatalf("probe-only profile kept %s", key)
+		}
+	}
+	if dns := field(config, "dns"); field(dns, "listen") != nil || field(dns, "nameserver") == nil {
+		t.Fatal("expected resolver settings without a DNS listener")
+	}
+	providers := field(config, "proxy-providers")
+	remote, local := field(providers, "remote"), field(providers, "local")
+	if field(remote, "url") != nil || field(remote, "type").Value != "inline" ||
+		field(local, "health-check") != nil || field(local, "path") != nil || field(local, "payload") == nil {
+		t.Fatal("expected local provider data only")
+	}
+}
+
 func TestProfileSelections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "selection.json")
 	for _, test := range []struct {

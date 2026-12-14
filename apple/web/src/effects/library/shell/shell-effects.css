@@ -71,6 +71,13 @@
 
 .shell-route-heading .masked-heading__source:not([src]) { display: none; }
 
+/* The sweep snapshots the page twice. Its DOM painter cannot clip the
+   gradient to SVG glyphs, so give it the heading's actual text instead. */
+:root:is([data-sweep], :has(button[aria-busy="true"][inert])) .shell-route-heading {
+  .masked-heading__measure { color: var(--foreground); }
+  .masked-heading__reveal { display: none; }
+}
+
 .state-pill .shell-status-flap {
   --split-flap-font-family: var(--font-sans);
   width: max-content;

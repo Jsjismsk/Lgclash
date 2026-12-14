@@ -10,13 +10,17 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览使用 Strands 光球显示连接状态，并将流量、网络设置与代理模式分区排列。外观页可以创建 1–7 色的主题配色，第一位为主色，应用的玻璃材质、光标、仪表、动态背景、流量图和通知会随之更新。设置页可以随时切换简体中文或 English。
 
-动态背景收录 67 款可无素材运行的 React Bits 效果。可见预览使用当前配色实时绘制，最多同时准备两张，等待时显示 Lattice Loader。已绘制的缩略图在当前外观页保留，滚动或筛选后可以继续使用。光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair，页面、弹窗及菜单均显示所选自定义指针。原生文件选择器由 macOS 管理。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+动态背景收录 67 款可无素材运行的 React Bits 效果。可见预览使用当前配色实时绘制，最多同时准备两张，等待时显示 Lattice Loader。已绘制的缩略图在当前外观页保留，滚动或筛选后可以继续使用。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+
+光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair。Ribbons 只显示光带拖尾。Target Cursor 和 Crosshair 在悬停时用四角框标出控件、独立图标和标题，也适用于应用内的弹窗和菜单。原生文件选择器由 macOS 管理。
 
 ## 界面动效
 
 React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。左上角应用标志使用 Metallic Paint，右上角的外观按钮使用静态图标。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
 
-首页的网络设置和代理模式面板与配置卡片共用反射和倾斜动效。透明度为 100% 时，反射和倾斜关闭，滑杆、开关、选择标记和键盘焦点保持可见。「外观 → 首页动效」可以更换连接按钮反馈，默认使用 Magnet，可选 Glare Hover、Click Spark 或关掉反馈。
+首页的网络设置、代理模式、下载速率和上传速率四张卡片随指针轻微倾斜。连接期间切换页面，流量图会继续采样，保留最近 36 个数据点。透明度为 100% 时，配置卡片关闭反射和倾斜，保留细边框。
+
+导入新配置或从首页启动代理成功时，蓝色波纹从操作按钮向全屏展开。开启「减弱动态效果」或系统不支持该动效时，直接显示结果。「外观 → 首页动效」可以更换连接按钮反馈，默认使用 Magnet，可选 Glare Hover、Click Spark 或关掉反馈。
 
 「外观 → 界面字体」内置 30 款离线字体，含 9 款中文字体、21 款拉丁字体，支持预览和恢复系统字体。拉丁字体搭配中文回退字体，配置编辑器保留等宽排版。字体许可位于应用包的 `Contents/Resources/FontLicenses`。
 
@@ -25,7 +29,8 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 配置列表使用 React Bits Reflective Card。卡片显示实际配置与订阅信息，反射使用随包提供的离线光影素材，摄像头关闭。卡片材质也跟随全局玻璃透明度。
 
 - 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Concord 下载，在线时以 Concord 返回的策略组为准。
-- 连接后点击节点行即可选用该节点，当前节点显示主题色勾选标记。点击右侧仪表图标只测该节点延迟。组标题旁的「一键测速」可测本组全部可用成员。整组和单节点测速共用 20 个并发名额。
+- 在 macOS 上，未连接时也可点击节点右侧的仪表图标测速，或点击组标题旁的「一键测速」。测试使用当前配置及覆写中的本地节点和内联节点，不开启系统代理、TUN 或本地代理端口。尚未下载的远程节点需要连接后加载。整组和单节点测速共用 20 个并发名额。
+- 连接后点击节点行即可选用该节点，当前节点显示主题色勾选标记。
 - 在配置页打开「查看配置」可检查订阅或生效 YAML。打开「配置覆写」可设置 DNS、IPv6、TCP 并发、嗅探、TUN MTU、前置规则及高级 YAML。覆写以订阅为底稿，显式字段在高级 YAML 之后应用，前置规则放在最前。保存和更新订阅时会校验覆写后的配置。
 - 如果系统代理和 TUN 都未启用，首次连接会让你选择接管方式。仅开放本地端口时，需在其他应用中手动填写首页显示的 HTTP 或 SOCKS 地址。
 - 每份配置单独保存手选节点，包括明确选择的直连。全局模式在代理页优先展示 GLOBAL 及当前出口。对于只有一个未筛选的手动组、只列出 DIRECT 并用 `include-all` 或 `include-all-proxies` 引入全部节点的兜底规则，未手选时会在连接时并行抽测前 3 个候选节点。测试使用 `https://www.gstatic.com/generate_204`，先返回 204 的节点优先。全部失败时可在代理页手动切换。

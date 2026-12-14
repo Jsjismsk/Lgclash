@@ -137,7 +137,7 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             return try runtime.setSystemProxy(enabled)
         case "proxies": return try await runtime.proxies()
         case "selectProxy": return try await runtime.selectProxy(group: string("group"), name: string("name"))
-        case "testProxy": return try await runtime.testProxy(name: string("name"))
+        case "testProxy": return try await runtime.testProxy(name: string("name"), profileID: args["profileId"] as? String)
         case "connections": return try await runtime.connections()
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
         case "rules": return try await runtime.rules()

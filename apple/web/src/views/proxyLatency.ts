@@ -1,6 +1,16 @@
+import type { ProxyEntry } from "@/runtime";
+
 type Batch = { total: number; completed: number; reachable: number };
 type Probe = (name: string) => Promise<{ delay: number }>;
 const maxConcurrentProbes = 20;
+
+const nonEndpoints = new Set(["COMPATIBLE", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "DNS", "REMATCH"]);
+
+// Offline catalogs can contain references to groups whose provider has not
+// been loaded yet. They have no endpoint through which to measure a delay.
+export function canTestLatency(nodes: Record<string, ProxyEntry>, name: string) {
+  return Object.hasOwn(nodes, name) && !nonEndpoints.has(name) && nodes[name].all?.length !== 0;
+}
 
 // Share one queue between the group controls and individual latency buttons.
 // A node in overlapping groups should only use one native request at a time.

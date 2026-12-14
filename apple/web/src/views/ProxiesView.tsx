@@ -9,7 +9,7 @@ import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./com
 import { ViewEffect } from "./ViewEffect";
 import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
 import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
-import { createLatencyQueue } from "./proxyLatency";
+import { canTestLatency, createLatencyQueue } from "./proxyLatency";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const perPage = 40;
@@ -24,7 +24,6 @@ const groupLabels: Record<string, [string, string]> = {
   select: ["手动选择", "Manual selection"],
 };
 const specialTypes = new Set(["direct", "reject", "rejectdrop", "compatible", "pass", "passrule"]);
-const nonEndpoints = new Set(["COMPATIBLE", "REJECT", "REJECT-DROP", "PASS", "PASS-RULE", "DNS", "REMATCH"]);
 const readProxies = () => runtime.proxies();
 
 function typeKey(type: string) { return type.toLowerCase().replace(/-/g, ""); }
@@ -42,10 +41,10 @@ function globalSelection(nodes: Record<string, ProxyEntry>) {
   return [...path];
 }
 
-function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, inactive, reload, latency }: {
+function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, inactive, reload, latency }: {
   group: CatalogEntry;
   nodes: Record<string, ProxyEntry>;
-  liveNodes: Record<string, ProxyEntry>;
+  testNodes: Record<string, ProxyEntry>;
   query: string;
   running: boolean;
   initiallyOpen: boolean;
@@ -65,7 +64,7 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, ina
   const groupId = group.type === "catalog" ? "catalog" : `group:${group.name}`;
   const batch = latency.batches.get(groupId);
   const measuring = !!batch && batch.completed < batch.total;
-  const canTest = (name: string) => running && Object.hasOwn(liveNodes, name) && !nonEndpoints.has(name);
+  const canTest = (name: string) => canTestLatency(testNodes, name);
   const translatedType = groupLabels[typeKey(group.type)];
   const groupLabel = translatedType ? t(...translatedType) : group.type || t("策略组", "Policy group");
   const visible = matchesSearch(query, group.name) ? all : all.filter((name) => matchesSearch(query, name, nodes[name]?.type));
@@ -113,7 +112,7 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, ina
             icon={measuring ? <Activity /> : <Gauge />} iconPosition="start"
             disabled={measuring || !all.some(canTest)} aria-busy={measuring}
             aria-label={t(`${group.name} 一键测速`, `Test all in ${group.name}`)}
-            title={!running ? t("连接后可测速", "Connect to test latency") : t("测试本组全部可用节点", "Test all available nodes in this group")}
+            title={t("测试本组全部可用节点", "Test all available nodes in this group")}
             onClick={() => latency.test(all.filter(canTest), groupId)}>
             {t("一键测速", "Test all")}
           </GlassButton>
@@ -180,7 +179,9 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
-  const latency = useMemo(() => createLatencyQueue(runtime.testProxy), [scope, status.running]);
+  const offlineId = !status.running && status.platform === "macos" ? profile?.id : undefined;
+  const latency = useMemo(() => createLatencyQueue((name) => runtime.testProxy(name, offlineId)),
+    [scope, status.running, offlineId, profile?.content]);
   useSyncExternalStore(latency.subscribe, latency.snapshot);
   const configured = useMemo(() => {
     try {
@@ -188,7 +189,7 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
     } catch {
       return getConfiguredProxies();
     }
-  }, [profile]);
+  }, [profile?.content]);
   const { data, error, loading, reload } = useRuntimeResource(readProxies, status.running, 2_500, scope);
   const live = Boolean(data && status.running);
   const liveNodes = live && data ? data.proxies : {};
@@ -242,7 +243,10 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
           </>
         )}
       </p>}
-      {!status.running && Boolean(cards.length) && <p className="apple-view-note">{t("连接后可切换可用节点并测试延迟。", "Connect to select proxies and test latency.")}</p>}
+      {!status.running && Boolean(cards.length) && <p className="apple-view-note">{offlineId
+        ? t("未连接时也能测速。连接后可切换节点。", "Test latency now. Connect to switch nodes.")
+        : status.platform === "web" ? t("请在应用中测试延迟。", "Open the app to test latency.")
+          : t("连接后可切换可用节点并测试延迟。", "Connect to select proxies and test latency.")}</p>}
       <ViewEffect effect="animated-content">
         {loading && !cards.length ? (
           <ViewEmpty icon={Activity} title={t("正在读取策略组", "Loading policy groups")}>{t("等待代理核心返回节点状态。", "Waiting for the proxy core.")}</ViewEmpty>
@@ -261,7 +265,7 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
               const catalog = group.type === "catalog";
               return (
                 <GroupCard key={`${scope}:${inPath}:${catalog ? "catalog" : group.name}`} group={group} nodes={proxies}
-                  liveNodes={liveNodes} query={query} running={live} inactive={resolvedGlobal && !catalog && !inPath}
+                  testNodes={offlineId ? configured.proxies : liveNodes} query={query} running={live} inactive={resolvedGlobal && !catalog && !inPath}
                   initiallyOpen={index === 0 || catalog || inPath} reload={reload} latency={latency} />
               );
             })}

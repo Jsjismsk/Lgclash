@@ -272,7 +272,7 @@ const Crosshair = ({
       state.presence += (wanted - state.presence) * (reduce ? 1 : 1 - Math.exp(-dt / (wanted ? 0.12 : 0.25)));
       if (Math.abs(wanted - state.presence) < 0.002) state.presence = wanted;
       const lock = state.lock;
-      const locked = s.targetEffect === 'lock' && state.inside ? state.target : null;
+      const locked = s.targetEffect === 'lock' && state.inside && state.target?.isConnected ? state.target : null;
       let goal;
       if (locked) {
         const box = locked.getBoundingClientRect();
@@ -392,11 +392,14 @@ const Crosshair = ({
 
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
+    // A popup can change the hovered element without moving the pointer.
+    scope.addEventListener('pointerover', onMove);
     scope.addEventListener('pointermove', onMove);
     scope.addEventListener('pointerdown', onDown);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('blur', leave);
     if (host) host.addEventListener('pointerleave', leave);
     else document.addEventListener('pointerout', onWindowOut);
     resize();
@@ -405,11 +408,13 @@ const Crosshair = ({
       alive = false;
       cancelAnimationFrame(raf);
       observer.disconnect();
+      scope.removeEventListener('pointerover', onMove);
       scope.removeEventListener('pointermove', onMove);
       scope.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
       window.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener('blur', leave);
       if (host) host.removeEventListener('pointerleave', leave);
       else document.removeEventListener('pointerout', onWindowOut);
       setCursorHidden(false);

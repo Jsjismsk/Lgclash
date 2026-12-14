@@ -28,6 +28,7 @@ export interface StrandsProps {
   lightMode?: boolean;
   opacity?: number;
   maxDevicePixelRatio?: number;
+  captureInGlass?: boolean;
   fallback?: ReactNode;
   className?: string;
   style?: CSSProperties;

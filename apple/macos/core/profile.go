@@ -362,6 +362,13 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 		delete(dns, "listen")
 		delete(dns, "listen-routing-mark")
 	}
+	// Port zero is reserved for offline delay tests. Keep named groups and
+	// inline nodes, but don't download remote subscriptions or routing data.
+	if port == 0 {
+		for _, key := range []string{"mixed-port", "rules", "sub-rules", "sniffer"} {
+			delete(result, key)
+		}
+	}
 	useLocalAddressRules(result["rules"])
 	if subRules, ok := result["sub-rules"].(map[string]any); ok {
 		for _, rules := range subRules {
@@ -376,7 +383,7 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 			if err := entry.Decode(&providers); err != nil {
 				return nil, errProfile
 			}
-			if err := configureProviders(provider.kind, providers); err != nil {
+			if err := configureProviders(provider.kind, providers, port == 0); err != nil {
 				return nil, err
 			}
 			result[provider.key] = providers
@@ -401,11 +408,24 @@ func useLocalAddressRules(value any) {
 	}
 }
 
-func configureProviders(kind string, providers map[string]map[string]any) error {
+func configureProviders(kind string, providers map[string]map[string]any, probeOnly bool) error {
 	for name, entry := range providers {
 		for key := range entry {
 			if strings.EqualFold(key, "path") || strings.EqualFold(key, "path-in-bundle") {
 				delete(entry, key)
+			}
+		}
+		if probeOnly {
+			// Keep the provider name for group and DNS policy references.
+			if entry == nil {
+				return errProfile
+			}
+			entry["type"] = "inline"
+			for _, key := range []string{"health-check", "url", "header", "format", "interval"} {
+				delete(entry, key)
+			}
+			if entry["payload"] == nil {
+				entry["payload"] = []any{}
 			}
 		}
 		if entry["type"] == "inline" {

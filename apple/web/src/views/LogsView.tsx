@@ -65,7 +65,7 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
           </MicroEffect>
         </div>
       </div>
-      <ViewEffect effect="noise">
+      <ViewEffect effect="noise" className="apple-log-filter-effect">
         <div className="apple-log-filters">
           <ListFilter aria-hidden />
           <GlassTabs size="sm" className="apple-glass-segments" aria-label={t("日志级别", "Log level")} highlightClassName="bg-glass-highlight" options={options} value={level} onValueChange={(value) => {
