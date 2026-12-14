@@ -11,6 +11,13 @@
   color: var(--toast-color);
 }
 
+.app-toast .app-toast-effect-icon {
+  display: inline-flex;
+  inline-size: 1.25rem;
+  flex: none;
+  justify-content: center;
+}
+
 .app-toaster .app-toast > button[aria-label="Close"] {
   display: none;
 }

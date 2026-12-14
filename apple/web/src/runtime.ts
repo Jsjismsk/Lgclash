@@ -4,6 +4,7 @@ import type { BackgroundID } from "@/effects/backgrounds"
 import { translateCurrent, type Language } from "@/i18n"
 import { localizeError } from "@/i18n/errors"
 import { defaultCursorEffect, type CursorEffect } from "@/effects/cursors/catalog"
+import { defaultVisualEffects, type VisualEffects } from "@/effects/library/preferences"
 import { defaultColors } from "@/effects/palette/theme"
 import type { ProfileOverrides } from "@/profileOverrides"
 
@@ -53,6 +54,7 @@ export interface Preferences {
   background: BackgroundID
   cursor: CursorEffect
   glassTransparency: number
+  visualEffects: VisualEffects
   colors: string[]
 }
 
@@ -124,6 +126,7 @@ export const defaultPreferences: Preferences = {
   background: "SoftAurora",
   cursor: defaultCursorEffect,
   glassTransparency: 62,
+  visualEffects: defaultVisualEffects,
   colors: defaultColors,
 }
 

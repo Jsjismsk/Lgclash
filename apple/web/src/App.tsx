@@ -13,6 +13,9 @@ import { Dashboard } from "@/Dashboard"
 import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
 import { AppearanceView } from "@/effects/AppearanceView"
+import { VisualEffectsProvider } from "@/effects/library/preferences"
+import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro"
+import { MetallicToolbarIcon } from "@/effects/library/metallic/MetallicToolbarIcon"
 import { CursorLayer } from "@/effects/cursors/CursorLayer"
 import { I18nProvider, useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
@@ -66,6 +69,18 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const dark = preferences.appearance === "dark" || (preferences.appearance === "system" && systemDark)
   const pageItem = [...mainPages, ...toolPages].find(({ key }) => key === page)!
   const title = t(pageItem.label, pageItem.english)
+  const { visualEffects } = preferences
+  const connectionLabel = pending === "start" ? t("正在连接", "Connecting")
+    : pending === "stop" ? t("正在断开", "Disconnecting")
+    : status.running ? t("在线", "Online") : t("离线", "Offline")
+  const feedbackStatus = status.error ? "failed" : pending === "start" || pending === "stop" ? "running" : status.running ? "done" : "pending"
+  const feedbackDetail = status.tun
+    ? t("流量通过 TUN 虚拟网卡接管", "Traffic is routed through the TUN interface")
+    : status.running && status.mixedPort
+      ? t(`混合代理监听 127.0.0.1:${status.mixedPort}`, `Mixed proxy on 127.0.0.1:${status.mixedPort}`)
+      : pending === "start" || pending === "stop"
+        ? t("等待内核响应", "Waiting for the proxy core")
+        : t("可在概览页启动代理", "Start the proxy from Overview")
   usePaletteStyles(preferences.colors, dark)
 
   useEffect(() => {
@@ -110,7 +125,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         onClick={() => setMore(false)}>
         {selected && <GlassLayer material="clear" tint={0.22} blur={10} live swell={false} />}
         <Icon size={19} aria-hidden="true" />
-        <span>{t(label, english)}</span>
+        <span>{selected ? <AnimatedTitle text={t(label, english)} effect={visualEffects.navigationText} colors={preferences.colors} /> : t(label, english)}</span>
       </a>
     )
   }
@@ -133,6 +148,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         pending={pending}
         ready={ready}
         mode={preferences.mode}
+        panelEffect={visualEffects.panels}
         colors={preferences.colors}
         tun={preferences.tun}
         onTunChange={(tun) => report(savePreferences({ ...preferences, tun }))}
@@ -170,6 +186,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   }
 
   return (
+    <VisualEffectsProvider visualEffects={visualEffects} colors={preferences.colors} dark={dark}>
     <div className="app-shell" data-platform={status.platform} data-cursor={preferences.cursor}>
       <AnimatedBackground value={preferences.background} dark={dark} colors={preferences.colors} />
       <aside className="desktop-sidebar">
@@ -192,21 +209,24 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
           <div className="breadcrumbs"><span>Lgclash</span><ChevronRight size={14} aria-hidden="true" /><span>{title}</span></div>
           <div className="mobile-brand"><img src={appMark} alt="" /><span>Lgclash</span></div>
           <div className="header-controls">
-            <span className={cn("state-pill", status.running && "state-online")} role="status" data-glass-host="">
-              <GlassLayer material="clear" tint={0.24} blur={10} live swell={false} pull={false} />
-              <i aria-hidden="true" />
-              {pending === "start" ? t("正在连接", "Connecting") : pending === "stop" ? t("正在断开", "Disconnecting") : status.running ? t("在线", "Online") : t("离线", "Offline")}
-            </span>
+            <MicroEffect effect={visualEffects.feedback} status={feedbackStatus} label={feedbackDetail}
+              strength={status.running ? 100 : 0}>
+              <span className={cn("state-pill", status.running && "state-online")} role="status" data-glass-host="">
+                <GlassLayer material="clear" tint={0.24} blur={10} live swell={false} pull={false} />
+                {visualEffects.feedback !== "status-mark" && visualEffects.feedback !== "slosh-gauge" && <i aria-hidden="true" />}
+                {connectionLabel}
+              </span>
+            </MicroEffect>
             {page !== "appearance" && (
               <GlassButton className="header-appearance w-8 px-0! bg-glass-control text-foreground" size="sm"
-                material="tinted" icon={<SlidersHorizontal />} aria-label={t("调节玻璃透明度", "Adjust glass transparency")} title={t("调节玻璃透明度", "Adjust glass transparency")}
+                material="tinted" icon={page === "overview" ? <MetallicToolbarIcon color={preferences.colors[0]} dark={dark} /> : <SlidersHorizontal />} aria-label={t("调节玻璃透明度", "Adjust glass transparency")} title={t("调节玻璃透明度", "Adjust glass transparency")}
                 onClick={() => navigate("appearance")} />
             )}
           </div>
         </header>
         <main className="content" key={page}>
           <div className="content-inner">
-            <h1>{title}</h1>
+            <h1><AnimatedTitle text={title} effect={visualEffects.heading} colors={preferences.colors} /></h1>
             {(loadError || status.error) && (
               <Alert variant="destructive" className="mb-4">
                 <CircleAlert aria-hidden="true" />
@@ -237,5 +257,6 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
       <CursorLayer effect={preferences.cursor} dark={dark} colors={preferences.colors} />
       <AppToaster />
     </div>
+    </VisualEffectsProvider>
   )
 }

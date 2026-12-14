@@ -226,3 +226,19 @@
 .wallpaper-still {
   filter: hue-rotate(var(--wallpaper-hue, 0deg));
 }
+
+.wallpaper-tile[hidden] {
+  display: none;
+}
+
+.wallpaper-thumbnail:not([data-preview-status="ready"]) > .wallpaper-live-preview {
+  visibility: hidden;
+}
+
+.wallpaper-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+}

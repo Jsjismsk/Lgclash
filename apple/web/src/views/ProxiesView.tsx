@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useI18n } from "@/i18n";
 import { messageOf, parseProfile, runtime, type Profile, type ProxyEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
+import { ViewEffect } from "./ViewEffect";
 import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
 import { useRuntimeResource } from "./useRuntimeResource";
 
@@ -176,20 +177,26 @@ export function ProxiesView({ status, profile }: { status: RuntimeStatus; profil
       </div>
       <ViewError message={error} />
       {!status.running && Boolean(cards.length) && <p className="apple-view-note">{t("连接后可切换可用节点并测试延迟。", "Connect to select proxies and test latency.")}</p>}
-      {loading && !cards.length ? (
-        <ViewEmpty icon={Activity} title={t("正在读取策略组", "Loading policy groups")}>{t("等待代理核心返回节点状态。", "Waiting for the proxy core.")}</ViewEmpty>
-      ) : !cards.length ? (
-        <ViewEmpty icon={Network} title={profile ? t("没有可用的节点", "No available nodes") : t("先导入一份配置", "Import a profile first")}>
-          {profile
-            ? t("连接后，可在此查看核心加载的策略组。", "Connect to see the groups loaded by the core.")
-            : t("配置中的策略组与节点会显示在这里。", "Groups and nodes from your profile appear here.")}
-        </ViewEmpty>
-      ) : !filtered.length ? (
-        <ViewEmpty icon={SearchX} title={t("没有匹配的节点", "No matching nodes")}>{t("试试其他策略组或节点名称。", "Try a different group or node name.")}</ViewEmpty>
-      ) : filtered.map((group, index) => (
-        <GroupCard key={`${scope}:${group.type === "catalog" ? "catalog" : group.name}`} group={group} nodes={proxies}
-          liveNodes={liveNodes} query={query} running={live} initiallyOpen={index === 0 || group.type === "catalog"} reload={reload} />
-      ))}
+      <ViewEffect area="proxies">
+        {loading && !cards.length ? (
+          <ViewEmpty icon={Activity} title={t("正在读取策略组", "Loading policy groups")}>{t("等待代理核心返回节点状态。", "Waiting for the proxy core.")}</ViewEmpty>
+        ) : !cards.length ? (
+          <ViewEmpty icon={Network} title={profile ? t("没有可用的节点", "No available nodes") : t("先导入一份配置", "Import a profile first")}>
+            {profile
+              ? t("连接后，可在此查看核心加载的策略组。", "Connect to see the groups loaded by the core.")
+              : t("配置中的策略组与节点会显示在这里。", "Groups and nodes from your profile appear here.")}
+          </ViewEmpty>
+        ) : !filtered.length ? (
+          <ViewEmpty icon={SearchX} title={t("没有匹配的节点", "No matching nodes")}>{t("试试其他策略组或节点名称。", "Try a different group or node name.")}</ViewEmpty>
+        ) : (
+          <div className="apple-view">
+            {filtered.map((group, index) => (
+              <GroupCard key={`${scope}:${group.type === "catalog" ? "catalog" : group.name}`} group={group} nodes={proxies}
+                liveNodes={liveNodes} query={query} running={live} initiallyOpen={index === 0 || group.type === "catalog"} reload={reload} />
+            ))}
+          </div>
+        )}
+      </ViewEffect>
     </section>
   );
 }

@@ -8,11 +8,13 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { useI18n } from "@/i18n"
 import { messageOf, type Preferences } from "@/runtime"
 import { PaletteEditor } from "./palette/PaletteEditor"
+import { DashboardEffect } from "./library/dashboard"
+import { VisualEffectsSettings } from "./library/VisualEffectsSettings"
 import { BackgroundPicker } from "./backgrounds"
 import { cursorOptions, type CursorEffect } from "./cursors/catalog"
 import "./appearance.css"
 
-type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors">
+type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors" | "visualEffects">
 
 export function AppearanceView({ preferences, dark, busy, glassTransparency, glassReady, onGlassChange, onChange }: {
   preferences: VisualPreferences
@@ -52,7 +54,10 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
         </CardContent>
       </Card>
 
-      <PaletteEditor colors={preferences.colors} disabled={busy} onChange={(colors) => void commit({ colors })} />
+      <VisualEffectsSettings effects={preferences.visualEffects} disabled={busy} onChange={(visualEffects) => void commit({ visualEffects })} />
+      <DashboardEffect effect={preferences.visualEffects.palette} color={preferences.colors[0]} dark={dark}>
+        <PaletteEditor colors={preferences.colors} disabled={busy} onChange={(colors) => void commit({ colors })} />
+      </DashboardEffect>
       <Card className="appearance-card">
         <CardHeader>
           <CardTitle className="appearance-title"><MousePointer2 /> {t("光标效果", "Pointer effects")}</CardTitle>

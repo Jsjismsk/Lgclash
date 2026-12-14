@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { parseProfile, runtime, type Profile, type Rule, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
+import { ViewEffect } from "./ViewEffect";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const readRules = () => runtime.rules();
@@ -61,30 +62,32 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
       </div>
       <ViewError message={error} />
       {!data && !!rules.length && <p className="apple-view-note">{t("正在查看配置中声明的规则。", "Showing rules defined in the profile.")}</p>}
-      {!visible.length ? (
-        <ViewEmpty icon={rules.length ? SearchX : ListChecks} title={loading ? t("正在读取规则", "Loading rules") : rules.length ? t("没有匹配的规则", "No matching rules") : t("没有可用的分流规则", "No routing rules available")}>
-          {rules.length ? t("试试其他域名、规则类型或策略名称。", "Try a different domain, rule type, or policy name.") : t("导入或启动含有规则的配置后，即可查看分流顺序。", "Import or start a profile with rules to view their matching order.")}
-        </ViewEmpty>
-      ) : (
-        <Card className="apple-pane apple-reading-pane">
-          <CardHeader><CardTitle>{t("匹配顺序", "Matching order")}</CardTitle></CardHeader>
-          <CardContent className="apple-view-card-list">
-            <ol className="apple-view-list">
-              {visible.slice(0, limit).map(({ entry, index }) => (
-                <li className="apple-view-row apple-rule-row" key={index} value={index + 1}>
-                  <span className="apple-rule-index" aria-hidden>{index + 1}</span>
-                  <span className="apple-row-copy">
-                    <span className="apple-row-name apple-rule-match">{entry.payload || t("所有未匹配流量", "All unmatched traffic")}</span>
-                    <span className="apple-row-caption">{entry.type}</span>
-                  </span>
-                  <Badge variant="secondary" className="apple-rule-target" title={entry.proxy}>{entry.proxy}</Badge>
-                </li>
-              ))}
-            </ol>
-            <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
-          </CardContent>
-        </Card>
-      )}
+      <ViewEffect area="rules">
+        {!visible.length ? (
+          <ViewEmpty icon={rules.length ? SearchX : ListChecks} title={loading ? t("正在读取规则", "Loading rules") : rules.length ? t("没有匹配的规则", "No matching rules") : t("没有可用的分流规则", "No routing rules available")}>
+            {rules.length ? t("试试其他域名、规则类型或策略名称。", "Try a different domain, rule type, or policy name.") : t("导入或启动含有规则的配置后，即可查看分流顺序。", "Import or start a profile with rules to view their matching order.")}
+          </ViewEmpty>
+        ) : (
+          <Card className="apple-pane apple-reading-pane">
+            <CardHeader><CardTitle>{t("匹配顺序", "Matching order")}</CardTitle></CardHeader>
+            <CardContent className="apple-view-card-list">
+              <ol className="apple-view-list">
+                {visible.slice(0, limit).map(({ entry, index }) => (
+                  <li className="apple-view-row apple-rule-row" key={index} value={index + 1}>
+                    <span className="apple-rule-index" aria-hidden>{index + 1}</span>
+                    <span className="apple-row-copy">
+                      <span className="apple-row-name apple-rule-match">{entry.payload || t("所有未匹配流量", "All unmatched traffic")}</span>
+                      <span className="apple-row-caption">{entry.type}</span>
+                    </span>
+                    <Badge variant="secondary" className="apple-rule-target" title={entry.proxy}>{entry.proxy}</Badge>
+                  </li>
+                ))}
+              </ol>
+              <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
+            </CardContent>
+          </Card>
+        )}
+      </ViewEffect>
     </section>
   );
 }

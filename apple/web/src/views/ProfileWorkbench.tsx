@@ -12,6 +12,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useVisualEffects } from "@/effects/library/preferences";
+import { AnimatedTitle } from "@/effects/library/text-micro";
 import { useI18n } from "@/i18n";
 import { effectiveContent, emptyOverrides, type ProfileOverrides } from "@/profileOverrides";
 import { messageOf, type Profile } from "@/runtime";
@@ -205,6 +207,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
   onPreview?: (overrides: ProfileOverrides) => Promise<string>;
 }) {
   const { t } = useI18n();
+  const { visualEffects, colors } = useVisualEffects();
   const [page, setPage] = useState(initialPage);
   const [baseline, setBaseline] = useState<ProfileOverrides>(() => ({ ...emptyOverrides, ...profile.overrides }));
   const [draft, setDraft] = useState(baseline);
@@ -288,7 +291,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
 
       <div className="profile-workbench-title">
         <span className="apple-view-icon">{isEditing ? <SlidersHorizontal aria-hidden /> : <Braces aria-hidden />}</span>
-        <h2>{profile.name}</h2>
+        <h2 title={profile.name}><AnimatedTitle text={profile.name} effect={visualEffects.profileText} colors={colors} /></h2>
         {notice && <span role="status" className="apple-view-count profile-workbench-notice">{notice}</span>}
       </div>
       <ViewError message={error} />

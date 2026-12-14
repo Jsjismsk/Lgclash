@@ -1,0 +1,46 @@
+.dashboard-effect,
+.dashboard-effect-surface { position: relative; min-width: 0; }
+
+.dashboard-effect-surface:is(.border-glow-card, .star-border, .glare-hover, .spotlight-card) {
+  display: grid;
+  place-items: stretch;
+  padding: 0;
+  border-width: 0;
+  border-radius: 22px;
+  background: none;
+  box-shadow: none;
+}
+
+.dashboard-effect-surface:is(.star-border, .spotlight-card) { overflow: visible; }
+.dashboard-effect-surface .border-glow-inner { min-width: 0; overflow: visible; }
+.dashboard-effect-surface .dashboard-effect-magnet { min-width: 0; }
+.dashboard-effect-surface > .noise { border-radius: 22px; }
+
+.dashboard-effect:is(
+  [data-dashboard-effect="border-glow"],
+  [data-dashboard-effect="electric-border"],
+  [data-dashboard-effect="star-border"],
+  [data-dashboard-effect="click-spark"]
+) {
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 10px;
+}
+
+:root[data-glass-transparent] .dashboard-effect-surface:is(.border-glow-card)::before,
+:root[data-glass-transparent] .dashboard-effect-surface:is(.border-glow-card)::after,
+:root[data-glass-transparent] .dashboard-effect-surface > :is(
+  .edge-light,
+  .electric-border__canvas,
+  .star-border__light,
+  .glare-hover__glare,
+  .spotlight-card__light,
+  .spotlight-card__border,
+  .spotlight-card__edge,
+  .spotlight-card__grain,
+  .gradual-blur,
+  .noise
+) { opacity: 0 !important; }
+
+.hero-primary-effect { display: inline-flex; }
+.hero-primary-effect > .dashboard-effect-surface { display: inline-flex; }

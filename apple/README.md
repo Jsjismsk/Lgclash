@@ -10,7 +10,15 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览使用 Strands 光球显示连接状态，并将流量、网络设置与代理模式分区排列。外观页可以创建 1–7 色的主题配色，第一位为主色，应用的玻璃材质、光标、仪表、动态背景、流量图和通知会随之更新。设置页可以随时切换简体中文或 English。
 
-动态背景收录 67 款可无素材运行的 React Bits 效果，预览缩略图使用当前选择的配色渲染。光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair，页面、弹窗及菜单均显示所选自定义指针。原生文件选择器由 macOS 管理。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+动态背景收录 67 款可无素材运行的 React Bits 效果。可见预览使用当前配色实时绘制，最多同时准备两张，等待时显示 Lattice Loader。已绘制的缩略图在当前外观页保留，滚动或筛选后可以继续使用。光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair，页面、弹窗及菜单均显示所选自定义指针。原生文件选择器由 macOS 管理。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+
+## 界面动效
+
+「外观 → 界面动效」可以按位置独立设置，包含 22 种 React Bits 效果。选择会保存到本机，首页右上角的外观按钮使用 Metallic Paint。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
+
+- **文字**可用在页面标题、当前导航项、连接标题、实时速率和配置详情名称。效果包括 Shiny Text、Gradient Text、Echo Text、Depth Text、Glitch Text、Fold Text、Decrypted Text 和 Stroke Text。实时速率使用适合持续更新的光泽或渐变效果。
+- **面板与控件**可设置给连接按钮、首页面板、配置卡片、策略组、实时连接、规则、日志、设置面板或主题配色区。效果包括 Border Glow、Electric Border、Star Border、Glare Hover、Spotlight Card、Click Spark、Magnet、Gradual Blur、Noise、Fade Content 和 Animated Content。
+- **微交互**可分别设置给连接状态和通知，支持 Status Mark、Slosh Gauge 和 Warm Tooltip。
 
 ## 代理与配置
 

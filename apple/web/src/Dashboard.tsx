@@ -4,6 +4,9 @@ import {
   FileText, GitBranch, Globe2, Power, Server, Shield, Unplug,
 } from "lucide-react"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
+import { DashboardEffect, type DashboardEffectId } from "@/effects/library/dashboard"
+import { useVisualEffects } from "@/effects/library/preferences"
+import { AnimatedTitle, type TextEffectId } from "@/effects/library/text-micro"
 import { Illustration } from "@/effects/illustrations/Illustration"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -129,7 +132,9 @@ function TrafficChart({ samples, running }: { samples: Sample[]; running: boolea
   )
 }
 
-function TrafficMetric({ down, speed, total }: { down?: boolean; speed: number; total: number }) {
+function TrafficMetric({ down, speed, total, effect, colors }: {
+  down?: boolean; speed: number; total: number; effect: TextEffectId; colors: string[]
+}) {
   const { t, language } = useI18n()
   const rate = formatBytes(speed, true, language)
   const count = formatBytes(total, false, language)
@@ -139,7 +144,7 @@ function TrafficMetric({ down, speed, total }: { down?: boolean; speed: number; 
         <span className="metric-icon">{down ? <ArrowDown size={15} /> : <ArrowUp size={15} />}</span>
         {down ? t("下载速率", "Download speed") : t("上传速率", "Upload speed")}
       </div>
-      <div className="metric-value"><strong>{rate.value}</strong><span>{rate.unit}</span></div>
+      <div className="metric-value"><strong><AnimatedTitle text={rate.value} effect={effect} colors={colors} /></strong><span>{rate.unit}</span></div>
       <span className="metric-total">{t("累计", "Total")} {count.value} {count.unit}</span>
     </GlassCard>
   )
@@ -169,6 +174,7 @@ interface DashboardProps {
   status: RuntimeStatus
   profile?: Profile
   mode: Mode
+  panelEffect: DashboardEffectId
   pending: null | "start" | "stop" | "change"
   ready: boolean
   colors: string[]
@@ -183,10 +189,11 @@ interface DashboardProps {
 }
 
 export function Dashboard({
-  status, profile, mode, pending, ready, dark, colors, tun, onTunChange,
+  status, profile, mode, panelEffect, pending, ready, dark, colors, tun, onTunChange,
   systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles,
 }: DashboardProps) {
   const { t } = useI18n()
+  const { visualEffects } = useVisualEffects()
   const { running, startedAt, platform } = status
   const samples = useTraffic(running, startedAt)
   const latest = samples.at(-1) ?? emptySample
@@ -207,20 +214,22 @@ export function Dashboard({
       <section className="connection-hero" aria-labelledby="connection-state">
         <div className="hero-content">
           <div className="hero-kicker"><Shield size={15} aria-hidden="true" /> {t("代理连接", "Proxy connection")}</div>
-          <h2 id="connection-state" aria-live="polite">{stateLabel}</h2>
+          <h2 id="connection-state" aria-live="polite"><AnimatedTitle text={stateLabel} effect={visualEffects.connectionText} colors={colors} /></h2>
           <p>{description}</p>
           <div className="hero-action">
-            <GlassButton
-              material="tinted"
-              size="lg"
-              className={cn("hero-button", running ? "bg-glass-control text-foreground" : "bg-glass-primary text-glass-primary-foreground")}
-              onClick={!profile && !running ? onProfiles : onToggle}
-              disabled={busy || Boolean(profile && platform === "web")}
-              icon={!profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
-              iconPosition="start"
-            >
-              {interim ? t("请稍候", "Please wait") : action}
-            </GlassButton>
+            <DashboardEffect effect={visualEffects.primaryAction} color={colors[0]} dark={dark} className="hero-primary-effect">
+              <GlassButton
+                material="tinted"
+                size="lg"
+                className={cn("hero-button", running ? "bg-glass-control text-foreground" : "bg-glass-primary text-glass-primary-foreground")}
+                onClick={!profile && !running ? onProfiles : onToggle}
+                disabled={busy || Boolean(profile && platform === "web")}
+                icon={!profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
+                iconPosition="start"
+              >
+                {interim ? t("请稍候", "Please wait") : action}
+              </GlassButton>
+            </DashboardEffect>
             <span className="hero-uptime"><Clock3 size={16} aria-hidden="true" /><Uptime startedAt={running ? startedAt : undefined} /></span>
           </div>
         </div>
@@ -230,45 +239,47 @@ export function Dashboard({
         </div>
       </section>
 
-      <div className="dashboard-panels">
-        <DashboardPanel title={t("网络设置", "Network settings")} icon={<Server size={18} aria-hidden="true" />}
-          detail={running && status.mixedPort ? `127.0.0.1:${status.mixedPort}` : undefined}>
-          {(platform === "macos" || platform === "web") && (
-            <div className="dashboard-network">
-              <SystemProxyControl checked={systemProxy} active={Boolean(status.systemProxy)} running={running} color={colors[0]}
-                disabled={busy || platform === "web"} onChange={onSystemProxyChange} />
-              <TunModeControl checked={tun} active={Boolean(status.tun)} running={running} color={colors[0]}
-                disabled={busy || platform === "web"} onChange={onTunChange} />
-            </div>
-          )}
-          {platform === "ios" && (
-            <p className="panel-note">{t("连接时通过系统 VPN 接管流量。", "Routes traffic through the system VPN while connected.")}</p>
-          )}
-        </DashboardPanel>
+      <DashboardEffect effect={panelEffect} color={colors[0]} dark={dark}>
+        <div className="dashboard-panels">
+          <DashboardPanel title={t("网络设置", "Network settings")} icon={<Server size={18} aria-hidden="true" />}
+            detail={running && status.mixedPort ? `127.0.0.1:${status.mixedPort}` : undefined}>
+            {(platform === "macos" || platform === "web") && (
+              <div className="dashboard-network">
+                <SystemProxyControl checked={systemProxy} active={Boolean(status.systemProxy)} running={running} color={colors[0]}
+                  disabled={busy || platform === "web"} onChange={onSystemProxyChange} />
+                <TunModeControl checked={tun} active={Boolean(status.tun)} running={running} color={colors[0]}
+                  disabled={busy || platform === "web"} onChange={onTunChange} />
+              </div>
+            )}
+            {platform === "ios" && (
+              <p className="panel-note">{t("连接时通过系统 VPN 接管流量。", "Routes traffic through the system VPN while connected.")}</p>
+            )}
+          </DashboardPanel>
 
-        <DashboardPanel title={t("代理模式", "Proxy mode")} icon={<GitBranch size={18} aria-hidden="true" />} className="proxy-mode-panel">
-          <div className="mode-config" aria-busy={pending === "change"}>
-            <GlassTabs
-              aria-label={t("代理模式", "Proxy mode")}
-              value={mode}
-              options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
-              onValueChange={(value) => { if (!busy && value !== mode) onMode(value) }}
-              className="mode-tabs"
-              highlightClassName="bg-glass-highlight"
-            />
-            <p className="panel-note">{t(modeDescription[mode][0], modeDescription[mode][1])}</p>
-          </div>
-          <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
-            <GlassLayer material="clear" tint={0.18} blur={12} live />
-            <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
-            <span className="profile-link-text">
-              <span>{t("当前配置", "Active profile")}</span>
-              <strong>{profile?.name ?? t("未选择配置", "No profile selected")}</strong>
-            </span>
-            <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
-          </button>
-        </DashboardPanel>
-      </div>
+          <DashboardPanel title={t("代理模式", "Proxy mode")} icon={<GitBranch size={18} aria-hidden="true" />} className="proxy-mode-panel">
+            <div className="mode-config" aria-busy={pending === "change"}>
+              <GlassTabs
+                aria-label={t("代理模式", "Proxy mode")}
+                value={mode}
+                options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
+                onValueChange={(value) => { if (!busy && value !== mode) onMode(value) }}
+                className="mode-tabs"
+                highlightClassName="bg-glass-highlight"
+              />
+              <p className="panel-note">{t(modeDescription[mode][0], modeDescription[mode][1])}</p>
+            </div>
+            <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
+              <GlassLayer material="clear" tint={0.18} blur={12} live />
+              <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
+              <span className="profile-link-text">
+                <span>{t("当前配置", "Active profile")}</span>
+                <strong>{profile?.name ?? t("未选择配置", "No profile selected")}</strong>
+              </span>
+              <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
+            </button>
+          </DashboardPanel>
+        </div>
+      </DashboardEffect>
 
       <section className="dashboard-traffic" aria-labelledby="traffic-heading">
         <header className="panel-heading">
@@ -277,8 +288,8 @@ export function Dashboard({
         </header>
         <div className="dashboard-traffic-body">
           <div className="traffic-metrics">
-            <TrafficMetric down speed={latest.down} total={latest.downloaded} />
-            <TrafficMetric speed={latest.up} total={latest.uploaded} />
+            <TrafficMetric down speed={latest.down} total={latest.downloaded} effect={visualEffects.metricText} colors={colors} />
+            <TrafficMetric speed={latest.up} total={latest.uploaded} effect={visualEffects.metricText} colors={colors} />
           </div>
           <TrafficChart samples={samples} running={running} />
         </div>

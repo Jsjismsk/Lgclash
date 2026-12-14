@@ -1,21 +1,31 @@
 import { Component, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
+import { useI18n } from "@/i18n"
 import CanvasScene from "../../../../../src/theme/CanvasScene"
 import { EffectScene } from "../../../../../src/theme/effects"
 import type { Effect } from "../../../../../src/theme/backgroundCatalog"
 import type { PreviewRenderer } from "../../../../../src/theme/previewRenderer"
+import LatticeLoader from "./LatticeLoader"
+import type { PreviewQueue } from "./PreviewQueue"
 
-type Scene = { name: Effect; dark: boolean; colors: string[]; renderer: PreviewRenderer }
+export type PreviewTheme = { key: string; dark: boolean; colors: string[]; reduced: boolean }
+type Scene = { name: Effect; theme: PreviewTheme; renderer: PreviewRenderer }
+type PreviewJob = { theme: PreviewTheme; finish: (painted: boolean) => void }
+type FrameReader = (scene: HTMLDivElement) => void
 
-// Three and OGL need native context capabilities that aren’t exposed by the
-// shared preview renderer. Only these visible previews use a dedicated WebGL context.
+// Three and OGL use features that the shared preview renderer does not virtualize.
 const independentGraphics = new Set<Effect>(["ColorBends", "Hyperspeed", "EvilEye", "MicroSlats", "PatternWaves"])
+const previewTimeout = 8000
 
-class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+class PreviewBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
   state = { failed: false }
 
   static getDerivedStateFromError() {
     return { failed: true }
+  }
+
+  componentDidCatch() {
+    this.props.onError()
   }
 
   render() {
@@ -23,54 +33,92 @@ class PreviewBoundary extends Component<{ children: ReactNode }, { failed: boole
   }
 }
 
-function LiveScene({ name, dark, colors, renderer, onFrame }: Scene & {
-  onFrame?: (host: HTMLDivElement) => void
+// A native context can need a few more frames than the shared compositor.
+// Keep the loader over the blank scene until the canvas contains visible pixels.
+function waitForPixels(renderer: PreviewRenderer, host: HTMLDivElement, read: FrameReader) {
+  const probe = document.createElement("canvas")
+  probe.width = probe.height = 6
+  const context = probe.getContext("2d", { willReadFrequently: true })
+  let frame = 0
+  let previous = -Infinity
+  const scan = (now: number) => {
+    if (!host.isConnected) return
+    const canvas = host.querySelector("canvas")
+    if (!canvas && host.childElementCount > 0) {
+      read(host)
+      return
+    }
+
+    if (canvas?.width && canvas.height && now - previous >= 40) {
+      previous = now
+      if (!context) {
+        read(host)
+        return
+      }
+      context.clearRect(0, 0, 6, 6)
+      context.drawImage(canvas, 0, 0, 6, 6)
+      const sample = context.getImageData(0, 0, 6, 6).data
+      if (sample.some((value, index) => index % 4 === 3 && value > 0)) {
+        read(host)
+        return
+      }
+    }
+    frame = requestAnimationFrame(scan)
+  }
+  const cancel = renderer.whenReady(host, () => scan(performance.now()))
+  return () => {
+    cancel()
+    cancelAnimationFrame(frame)
+  }
+}
+
+function LiveScene({ name, theme, renderer, onFrame, onError }: Scene & {
+  onFrame?: FrameReader
+  onError: () => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const release = useRef<() => void>(undefined)
-  const [failed, setFailed] = useState(false)
-  const fail = useCallback(() => setFailed(true), [])
 
-  // This layout effect runs once the lazy scene is in the DOM and before
-  // the scene’s passive effect asks its canvas for a drawing context.
+  // This runs before the scene asks for its canvas context in a passive effect.
   useLayoutEffect(() => {
     const root = host.current
-    if (!root || failed) return
+    if (!root) return
     const canvas = root.querySelector("canvas")
     release.current = canvas ? renderer.attach(canvas, {
       shared: !independentGraphics.has(name),
-      captureFrame: Boolean(onFrame),
+      captureFrame: independentGraphics.has(name),
     }) : undefined
-    root.addEventListener("webglcontextcreationerror", fail, true)
-    root.addEventListener("webglcontextlost", fail, true)
+    root.addEventListener("webglcontextcreationerror", onError, true)
+    root.addEventListener("webglcontextlost", onError, true)
     return () => {
-      root.removeEventListener("webglcontextcreationerror", fail, true)
-      root.removeEventListener("webglcontextlost", fail, true)
+      root.removeEventListener("webglcontextcreationerror", onError, true)
+      root.removeEventListener("webglcontextlost", onError, true)
     }
-  }, [renderer, name, onFrame, fail, failed])
+  }, [renderer, name, onError])
+
+  useEffect(() => {
+    const detach = release.current
+    // Program deletion occurs during the scene's passive cleanup.
+    return () => { if (detach) setTimeout(detach, 0) }
+  }, [renderer, name])
 
   useEffect(() => {
     const root = host.current
-    if (!root || failed) return
-    const detach = release.current
-    const cancel = onFrame && renderer.whenReady(root, () => onFrame(root))
-    return () => {
-      cancel?.()
-      // Scene effects delete programs during passive cleanup, sometimes in a microtask.
-      if (detach) setTimeout(detach, 0)
-    }
-  }, [renderer, onFrame, failed])
+    return root && onFrame ? waitForPixels(renderer, root, onFrame) : undefined
+  }, [renderer, onFrame])
 
-  if (failed) return null
   return <div ref={host} className="wallpaper-live-preview">
     {name === "AeroShards" || name === "ShapeWaves"
-      ? <CanvasScene name={name} colors={colors} dpr={1} />
-      : <EffectScene name={name} dark={dark} colors={colors} thumbnail onError={fail} />}
+      ? <CanvasScene name={name} colors={theme.colors} dpr={1} />
+      : <EffectScene name={name} dark={theme.dark} colors={theme.colors} thumbnail onError={onError} />}
   </div>
 }
 
-// Paint a still with the exact palette as well, then release the animated scene.
-function FirstFrame(scene: Scene) {
+// Preserve the actual composited frame in reduced-motion mode.
+function StillScene({ onFrame, onError, ...scene }: Scene & {
+  onFrame: FrameReader
+  onError: () => void
+}) {
   const output = useRef<HTMLDivElement>(null)
   const [ready, setReady] = useState(false)
   const capture = useCallback((host: HTMLDivElement) => {
@@ -82,62 +130,95 @@ function FirstFrame(scene: Scene) {
       const bounds = host.getBoundingClientRect()
       const rect = canvas.getBoundingClientRect()
       const scale = Math.min(window.devicePixelRatio, 2)
-      if (!bounds.width || !bounds.height || !canvas.width || !canvas.height) return
       still.width = Math.max(1, Math.round(bounds.width * scale))
       still.height = Math.max(1, Math.round(bounds.height * scale))
       const context = still.getContext("2d")
-      if (!context) return
+      if (!context) {
+        onError()
+        return
+      }
       context.drawImage(canvas, (rect.left - bounds.left) * scale, (rect.top - bounds.top) * scale, rect.width * scale, rect.height * scale)
       target.replaceChildren(still)
     } else {
-      // Grid Motion and Shape Grid draw into the DOM rather than a canvas.
-      if (!host.childElementCount) return
       target.replaceChildren(...Array.from(host.children, (child) => child.cloneNode(true)))
     }
     setReady(true)
-  }, [])
+    onFrame(host)
+  }, [onFrame, onError])
 
   return <>
     <div ref={output} className="wallpaper-live-preview wallpaper-frozen-preview" data-preview-frozen={ready || undefined} />
-    {!ready && <LiveScene {...scene} onFrame={capture} />}
+    {!ready && <LiveScene {...scene} onFrame={capture} onError={onError} />}
   </>
 }
 
-export const WallpaperThumbnail = memo(function WallpaperThumbnail({ reduced, ...scene }: Scene & { reduced: boolean }) {
+export const WallpaperThumbnail = memo(function WallpaperThumbnail({ name, theme, renderer, queue, order }: Scene & {
+  queue: PreviewQueue
+  order: number
+}) {
+  const { t } = useI18n()
   const outer = useRef<HTMLDivElement>(null)
-  const [active, setActive] = useState(false)
-  const { renderer } = scene
+  const [visible, setVisible] = useState(false)
+  const [completed, setCompleted] = useState<PreviewTheme>()
+  const [pending, setPending] = useState<PreviewJob>()
+  const [failure, setFailure] = useState<string>()
+  const inFlight = useRef<PreviewJob>(undefined)
 
   useEffect(() => {
     const tile = outer.current
-    if (!tile) return
-    let cancel: (() => void) | undefined
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) {
-        cancel = renderer.schedule(tile, () => {
-          cancel = undefined
-          setActive(true)
-        })
-      } else {
-        cancel?.()
-        cancel = undefined
-        setActive(false)
-      }
-    })
-    observer.observe(tile)
-    return () => {
-      observer.disconnect()
-      cancel?.()
-    }
-  }, [renderer])
+    if (tile) return queue.watch(tile, setVisible)
+  }, [queue])
 
-  return <div ref={outer} className="wallpaper-thumbnail" aria-hidden="true" data-glass-skip="">
-    {active && <Suspense fallback={null}>
-      <PreviewBoundary key={scene.name}>
-        {reduced
-          ? <FirstFrame key={`${scene.dark}/${scene.colors.join()}`} {...scene} />
-          : <LiveScene {...scene} />}
+  useEffect(() => {
+    if (!visible || completed?.key === theme.key || failure === theme.key) return
+    let cancelActive: (() => void) | undefined
+    const cancelQueued = queue.schedule(order, (release) => {
+      let open = true
+      const settle = (result: "ready" | "failed" | "cancelled") => {
+        if (!open) return
+        open = false
+        clearTimeout(timeout)
+        if (inFlight.current === job) inFlight.current = undefined
+        if (result === "ready") setCompleted(theme)
+        if (result === "failed") setFailure(theme.key)
+        setPending((previous) => previous === job ? undefined : previous)
+        release()
+      }
+      const job: PreviewJob = { theme, finish: (painted) => settle(painted ? "ready" : "failed") }
+      const timeout = window.setTimeout(() => settle("failed"), previewTimeout)
+      cancelActive = () => settle("cancelled")
+      inFlight.current = job
+      setPending(job)
+    })
+    return () => {
+      cancelQueued()
+      cancelActive?.()
+    }
+  }, [visible, completed?.key, theme, failure, order, queue])
+
+  const readFrame = useCallback(() => inFlight.current?.finish(true), [])
+  const fail = useCallback(() => inFlight.current?.finish(false), [])
+  const requestedTheme = pending?.theme ?? completed
+  const status = completed?.key === theme.key ? "ready" : failure === theme.key ? "error" : "loading"
+
+  return <div ref={outer} className="wallpaper-thumbnail" data-preview-status={status} data-preview-rendering={pending ? "" : undefined}
+    aria-hidden="true" data-glass-skip="">
+    {requestedTheme && <Suspense fallback={null}>
+      <PreviewBoundary key={name} onError={fail}>
+        {requestedTheme.reduced
+          ? <StillScene key={requestedTheme.key} name={name} theme={requestedTheme} renderer={renderer} onFrame={readFrame} onError={fail} />
+          : <LiveScene name={name} theme={requestedTheme} renderer={renderer} onFrame={pending && readFrame} onError={fail} />}
       </PreviewBoundary>
     </Suspense>}
+    {visible && status !== "ready" && <div className="wallpaper-wait" data-glass-skip="">
+      <LatticeLoader
+        status={status === "error" ? "error" : "working"}
+        label={pending ? t("渲染中", "Rendering") : t("等待渲染", "Queued")}
+        errorLabel={t("预览不可用", "Preview unavailable")}
+        pattern="orbit" cellSize={4} gap={2} fontSize={10}
+        color="var(--primary)" errorColor="var(--destructive)"
+        showTimer={false} elapsed={0}
+      />
+    </div>}
   </div>
 })

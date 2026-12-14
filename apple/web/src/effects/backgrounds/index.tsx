@@ -1,5 +1,5 @@
 import { Check, Search } from "lucide-react"
-import { memo, useEffect, useId, useRef, useState } from "react"
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n"
 import { backgroundLabels, effects, type Effect } from "../../../../../src/theme/backgroundCatalog"
 import { PreviewRenderer } from "../../../../../src/theme/previewRenderer"
 import { useReducedMotion, WallpaperScene } from "./scene"
+import { PreviewQueue } from "./PreviewQueue"
 import { WallpaperThumbnail } from "./Thumbnail"
 import "./wallpaper.css"
 
@@ -56,15 +57,24 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const searchId = useId()
   const [search, setSearch] = useState("")
   const [renderer] = useState(() => new PreviewRenderer())
+  const [queue] = useState(() => new PreviewQueue())
   const gallery = useRef<HTMLDivElement>(null)
   const reduced = useReducedMotion()
+  const theme = useMemo(() => ({ key: JSON.stringify([dark, colors, reduced]), dark, colors, reduced }), [dark, colors, reduced])
   useEffect(() => {
     const host = gallery.current
-    return () => queueMicrotask(() => { if (!host?.isConnected) renderer.destroy() })
-  }, [renderer])
+    return () => {
+      setTimeout(() => {
+        if (!host?.isConnected) {
+          queue.destroy()
+          renderer.destroy()
+        }
+      }, 0)
+    }
+  }, [queue, renderer])
   const name = selectedBackground(value)
   const query = search.trim().toLowerCase()
-  const options = backgrounds.filter((item) => matches(query, item))
+  const hasMatches = backgrounds.some((item) => matches(query, item))
 
   return (
     <Card className="wallpaper-picker">
@@ -75,7 +85,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
       <CardContent ref={gallery} className="wallpaper-picker-content">
         <div className="wallpaper-preview" aria-hidden="true">
           <div className="wallpaper-preview-image">
-            {name === "solid" ? <span className="wallpaper-solid" /> : <WallpaperThumbnail key={name} name={name} dark={dark} colors={colors} renderer={renderer} reduced={reduced} />}
+            {name === "solid" ? <span className="wallpaper-solid" /> : <WallpaperThumbnail key={name} name={name} theme={theme} renderer={renderer} queue={queue} order={-1} />}
           </div>
           <div className="wallpaper-preview-label">
             <span>{name === "solid" ? labelFor(name) : englishName(name)}</span>
@@ -90,14 +100,14 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
             onChange={(event) => setSearch(event.currentTarget.value)} disabled={disabled} />
         </Field>
         <div className="wallpaper-grid" role="group" aria-label={t("选择动态背景", "Choose an animated background")}>
-          {options.map((item) => {
+          {backgrounds.map((item, index) => {
             const active = item === name
             return (
               <button key={item} type="button" className="wallpaper-tile" data-wallpaper-id={item}
-                aria-pressed={active} disabled={disabled} onClick={() => onChange(item)}>
+                aria-pressed={active} hidden={!matches(query, item)} disabled={disabled} onClick={() => onChange(item)}>
                 <span className="wallpaper-tile-image">
                   {item === "solid" ? <span className="wallpaper-solid" /> :
-                    <WallpaperThumbnail name={item} dark={dark} colors={colors} renderer={renderer} reduced={reduced} />}
+                    <WallpaperThumbnail name={item} theme={theme} renderer={renderer} queue={queue} order={index} />}
                   {active && <span className="wallpaper-tile-check"><Check size={14} aria-hidden="true" /></span>}
                 </span>
                 <span className="wallpaper-tile-name">{labelFor(item)}</span>
@@ -106,7 +116,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
             )
           })}
         </div>
-        {options.length === 0 && <p className="wallpaper-empty" role="status">{t("没有匹配的动态背景。", "No matching backgrounds.")}</p>}
+        {!hasMatches && <p className="wallpaper-empty" role="status">{t("没有匹配的动态背景。", "No matching backgrounds.")}</p>}
       </CardContent>
     </Card>
   )

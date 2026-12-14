@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { messageOf, runtime, type Connection, type RuntimeStatus } from "@/runtime";
 import { formatBytes, formatTimestamp, matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
+import { ViewEffect } from "./ViewEffect";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const readConnections = () => runtime.connections();
@@ -76,51 +77,53 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
           <dl><dt><ArrowUp aria-hidden />{t("上传", "Upload")}</dt><dd>{formatBytes(data.uploadTotal, language)}</dd></dl>
         </GlassCard>
       </div>}
-      {!filtered.length ? (
-        <ViewEmpty icon={query && connections.length ? SearchX : Cable}
-          title={loading ? t("正在读取连接", "Loading connections") : query && connections.length ? t("没有匹配的连接", "No matching connections") : t("没有活动连接", "No active connections")}>
-          {!status.running ? t("启动代理后，经过核心的连接会显示在这里。", "Connections routed through the proxy appear here once it is running.") :
-            loading ? t("等待代理核心返回连接状态。", "Waiting for the proxy core to report connections.") : query && connections.length ? t("试试其他地址或分流规则。", "Try a different address or rule.") : t("当前没有流量经过代理核心。", "No traffic is passing through the proxy core.")}
-        </ViewEmpty>
-      ) : (
-        <Card className="apple-pane apple-reading-pane">
-          <CardHeader><CardTitle>{t("连接明细", "Connection details")}</CardTitle></CardHeader>
-          <CardContent className="apple-view-card-list">
-            <ul className="apple-view-list">
-              {filtered.slice(0, limit).map((item) => {
-                const target = destination(item, unknown);
-                const route = item.chains?.join(" → ");
-                const rule = [item.rule, item.rulePayload].filter(Boolean).join(" · ");
-                const network = item.metadata.network?.toUpperCase();
-                const startedAt = formatTimestamp(item.start, false, language);
-                return (
-                  <li className="apple-view-row apple-connection-row" key={item.id}>
-                    <div className="apple-row-copy">
-                      <span className="apple-row-name apple-connection-target">{target}</span>
-                      {route && <span className="apple-row-caption" title={route}>{route}</span>}
-                      {rule && <span className="apple-row-caption" title={rule}>{rule}</span>}
-                      <span className="apple-row-caption apple-connection-mobile-meta">{[network, startedAt].filter(Boolean).join(" · ")}</span>
-                    </div>
-                    <div className="apple-connection-route">
-                      {network && <Badge variant="outline">{network}</Badge>}
-                      <span className="apple-row-caption">{startedAt}</span>
-                    </div>
-                    <div className="apple-connection-bytes">
-                      <span><ArrowDown aria-label={t("下载", "Download")} />{formatBytes(item.download, language)}</span>
-                      <span><ArrowUp aria-label={t("上传", "Upload")} />{formatBytes(item.upload, language)}</span>
-                    </div>
-                    <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!closing} aria-label={t(`关闭到 ${target} 的连接`, `Close connection to ${target}`)}
-                      onClick={() => void close(item.id)}>
-                      {closing === item.id ? <LoaderCircle className="motion-safe:animate-spin" /> : <X />}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-            <MoreRows remaining={filtered.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
-          </CardContent>
-        </Card>
-      )}
+      <ViewEffect area="connections">
+        {!filtered.length ? (
+          <ViewEmpty icon={query && connections.length ? SearchX : Cable}
+            title={loading ? t("正在读取连接", "Loading connections") : query && connections.length ? t("没有匹配的连接", "No matching connections") : t("没有活动连接", "No active connections")}>
+            {!status.running ? t("启动代理后，经过核心的连接会显示在这里。", "Connections routed through the proxy appear here once it is running.") :
+              loading ? t("等待代理核心返回连接状态。", "Waiting for the proxy core to report connections.") : query && connections.length ? t("试试其他地址或分流规则。", "Try a different address or rule.") : t("当前没有流量经过代理核心。", "No traffic is passing through the proxy core.")}
+          </ViewEmpty>
+        ) : (
+          <Card className="apple-pane apple-reading-pane">
+            <CardHeader><CardTitle>{t("连接明细", "Connection details")}</CardTitle></CardHeader>
+            <CardContent className="apple-view-card-list">
+              <ul className="apple-view-list">
+                {filtered.slice(0, limit).map((item) => {
+                  const target = destination(item, unknown);
+                  const route = item.chains?.join(" → ");
+                  const rule = [item.rule, item.rulePayload].filter(Boolean).join(" · ");
+                  const network = item.metadata.network?.toUpperCase();
+                  const startedAt = formatTimestamp(item.start, false, language);
+                  return (
+                    <li className="apple-view-row apple-connection-row" key={item.id}>
+                      <div className="apple-row-copy">
+                        <span className="apple-row-name apple-connection-target">{target}</span>
+                        {route && <span className="apple-row-caption" title={route}>{route}</span>}
+                        {rule && <span className="apple-row-caption" title={rule}>{rule}</span>}
+                        <span className="apple-row-caption apple-connection-mobile-meta">{[network, startedAt].filter(Boolean).join(" · ")}</span>
+                      </div>
+                      <div className="apple-connection-route">
+                        {network && <Badge variant="outline">{network}</Badge>}
+                        <span className="apple-row-caption">{startedAt}</span>
+                      </div>
+                      <div className="apple-connection-bytes">
+                        <span><ArrowDown aria-label={t("下载", "Download")} />{formatBytes(item.download, language)}</span>
+                        <span><ArrowUp aria-label={t("上传", "Upload")} />{formatBytes(item.upload, language)}</span>
+                      </div>
+                      <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!closing} aria-label={t(`关闭到 ${target} 的连接`, `Close connection to ${target}`)}
+                        onClick={() => void close(item.id)}>
+                        {closing === item.id ? <LoaderCircle className="motion-safe:animate-spin" /> : <X />}
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <MoreRows remaining={filtered.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
+            </CardContent>
+          </Card>
+        )}
+      </ViewEffect>
     </section>
   );
 }

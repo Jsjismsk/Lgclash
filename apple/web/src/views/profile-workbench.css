@@ -23,6 +23,10 @@
   line-height: 1.25;
 }
 
+.profile-workbench-title .text-effect-visual {
+  overflow-x: clip;
+}
+
 .profile-workbench-notice {
   flex-shrink: 0;
   margin-inline-start: auto;
