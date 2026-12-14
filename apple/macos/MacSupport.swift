@@ -44,7 +44,7 @@ final class PrivateStorage {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
     }
 
-    var coreDirectory: URL { directory.appendingPathComponent("concord", isDirectory: true) }
+    var coreDirectory: URL { directory.appendingPathComponent("mihomo", isDirectory: true) }
     var proxySnapshot: URL { directory.appendingPathComponent("system-proxy.plist") }
     private var state: URL { directory.appendingPathComponent("state.json") }
 
@@ -142,6 +142,8 @@ private final class SubscriptionRedirect: NSObject, URLSessionTaskDelegate {
             }
             var forwarded = request
             forwarded.setValue(authorization, forHTTPHeaderField: "Authorization")
+            forwarded.setValue(nil, forHTTPHeaderField: "Referer")
+            forwarded.setValue(subscriptionUserAgent, forHTTPHeaderField: "User-Agent")
             return forwarded
         }
         if forwarded == nil { task.cancel() }
@@ -174,82 +176,78 @@ private func subscriptionName(_ response: HTTPURLResponse, url: URL) -> String {
     return String(title.prefix(96))
 }
 
-func downloadSubscription(_ address: String, ageSecretKey: String? = nil,
+private let subscriptionUserAgent = "mihomo/1.19.35"
+private let subscriptionTimeout: TimeInterval = 20
+
+// Select a route for this download only. Neither global proxy settings nor a
+// suspended old listener should decide where a subscription URL is sent.
+func subscriptionConfiguration(mixedPort: Int?) throws -> URLSessionConfiguration {
+    let settings = URLSessionConfiguration.ephemeral
+    var proxy: [String: Any] = [
+        "HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0,
+        "ProxyAutoConfigEnable": 0, "ProxyAutoDiscoveryEnable": 0,
+    ]
+    if let port = mixedPort {
+        guard (1024...65535).contains(port) else { throw MacError("代理端口必须在 1024 至 65535 之间。") }
+        proxy["HTTPSEnable"] = 1
+        proxy["HTTPSProxy"] = "127.0.0.1"
+        proxy["HTTPSPort"] = port
+        proxy["ExceptionsList"] = ["localhost", "127.0.0.1", "::1"]
+    }
+    settings.connectionProxyDictionary = proxy
+    settings.timeoutIntervalForResource = subscriptionTimeout
+    settings.timeoutIntervalForRequest = subscriptionTimeout
+    settings.urlCredentialStorage = nil
+    return settings
+}
+
+func downloadSubscription(_ address: String, ageSecretKey: String? = nil, mixedPort: Int? = nil,
                           protocolClasses: [AnyClass]? = nil) async throws -> [String: Any] {
     guard let target = SubscriptionTarget(address) else { throw MacError("请输入有效的 HTTPS 订阅地址。") }
-    let url = target.url
-    let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-    var validationError: MacError?
-    var responseError: MacError?
-    for agent in ["mihomo/1.19.35", "Clash.Meta", "Clash"] {
-        let remaining = ContinuousClock.now.duration(to: deadline)
-        guard remaining > .zero else { break }
-        let parts = remaining.components
-        let timeout = min(12, Double(parts.seconds) + Double(parts.attoseconds) / 1e18)
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
-        request.setValue(agent, forHTTPHeaderField: "User-Agent")
-        request.setValue(target.authorization, forHTTPHeaderField: "Authorization")
-        request.setValue("application/yaml, text/yaml, text/plain, application/json, */*", forHTTPHeaderField: "Accept")
-        let settings = URLSessionConfiguration.ephemeral
-        if let protocolClasses { settings.protocolClasses = protocolClasses }
-        settings.timeoutIntervalForResource = timeout
-        settings.urlCredentialStorage = nil
-        let redirect = SubscriptionRedirect(authorization: target.authorization)
-        let session = URLSession(configuration: settings, delegate: redirect, delegateQueue: nil)
-        defer { session.invalidateAndCancel() }
+    let settings = try subscriptionConfiguration(mixedPort: mixedPort)
+    if let protocolClasses { settings.protocolClasses = protocolClasses }
+    let redirect = SubscriptionRedirect(authorization: target.authorization)
+    let session = URLSession(configuration: settings, delegate: redirect, delegateQueue: nil)
+    defer { session.invalidateAndCancel() }
 
-        let result: (URLSession.AsyncBytes, URLResponse)
-        do {
-            result = try await session.bytes(for: request)
-        } catch {
-            try Task.checkCancellation()
-            if (error as? URLError)?.code == .cancelled {
-                throw MacError("订阅服务器返回了无效的响应。")
-            }
-            responseError = MacError("下载订阅失败。请检查网络和订阅地址。")
-            continue
-        }
-        guard let http = result.1 as? HTTPURLResponse else {
+    var request = URLRequest(url: target.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: subscriptionTimeout)
+    request.setValue(subscriptionUserAgent, forHTTPHeaderField: "User-Agent")
+    request.setValue(target.authorization, forHTTPHeaderField: "Authorization")
+    request.setValue("application/yaml, text/yaml, text/plain, application/json, */*", forHTTPHeaderField: "Accept")
+    var data = Data()
+    let http: HTTPURLResponse
+    do {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let result = response as? HTTPURLResponse else {
             throw MacError("订阅服务器返回了无效的响应。")
         }
-        let status = http.statusCode
-        // A partial export can still contain syntactically valid YAML.
-        guard (200..<300).contains(status), status != 206 else {
-            let error = MacError("订阅服务器返回 HTTP \(status)。")
-            guard [400, 403, 404, 406, 415, 422].contains(status) else { throw error }
-            responseError = error
-            continue
+        http = result
+        // A partial response may already contain a syntactically valid YAML
+        // list, but must never replace the user's working subscription.
+        guard (200..<300).contains(http.statusCode), http.statusCode != 206 else {
+            throw MacError("订阅服务器返回 HTTP \(http.statusCode)。")
         }
-        guard result.1.expectedContentLength <= maxProfileBytes else {
-            throw MacError("订阅大小超过 4 MiB。")
+        guard http.expectedContentLength <= maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
+        for try await byte in bytes {
+            guard data.count < maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
+            data.append(byte)
         }
-        var data = Data()
-        do {
-            for try await byte in result.0 {
-                guard data.count < maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
-                data.append(byte)
-            }
-        } catch let error as MacError {
-            throw error
-        } catch {
-            try Task.checkCancellation()
-            responseError = MacError("读取订阅失败。请检查网络和订阅地址。")
-            continue
-        }
-        let content: String
-        do {
-            content = try await normalizeSubscriptionData(data, ageSecretKey: ageSecretKey, response: http)
-        } catch let error as MacError {
-            validationError = validationError ?? error
-            continue
-        }
-
+    } catch let error as MacError {
+        throw error
+    } catch {
         try Task.checkCancellation()
-        var profile: [String: Any] = ["name": subscriptionName(http, url: url), "content": content]
-        profile["userInfo"] = redirect.quota(from: http)
-        return profile
+        switch (error as? URLError)?.code {
+        case .timedOut: throw MacError("下载订阅超时。")
+        case .cancelled: throw MacError("订阅服务器返回了无效的响应。")
+        default: throw MacError(data.isEmpty ? "下载订阅失败。请检查网络和订阅地址。" : "读取订阅失败。请检查网络和订阅地址。")
+        }
     }
-    throw validationError ?? responseError ?? MacError("下载订阅超时。")
+    try Task.checkCancellation()
+    let content = try await normalizeSubscriptionData(data, ageSecretKey: ageSecretKey, response: http)
+    try Task.checkCancellation()
+    var profile: [String: Any] = ["name": subscriptionName(http, url: target.url), "content": content]
+    profile["userInfo"] = redirect.quota(from: http)
+    return profile
 }
 
 func profileText(_ data: Data) throws -> String {
@@ -266,9 +264,8 @@ func coreBinary() throws -> URL {
     }
     let directory = executable.deletingLastPathComponent()
     let helper = directory.appendingPathComponent("lgclash-core")
-    let core = directory.appendingPathComponent("concord")
-    guard [helper, core].allSatisfy({ FileManager.default.isExecutableFile(atPath: $0.path) }) else {
-        throw MacError("无法找到内置的 Concord 内核。")
+    guard FileManager.default.isExecutableFile(atPath: helper.path) else {
+        throw MacError("无法找到内置的 Mihomo 内核。")
     }
     return helper
 }
@@ -302,6 +299,7 @@ private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?, over
                                        response: HTTPURLResponse? = nil) async throws -> String {
     guard data.count <= maxProfileBytes else { throw MacError("订阅大小超过 4 MiB。") }
     let binary = try coreBinary()
+    let geo = Bundle.main.resourceURL?.appendingPathComponent("Geo", isDirectory: true)
     let payload = overrides.map { $0 + Data([0x0a]) + data } ?? data
     return try await Task.detached(priority: .userInitiated) {
         let task = Process()
@@ -310,6 +308,9 @@ private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?, over
         let failure = Pipe()
         task.executableURL = binary
         var arguments = [overrides == nil ? "--normalize-profile" : "--merge-profile"]
+        if let geo, FileManager.default.fileExists(atPath: geo.path) {
+            arguments += ["-geo-assets", geo.path]
+        }
         if let response {
             arguments.append("--subscription")
             if let charset = response.textEncodingName, charset.utf8.count <= 64 {
@@ -318,6 +319,8 @@ private func normalizeSubscriptionData(_ data: Data, ageSecretKey: String?, over
         }
         task.arguments = arguments
         var environment = ProcessInfo.processInfo.environment
+        environment.removeValue(forKey: "SKIP_SAFE_PATH_CHECK")
+        environment.removeValue(forKey: "SAFE_PATHS")
         environment["LGCLASH_SUBSCRIPTION_AGE_KEY"] = ageSecretKey
         task.environment = environment
         task.standardInput = input

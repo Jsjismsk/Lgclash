@@ -16,7 +16,7 @@ mkdir "$tools/core"
 cp "$root/mobile-core/"*.go "$root/mobile-core/go.mod" "$root/mobile-core/go.sum" "$tools/core/"
 cd "$tools/core"
 
-cp "$project/Core/apple_runtime.go" ./apple_runtime.go
+cp "$project/Core/apple_runtime.go" "$project/Core/concord_profile.go" ./
 mkdir ioscore
 cp "$project/Core/bindings/ioscore.go" ioscore/
 GOBIN="$tools" go install golang.org/x/mobile/cmd/gomobile golang.org/x/mobile/cmd/gobind

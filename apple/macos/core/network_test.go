@@ -14,6 +14,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/tunnel"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -93,14 +96,9 @@ func TestProbePolicy(t *testing.T) {
 	}
 }
 
-// Optional integration checks against the packaged core. Both the failed
-// outbound and the successful HTTP 204 server are loopback-only fixtures.
-func concordFixture(t *testing.T) (*concordRPC, string, *yaml.Node) {
+// These tests use real Mihomo adapters and a loopback-only SOCKS5 relay.
+func mihomoFixture(t *testing.T) *yaml.Node {
 	t.Helper()
-	bin := os.Getenv("LGCLASH_TEST_CONCORD")
-	if bin == "" {
-		t.Skip("set LGCLASH_TEST_CONCORD to the bundled concord executable")
-	}
 	server, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -141,34 +139,38 @@ func concordFixture(t *testing.T) (*concordRPC, string, *yaml.Node) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rpc, err := openConcord(bin)
-	if err != nil {
+	if err = initializeHome(home, ""); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(rpc.close)
-	if _, err = rpc.initialize(home); err != nil {
-		t.Fatal(err)
-	}
-	return rpc, home, root
+	return root
 }
-
-func TestConcordOfflineDelay(t *testing.T) {
-	rpc, home, root := concordFixture(t)
-	setField(root, "proxy-providers", map[string]any{
-		"remote": map[string]any{"type": "http", "url": "https://unused.invalid/nodes"},
-	})
+func applyFixture(t *testing.T, root *yaml.Node) {
+	t.Helper()
 	prepared, err := prepareProfile(root, 0, "rule")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = os.WriteFile(filepath.Join(home, "config.yaml"), prepared, 0600); err != nil {
-		t.Fatal(err)
-	}
-	secret := strings.Repeat("a", 32)
-	port, err := rpc.applyController(planRoutes(root, ""), secret)
+	cfg, err := parseRuntime(prepared)
 	if err != nil {
 		t.Fatal(err)
 	}
+	executor.ApplyConfig(cfg, true)
+	t.Cleanup(executor.Shutdown)
+	if listener.GetPorts().MixedPort != 0 || listener.GetTunConf().Enable {
+		t.Fatal("probe started an inbound")
+	}
+}
+
+func TestMihomoOfflineDelay(t *testing.T) {
+	root := mihomoFixture(t)
+	setField(root, "proxy-providers", map[string]any{"remote": map[string]any{"type": "http", "url": "https://unused.invalid/nodes"}})
+	applyFixture(t, root)
+	secret := strings.Repeat("a", 32)
+	port, closeController, err := startController(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeController()
 	if err = waitForController(t.Context(), port, secret); err != nil {
 		t.Fatal(err)
 	}
@@ -190,31 +192,15 @@ func TestConcordOfflineDelay(t *testing.T) {
 	}
 }
 
-func TestConcordAutomaticSelection(t *testing.T) {
-	rpc, home, root := concordFixture(t)
-	profile, err := yaml.Marshal(root)
-	if err != nil {
-		t.Fatal(err)
+func TestMihomoAutomaticSelection(t *testing.T) {
+	root := mihomoFixture(t)
+	applyFixture(t, root)
+	if !selectReachable(t.Context(), planRoutes(root, ""), "http://127.0.0.1/generate_204") {
+		t.Fatal("no available node")
 	}
-	if err = os.WriteFile(filepath.Join(home, "config.yaml"), profile, 0600); err != nil {
-		t.Fatal(err)
+	data, err := json.Marshal(tunnel.Proxies()["Route"])
+	var group struct{ Now string }
+	if err != nil || json.Unmarshal(data, &group) != nil || group.Now != "B" {
+		t.Fatal("did not switch from failed node to B")
 	}
-	plan := planRoutes(root, "")
-	if err = rpc.call("config.apply", map[string]any{"selection": plan.picks}, nil); err != nil {
-		t.Fatal(err)
-	}
-	ok, err := rpc.selectReachable(plan, "http://127.0.0.1/generate_204")
-	if err != nil || !ok {
-		t.Fatalf("no available node: %v", err)
-	}
-	var view struct{ Groups []struct{ Name, Now string } }
-	if err = rpc.call("proxy.groups", struct{}{}, &view); err != nil {
-		t.Fatal(err)
-	}
-	for _, g := range view.Groups {
-		if g.Name == "Route" && g.Now == "B" {
-			return
-		}
-	}
-	t.Fatal("did not switch from failed node to B", view)
 }

@@ -157,7 +157,11 @@ func TestNormalizeNodeListPreservesRealityShortID(t *testing.T) {
   server: 192.0.2.1
   port: 443
   uuid: 01234567-89ab-4def-8123-456789abcdef
+  tls: true
+  servername: edge.invalid
+  client-fingerprint: chrome
   reality-opts:
+    public-key: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc
     short-id: 00001234
 `
 	encoded, err := NormalizeSubscription(body)
@@ -209,4 +213,50 @@ func readSubscriptionNodes(t *testing.T, profile string) []map[string]any {
 		t.Fatal(err)
 	}
 	return parsed.Proxies
+}
+
+func TestNormalizeProfileBySource(t *testing.T) {
+	const local = "rules: [\"MATCH,DIRECT\"]"
+	got, err := NormalizeProfile(local, false)
+	if err != nil || got != local {
+		t.Fatalf("lost local direct-only profile: %v", err)
+	}
+	if _, err = NormalizeProfile(local, true); err == nil {
+		t.Fatal("empty subscription accepted")
+	}
+	const full = `{"proxies":[{"name":"\ud83c\uddf8\ud83c\uddec 上海 \\ud83c\\uddf8","type":"socks5","server":"127.0.0.1","port":1080}]}`
+	got, err = NormalizeSubscription(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name := readSubscriptionNodes(t, got)[0]["name"]; name != `🇸🇬 上海 \ud83c\uddf8` {
+		t.Fatal("JSON escape changed")
+	}
+	if _, err = NormalizeSubscription(strings.Replace(full, `"type":`, `"name":"dup","type":`, 1)); err == nil {
+		t.Fatal("duplicate JSON key accepted")
+	}
+}
+
+func TestCleanStandaloneSubscriptionsOnly(t *testing.T) {
+	const bad = "proxies: [{name: Broken, type: unsupported}, {name: Zero, type: socks5, server: 127.0.0.1, port: 0}, {name: Good, type: socks5, server: 127.0.0.1, port: 1080}]"
+	got, err := NormalizeSubscription(bad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proxies := readSubscriptionNodes(t, got); len(proxies) != 1 || proxies[0]["name"] != "Good" {
+		t.Fatal("invalid nodes not filtered")
+	}
+	complete := bad + "\nrules: [\"MATCH,Broken\"]"
+	got, err = NormalizeSubscription(complete)
+	if err != nil || got != complete {
+		t.Fatal("rewrote or dropped references from a complete profile")
+	}
+	if _, err = Validate(got, t.TempDir()); err == nil {
+		t.Fatal("Mihomo accepted invalid profile")
+	}
+	for _, invalid := range []string{"socks5://127.0.0.1:0#bad", "socks5://127.0.0.1:65536#bad", "socks5://127.0.0.1:1080#valid\n---\nrules: [MATCH,DIRECT]", "socks5://127.0.0.1:1080\n<html>error</html>"} {
+		if got, err = NormalizeSubscription(invalid); err == nil || got != "" {
+			t.Fatal("partially invalid response accepted")
+		}
+	}
 }

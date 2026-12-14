@@ -1,19 +1,25 @@
 package mobilecore
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
-	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 
+	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/common/convert"
+	"github.com/metacubex/mihomo/tunnel"
 	"go.yaml.in/yaml/v3"
 )
 
 const maxSubscriptionBytes = 4 << 20
+const subscriptionUserAgent = "mihomo/1.19.35"
 
 var (
 	errSubscriptionFormat   = errors.New("subscription:format")
@@ -26,7 +32,13 @@ var (
 // profile stays in its original form so routing rules, comments and DNS
 // policy order are preserved. The caller still runs the regular core validation
 // before saving, including the Android network and provider restrictions.
-func NormalizeSubscription(body string) (configuration string, err error) {
+func NormalizeSubscription(body string) (string, error) {
+	return NormalizeProfile(body, true)
+}
+
+// NormalizeProfile is shared by both native clients. A local profile may be
+// deliberately rules-only. A server response must contain actual outbounds.
+func NormalizeProfile(body string, downloaded bool) (configuration string, err error) {
 	defer func() {
 		// Third-party converters can assume required fields on a share URL.
 		// No parser text or credentials should cross JNI.
@@ -37,22 +49,15 @@ func NormalizeSubscription(body string) (configuration string, err error) {
 	if len(body) > maxSubscriptionBytes {
 		return "", errSubscriptionTooLarge
 	}
-	configuration, err = normalizeSubscriptionText(body)
-	if !errors.Is(err, errSubscriptionFormat) {
-		return configuration, err
-	}
-
-	encoded := strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return -1
+	// Decode at most one outer Base64 envelope. A config or URI has a
+	// colon, whereas all four standard and URL-safe alphabets exclude it.
+	if !strings.Contains(body, ":") {
+		token := strings.Join(strings.Fields(strings.TrimPrefix(body, "\uFEFF")), "")
+		if decoded, decodeErr := convert.TryDecodeBase64(token); decodeErr == nil && utf8.Valid(decoded) {
+			body = string(decoded)
 		}
-		return r
-	}, strings.TrimPrefix(body, "\uFEFF"))
-	decoded, decodeErr := convert.TryDecodeBase64(encoded)
-	if decodeErr != nil || !utf8.Valid(decoded) {
-		return "", errSubscriptionFormat
 	}
-	return normalizeSubscriptionText(string(decoded))
+	return normalizeSubscriptionText(body, downloaded)
 }
 
 type subscriptionNodes struct {
@@ -60,8 +65,27 @@ type subscriptionNodes struct {
 	Providers map[string]map[string]any `yaml:"proxy-providers"`
 }
 
-func normalizeSubscriptionText(body string) (string, error) {
+// YAML rejects JSON's escaped UTF-16 pairs. Decode pairs only, without a
+// map round trip that could lose duplicate keys, integer precision or order.
+var jsonPair = regexp.MustCompile(`\\\\|\\u[dD][89aAbB][a-fA-F0-9]{2}\\u[dD][c-fC-F][a-fA-F0-9]{2}`)
+
+func expandJSONPairs(body string) string {
+	if !strings.Contains(body, "\\u") || !json.Valid([]byte(body)) {
+		return body
+	}
+	return jsonPair.ReplaceAllStringFunc(body, func(match string) string {
+		if len(match) == 2 {
+			return match
+		}
+		hi, _ := strconv.ParseUint(match[2:6], 16, 16)
+		lo, _ := strconv.ParseUint(match[8:], 16, 16)
+		return string(utf16.DecodeRune(rune(hi), rune(lo)))
+	})
+}
+
+func normalizeSubscriptionText(body string, downloaded bool) (string, error) {
 	body = strings.TrimPrefix(body, "\uFEFF")
+	body = expandJSONPairs(body)
 	trimmed := strings.TrimSpace(body)
 	if trimmed == "" {
 		return "", errSubscriptionEmpty
@@ -96,6 +120,15 @@ func normalizeSubscriptionText(body string) (string, error) {
 			return "", errSubscriptionInvalid
 		}
 		if len(shape.Proxies)+len(shape.Providers) == 0 {
+			if !downloaded {
+				var local struct {
+					Rules  []string         `yaml:"rules"`
+					Groups []map[string]any `yaml:"proxy-groups"`
+				}
+				if root.Decode(&local) == nil && len(local.Rules)+len(local.Groups) > 0 {
+					return body, nil
+				}
+			}
 			// An empty profile is different from an API's error object.
 			for i := 0; i < len(root.Content); i += 2 {
 				key := root.Content[i].Value
@@ -104,6 +137,11 @@ func normalizeSubscriptionText(body string) (string, error) {
 				}
 			}
 			return "", errSubscriptionFormat
+		}
+		// Only prune unreferenced nodes in a standalone list. A complete
+		// profile must pass validation intact, including group references.
+		if len(root.Content) == 2 && root.Content[0].Value == "proxies" {
+			return normalizeNodeList(shape.Proxies, body)
 		}
 		return body, nil
 	case yaml.SequenceNode:
@@ -121,14 +159,7 @@ func normalizeSubscriptionText(body string) (string, error) {
 		if root.Decode(&proxies) != nil {
 			return "", errSubscriptionInvalid
 		}
-		for _, proxy := range proxies {
-			name, _ := proxy["name"].(string)
-			kind, _ := proxy["type"].(string)
-			if strings.TrimSpace(name) == "" || strings.TrimSpace(kind) == "" {
-				return "", errSubscriptionInvalid
-			}
-		}
-		return marshalSubscriptionNodes(proxies)
+		return normalizeNodeList(proxies, "")
 	default:
 		return "", errSubscriptionFormat
 	}
@@ -176,6 +207,12 @@ func normalizeShareLinks(lines []string) (string, error) {
 	var links strings.Builder
 	for _, line := range lines {
 		link := strings.TrimSpace(line)
+		if link == "" || strings.HasPrefix(link, "#") {
+			continue
+		}
+		if !isShareLine(link) || strings.ContainsAny(link, "\r\n") {
+			return "", errSubscriptionFormat
+		}
 		scheme := shareScheme(link)
 		if scheme == "" {
 			continue
@@ -233,7 +270,52 @@ func normalizeShareLinks(lines []string) (string, error) {
 	if len(usable) == 0 {
 		return "", errSubscriptionInvalid
 	}
+	return normalizeNodeList(usable, "")
+}
+
+func normalizeNodeList(proxies []map[string]any, original string) (string, error) {
+	usable := proxies[:0]
+	for _, p := range proxies {
+		if usableNode(p) {
+			usable = append(usable, p)
+		}
+	}
+	if len(usable) == 0 {
+		return "", errSubscriptionInvalid
+	}
+	if len(usable) == len(proxies) && original != "" {
+		return original, nil
+	}
 	return marshalSubscriptionNodes(usable)
+}
+
+func usableNode(p map[string]any) (ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	name, _ := p["name"].(string)
+	if strings.TrimSpace(name) == "" {
+		return false
+	}
+	switch p["type"] {
+	case "socks5", "http", "ss", "ssr", "vmess", "vless", "trojan", "tuic", "anytls":
+		server, _ := p["server"].(string)
+		if strings.TrimSpace(server) == "" {
+			return false
+		}
+		port, err := strconv.ParseUint(fmt.Sprint(p["port"]), 10, 16)
+		if err != nil || port == 0 {
+			return false
+		}
+	}
+	proxy, err := adapter.ParseProxy(p, adapter.WithTunnelForAPI(tunnel.Tunnel))
+	if err != nil {
+		return false
+	}
+	_ = proxy.Close()
+	return true
 }
 
 func marshalSubscriptionNodes(proxies []map[string]any) (string, error) {

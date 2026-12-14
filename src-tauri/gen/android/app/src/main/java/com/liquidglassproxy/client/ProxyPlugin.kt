@@ -22,6 +22,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import mobilecore.Mobilecore
 import org.json.JSONArray
 
 @TauriPlugin(permissions = [
@@ -179,12 +180,12 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     @Command
     fun requestLog(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
-        invoke.resolve(JSObject(ConcordLogs.snapshot(args.getString("kind"), args.getLong("revision")).toString()))
+        invoke.resolve(JSObject(Mobilecore.requestLog(args.getString("kind"), args.getLong("revision"))))
     }
 
     @Command
     fun clearRequestLog(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        ConcordLogs.clear(invoke.getArgs().getString("kind"))
+        Mobilecore.clearRequestLog(invoke.getArgs().getString("kind"))
         invoke.resolve(JSObject())
     }
 
@@ -341,20 +342,20 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     @Command
     fun startDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
-        val timeout = NetworkSettings.read(app).getInt("timeout")
-        val id = beginDelayTest(args.getString("group"), args.getString("name"), timeout)
+        Mobilecore.setDelayTimeout(NetworkSettings.read(app).getInt("timeout").toLong())
+        val id = beginDelayTest(args.getString("group"), args.getString("name"))
         invoke.resolve(JSObject().put("id", id))
     }
 
     @Command
     fun delayResults(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        invoke.resolve(JSObject(ConcordTests.progress(invoke.getArgs().getString("id")).toString()))
+        invoke.resolve(JSObject(Mobilecore.delayResults(invoke.getArgs().getString("id"))))
     }
 
     @Command
     fun cancelDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val id = invoke.getArgs().getString("id")
-        if (id.isNotEmpty()) ConcordTests.cancel(id)
+        if (id.isNotEmpty()) Mobilecore.cancelDelayTest(id)
         invoke.resolve(JSObject())
     }
 

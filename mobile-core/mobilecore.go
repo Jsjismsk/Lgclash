@@ -99,6 +99,12 @@ func validate(yaml, home string, opts networkOptions) (string, error) {
 
 // Start borrows the VpnService descriptor. The caller retains ownership.
 func Start(yaml, home string, fd int64, protector Protector, mode string) (err error) {
+	return StartWithSelections(yaml, home, fd, protector, mode, "")
+}
+
+// StartWithSelections restores selected nodes after providers have loaded
+// and before a TUN or HTTP proxy is allowed to handle the first request.
+func StartWithSelections(yaml, home string, fd int64, protector Protector, mode, selections string) (err error) {
 	mu.Lock()
 	defer mu.Unlock()
 	if active != nil {
@@ -110,6 +116,10 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 	}
 	if fd < 0 || fd > 1<<31-1 || protector == nil {
 		return errors.New("VPN 接口不可用")
+	}
+	var saved map[string]string
+	if selections != "" && json.Unmarshal([]byte(selections), &saved) != nil {
+		return errors.New("无法读取已选节点")
 	}
 	reserved := systemProxy != nil
 	if err := reserveProxyLocked(); err != nil {
@@ -143,6 +153,15 @@ func Start(yaml, home string, fd int64, protector Protector, mode string) (err e
 	for _, p := range cfg.RuleProviders {
 		if p.Count() == 0 {
 			return errors.New("规则提供器为空或下载失败")
+		}
+	}
+	for group, name := range saved {
+		if proxy := cfg.Proxies[group]; proxy != nil {
+			if selector, ok := proxy.Adapter().(*outboundgroup.Selector); ok && !selector.Hidden() {
+				// A refresh can have removed the selected node. In that case
+				// keep the new profile's default instead of a stale selection.
+				_ = selector.Set(name)
+			}
 		}
 	}
 	statistic.DefaultManager.ResetStatistic()

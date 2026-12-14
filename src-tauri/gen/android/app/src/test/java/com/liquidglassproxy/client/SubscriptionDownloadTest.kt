@@ -36,6 +36,8 @@ class SubscriptionDownloadTest {
         assertEquals(sample, decodeSubscriptionText(utf16, "text/html; charset=utf-8"))
         assertEquals(sample, decodeSubscriptionText(gb, "text/plain; Charset=\"GB18030\""))
         assertEquals(sample, decodeSubscriptionText(sample.toByteArray(), "text/plain; charset=unknown"))
+        assertEquals(sample, decodeSubscriptionText(sample.toByteArray(), "text/plain; charset=ISO-8859-1"))
+        assertEquals(sample, decodeSubscriptionText(sample.toByteArray(Charsets.UTF_16BE), "text/plain; charset=UTF-16BE"))
     }
 
     @Test
@@ -56,6 +58,13 @@ class SubscriptionDownloadTest {
         assertThrows(CharacterCodingException::class.java) {
             decodeSubscriptionText(byteArrayOf(0xc3.toByte(), 0x00), "text/plain; charset=utf-8")
         }
+    }
+
+    @Test
+    fun mapsOnlyPublicSubscriptionErrors() {
+        assertEquals("订阅服务器返回 HTTP 206，请检查链接和订阅状态。", subscriptionDownloadMessage("subscription:http:206"))
+        assertEquals("连接订阅服务器超时，请稍后重试或切换网络。", subscriptionDownloadMessage("subscription:timeout"))
+        assertEquals("下载失败，请检查网络和订阅链接。", subscriptionDownloadMessage("subscription:http:403?token=secret"))
     }
 
     private fun gzip(bytes: ByteArray): ByteArray {

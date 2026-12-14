@@ -261,7 +261,7 @@ function TrafficControls({ value, update, saved, ...menu }: AdvancedEditor) {
       set={next => update({ systemProxy: next, proxyPort: !next && invalid ? saved.proxyPort : proxyPort })} />
     <p className="hint" role="status">{trafficHint(value)}</p>
     <Accordion type="multiple" className="grid gap-3">
-      {tunEnabled && <Category title={t("TUN 配置", "TUN settings")} summary="Concord">
+      {tunEnabled && <Category title={t("TUN 配置", "TUN settings")} summary="Mihomo">
         <OptionList {...menu} label={t("拥塞控制", "Congestion control")} value={value.congestionControl || "default"}
           choices={[["default", t("默认", "Default")], ["cubic", "CUBIC"], ["reno", "Reno"], ["bbr", "BBR"], ["bbr3", "BBR3"]]}
           set={next => update({ congestionControl: next === "default" ? "" : next as NetworkSettings["congestionControl"] })} />

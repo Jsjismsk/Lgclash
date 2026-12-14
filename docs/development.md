@@ -1,10 +1,10 @@
 # Android 开发与验证
 
-面向 Android ARM64，使用 Tauri 2、React 19、Vite、Tailwind CSS v4 和 Liquid Glass UI。Android 前台服务负责 VPN，Rust Concord 内核负责分流。当前浏览器和桌面端可以预览界面，代理能力只在 Android 应用中启用。
+面向 Android ARM64，使用 Tauri 2、React 19、Vite、Tailwind CSS v4 和 Liquid Glass UI。Android 前台服务负责 VPN，Mihomo Go 内核负责分流。macOS 客户端的构建与测试见 [Apple 版说明](../apple/README.md)。
 
 ## 在 macOS 构建
 
-使用 mise 安装项目工具。构建 Concord 需要 CMake，可执行 `brew install cmake`。Android SDK 需包含 Platform 37、Build Tools 37、Platform Tools 和 NDK 29.0.14206865。当前工作区已生成 Android 工程，原生代码位于 `src-tauri/gen/android/app/src/main`，请保留该目录。
+使用 mise 安装项目工具。Android SDK 需包含 Platform 37、Build Tools 37、Platform Tools 和 NDK 29.0.14206865。当前工作区已生成 Android 工程，原生代码位于 `src-tauri/gen/android/app/src/main`，请保留该目录。
 
 ```sh
 mise install
@@ -15,7 +15,7 @@ export NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
 mise exec -- pnpm android:apk
 ```
 
-这会生成 Concord 动态库、JNI 桥和配置辅助 AAR，随后构建 ARM64 调试 APK。签名使用本机的 Android 调试密钥。连接测试设备后安装。
+这会通过 gomobile 生成包含 Mihomo 的 AAR，随后构建 ARM64 调试 APK。签名使用本机的 Android 调试密钥。连接测试设备后安装。
 
 ```sh
 "$ANDROID_HOME/platform-tools/adb" install -r src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
@@ -35,18 +35,16 @@ mise exec -- pnpm android:release
 
 - `mise exec -- pnpm dev` 在 <http://localhost:1420> 预览四个页面。
 - `mise exec -- pnpm build` 检查前端类型并构建静态资源。
-- `mise exec -- pnpm test:core` 运行 Go 竞态测试，覆盖订阅识别、配置适配、资源下载和保留的 Mihomo 行为回归。Concord 分流需另用 Android 测试。
-- `mise exec -- pnpm android:core` 构建配置辅助 AAR、Concord 和 JNI 桥。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
+- `mise exec -- pnpm test:core` 运行 Go 竞态测试，覆盖订阅识别、配置适配、资源下载、Mihomo 转发与连接回滚。
+- `mise exec -- pnpm android:core` 构建包含 Mihomo 的 AAR。随后运行 `mise exec -- pnpm tauri android dev` 进行设备调试。
 
 ### Android 内核与 JNI
 
-[构建脚本](../scripts/build-concord-android.sh) 检查 Concord 提交 `b7828ab388e230a3cb85219d937a35a52be93cb7`，使用锁定的 Cargo 依赖编译 `libconcord.so`，再编译 C JNI 桥。两个 ARM64 动态库进入 Android 的 `jniLibs/arm64-v8a`，脚本检查 ELF LOAD 段满足 16 KiB 对齐。源码默认缓存在 `${XDG_CACHE_HOME:-$HOME/.cache}/lgclash/concord`，可通过 `LGCLASH_CONCORD_CACHE` 指定缓存目录，也可用 `LGCLASH_CONCORD_SOURCE` 提供同一提交的干净工作树。
-
-[ConcordHost](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/ConcordHost.kt) 通过 C ABI 发送 JSON-RPC，独立会话接收流量、连接和 DNS 事件。Android 负责创建 VPN 接口、路由和应用访问控制，再将文件描述符副本交由 Concord 接管。兼容性 AAR 只绑定配置转换、选项、网络计划与资源辅助函数。可选的 Tailscale 动态库未随 APK 打包。
+[内核构建脚本](../mobile-core/build-android.sh) 通过 gomobile 把 Mihomo v1.19.35 和应用的 Go 适配层打包为 `mobilecore.aar`。模块校验和及日志补丁由 [prepare-overlay.sh](../mobile-core/prepare-overlay.sh) 检查。Android 负责 VpnService、路由与应用分流，内核使用 VPN 文件描述符转发数据，并通过 `protect` 排除外连 socket。
 
 请求页从 Android 10 起支持来源应用图标。用独立测试应用在 VPN 内发起 TCP、UDP、系统代查和本机 DNS 监听请求，检查名称、包名、UID 和图标。系统、共享或不可见应用保留可用的 UID 和连接地址。切换应用、暂停刷新、清空或覆盖旧记录时，晚到的结果只能更新同一条记录。
 
-验证 DNS 历史时，用本地 DNS 服务返回不同应答，检查打开日志时还能看到当时的地址。对来源应用的关联由 Concord 提供的查询 ID 和 Android 的连接 UID 决定。多个 UID 对应同一查询时应用归属未知。Fake-IP、IPv6 和系统 DNS 的实时行为需用运行 Concord 的 Android 验证。Go 的 [dns_log_test.go](../mobile-core/dns_log_test.go) 和 [vpn_fakeip_test.go](../mobile-core/vpn_fakeip_test.go) 仍保留旧版内核的回归用例。
+验证 DNS 历史时，用本地 DNS 服务返回不同应答，检查打开日志时还能看到当时的地址。来源应用关联使用内核记录的查询信息和 Android 连接 UID。多个 UID 对应同一查询时应用归属未知。Fake-IP、IPv6 和系统 DNS 的实时行为需用运行 Mihomo 的 Android 验证。Go 的 [dns_log_test.go](../mobile-core/dns_log_test.go) 和 [vpn_fakeip_test.go](../mobile-core/vpn_fakeip_test.go) 覆盖当前内核的日志和 Fake-IP 回归。
 
 备份格式使用 PBKDF2-HMAC-SHA256 派生密钥和 AES-256-GCM，文件头参与认证。恢复时先验证候选配置并写入临时目录，最后提交配置索引。明文负载上限为 16 MiB，最多 64 份配置。请使用临时空设备验证恢复、取消、密码错误及文件损坏。备份的 JVM 单元测试位于 `src-tauri/gen/android/app/src/test`。
 
@@ -92,7 +90,7 @@ Android 清单显式启用[窗口硬件加速](https://developer.android.com/dev
 
 启动滑块静置时只在文字上缓慢扫光。检查拖动流畅度时应分别记录短拖回弹和滑到底确认的帧间隔。切换代理模式时滑块或断开按钮应保持原亮度，选节点时观察「测试延迟」，同步一份配置时观察其他配置行。点「更多」后当前配置名应始终可见。
 
-[Concord 源码与许可证](https://github.com/concord-net/concord/tree/b7828ab388e230a3cb85219d937a35a52be93cb7) · [Mihomo 兼容代码的来源](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) · [Tauri Android 环境配置](https://v2.tauri.app/start/prerequisites/#android)
+[Mihomo 源码与许可证](https://github.com/MetaCubeX/mihomo/tree/v1.19.35) · [Tauri Android 环境配置](https://v2.tauri.app/start/prerequisites/#android)
 
 ## 主题与背景
 
@@ -118,12 +116,12 @@ python3 scripts/subset-font.py kai /path/to/LXGWWenKai-Regular.ttf
 
 ## 管理配置
 
-- 订阅下载依次尝试 `mihomo/1.19.35`、`Clash.Meta` 和 `Clash`。格式或原始配置校验失败时可以换 UA 重试。接受 HTTPS 跳转、gzip／zlib、本地解码的 UTF-8／UTF-16 和可识别的响应编码。确认内容是配置或节点列表后，合并应用设置并交给 Concord 校验。单次同步失败会保留原记录及当前连接。
-- 兼容路径参考了 FlClash 的 YAML 校验与节点转换，以及 Clash Verge Rev 的格式识别和流量元数据处理。 [FlClash 校验与转换](https://github.com/concord-net/FlClash/blob/3a209900f81149df978c3daa5052bc05b38975d1/lib/core/controller.dart#L86-L115) · [Clash Verge Rev 订阅识别](https://github.com/clash-verge-rev/clash-verge-rev/blob/56cae8e98621e87ea6c37953521162d9b1414790/crates/clash-verge-subscription/src/lib.rs#L27-L68)
+- 订阅下载使用固定的 `mihomo/1.19.35`，含跳转的下载总时限为 20 秒。未启动时走系统网络，运行中通过 Mihomo 内部分流连接。接受 HTTPS 跳转、gzip／zlib、本地解码的 UTF-8／UTF-16 和可识别的响应编码。确认内容是配置或节点列表后，合并应用设置并交给 Mihomo 校验。单次同步失败会保留原记录及当前连接。
+- 兼容路径参考了 FlClash 的 YAML 校验与节点转换，以及 Clash Verge Rev 的格式识别和流量元数据处理。 [FlClash 校验与转换](https://github.com/concord-net/FlClash/blob/deba70d80d2af509171f9c6465de9d14719f0399/lib/core/controller.dart#L86-L115) · [Clash Verge Rev 订阅识别](https://github.com/clash-verge-rev/clash-verge-rev/blob/56cae8e98621e87ea6c37953521162d9b1414790/crates/clash-verge-subscription/src/lib.rs#L27-L68)
 
 - 可以保存多份订阅。新增后自动启用，重复添加同一链接会更新并启用对应配置。自定义名称写入原来的 `name` 字段，留空时优先沿用原名，新配置使用订阅域名。名称不参与 ID、URL 和文件目录的匹配。剪贴板只在用户点击「粘贴」时读取。
 - 导入和同步时，[SubscriptionInfo](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/SubscriptionInfo.kt) 读取本次请求中最后一个 `Subscription-Userinfo` 响应头。按总量扣除上传和下载计算剩余百分比，接受秒或毫秒格式的 `expire`，只显示 2000 至 2099 年的到期时间。上述两项独立解析，成功同步后缺失的字段会清除，失败时保留上次的数据。[CometDial](../src/components/CometDial.tsx) 显示根据服务商数据算出的余量，与本机流量统计相互独立。
-- 运行中通过 Concord 的只读校验和检查接口读取候选配置，校验通过后以原前台服务重建连接，启动失败时恢复原配置并尝试重新连接。点每一行的同步按钮单独更新，点顶部同步按钮更新全部。每份配置下载和校验成功后才替换本地副本。更新失败会保留原配置。
+- 运行中通过独立的应用私有校验进程加载候选配置，校验通过后以原前台服务重建连接，启动失败时恢复原配置并尝试重新连接。点每一行的同步按钮单独更新，点顶部同步按钮更新全部。每份配置下载和校验成功后才替换本地副本。更新失败会保留原配置。
 - 行尾菜单提供「配置覆写」「查看原文」和「删除配置」。删除当前配置后自动启用列表中的第一份，删完最后一份后隐藏代理页。配置和订阅链接保存在应用私有的 `noBackupFilesDir`，未额外加密。原文可能含密钥，请勿分享。
 - 策略组按 YAML 顺序显示。配置中的 HTTPS 图标会在显示相应组时按需加载，加载失败或未指定时显示组类型图标。
 
@@ -136,6 +134,6 @@ python3 scripts/subset-font.py kai /path/to/LXGWWenKai-Regular.ttf
 
 ## 统一延迟
 
-在「代理」展开策略组后点「测试延迟」可测试组内的可用选项，点节点右侧波形或毫秒数可单独测试。Concord 延迟测试目标为 `https://www.gstatic.com/generate_204`，单节点默认超时 5 秒，可在高级配置中改为 3、10 或 15 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
+在「代理」展开策略组后点「测试延迟」可测试组内的可用选项，点节点右侧波形或毫秒数可单独测试。Mihomo 延迟测试目标为 `https://www.gstatic.com/generate_204`，单节点默认超时 5 秒，可在高级配置中改为 3、10 或 15 秒，最多同时测试 8 个。结果按完成顺序更新，停止时保留已返回的结果。未启动 VPN 时可测试本地配置中的节点，远程提供器的节点请在启动代理后测试。
 
-VPN 使用单个 TUN，按配置决定是否同时接管 IPv6。内置两套 GeoSite 和 GeoIP 数据库，可在资源页离线切换。资源页在线更新使用 Concord 的专用回环出口。测试时可将普通规则设为 `MATCH,DIRECT`，核对数据库、校验和与重定向均经过指定节点，并验证断开时没有直连。订阅导入、订阅同步和配置指定的远程提供器使用各自的下载流程。详见 [内核说明](../mobile-core/README.md)。
+VPN 使用单个 TUN，按配置决定是否同时接管 IPv6。内置两套 GeoSite 和 GeoIP 数据库，可在资源页离线切换。资源页在线更新使用 Mihomo 当前选中的代理节点。测试时可将普通规则设为 `MATCH,DIRECT`，核对数据库、校验和与重定向均经过指定节点，并验证断开时没有直连。订阅导入、订阅同步和配置指定的远程提供器使用各自的下载流程。详见 [内核说明](../mobile-core/README.md)。

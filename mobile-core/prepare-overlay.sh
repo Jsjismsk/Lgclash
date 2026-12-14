@@ -54,6 +54,8 @@ if [[ "$(shasum -a 256 < "$tools/service.go" | cut -d' ' -f1)" != eae96d61e87c4b
 fi
 printf '{"Replace":{"%s":"%s","%s":"%s","%s":"%s"}}\n' "$executor" "$tools/executor.go" "$tunnel" "$tools/tunnel.go" "$service" "$tools/service.go" > "$tools/overlay.json"
 tags=with_gvisor,mihomo_overlay
+version="$(go list -m -f '{{.Version}}' "$module")"
+version_flags="-X $module/constant.Version=$version"
 
 mkdir "$tools/core"
 cp go.mod go.sum ./*.go "$tools/core/"

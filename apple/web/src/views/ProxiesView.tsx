@@ -28,7 +28,7 @@ const readProxies = () => runtime.proxies();
 
 function typeKey(type: string) { return type.toLowerCase().replace(/-/g, ""); }
 
-// Follow the choices reported by Concord. A load balancer has no single exit.
+// Follow the choices reported by Mihomo. A load balancer has no single exit.
 function globalSelection(nodes: Record<string, ProxyEntry>) {
   const path = new Set<string>();
   let name: string | undefined = "GLOBAL";
@@ -166,7 +166,7 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
                 })}
               </ul>
             ) : !group.pendingMembers && <p className="apple-view-note">{t("此策略组当前没有匹配的节点。", "This group has no matching nodes.")}</p>}
-            {group.pendingMembers && <p className="apple-view-note">{t("连接后由内核加载剩余的节点和筛选条件。", "Concord resolves remaining nodes and filters after connection.")}</p>}
+            {group.pendingMembers && <p className="apple-view-note">{t("连接后由内核加载剩余的节点和筛选条件。", "Mihomo resolves remaining nodes and filters after connection.")}</p>}
             <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + perPage)} />
           </ViewEffect>
         </CardContent>
@@ -233,7 +233,7 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
       </div>
       <ViewError message={error} />
       {global && live && !error && <p className="apple-view-note wrap-anywhere" role="status">
-        {!liveNodes.GLOBAL?.all ? t("内核未返回 GLOBAL 策略组，无法确认全局出口。", "Concord did not return the GLOBAL group. The global route is unknown.") : (
+        {!liveNodes.GLOBAL?.all ? t("内核未返回 GLOBAL 策略组，无法确认全局出口。", "Mihomo did not return the GLOBAL group. The global route is unknown.") : (
           <>
             <strong className="text-foreground">{path.join(" → ")}</strong>
             {" · "}

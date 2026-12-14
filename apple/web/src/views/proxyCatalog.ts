@@ -38,7 +38,7 @@ const builtins = [
 ] as const;
 
 // Literal alternatives, anchors and case flags cover common country filters.
-// Leave the kernel's full regex dialect to Concord, avoiding unbounded regex
+// Leave the kernel's full regex dialect to Mihomo, avoiding unbounded regex
 // evaluation on the WebView thread and incorrect offline group membership.
 function offlineMatcher(pattern: unknown) {
   if (typeof pattern !== "string" || !pattern.trim()) return undefined;

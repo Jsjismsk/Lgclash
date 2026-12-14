@@ -146,7 +146,10 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
         case "rules": return try await runtime.rules()
         case "logs": return runtime.logs()
-        case "fetchProfile": return try await downloadSubscription(string("url"), ageSecretKey: args["ageSecretKey"] as? String)
+        case "fetchProfile":
+            let snapshot = runtime.status
+            return try await downloadSubscription(string("url"), ageSecretKey: args["ageSecretKey"] as? String,
+                                                  mixedPort: snapshot["running"] as? Bool == true ? snapshot["mixedPort"] as? Int : nil)
         case "normalizeProfile":
             return try await normalizeSubscription(string("content"), encoding: args["encoding"] as? String,
                                                    ageSecretKey: args["ageSecretKey"] as? String)

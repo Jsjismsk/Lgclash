@@ -1,6 +1,6 @@
 # Android 和 macOS 的发布管理
 
-建议继续使用 [Jsjismsk/Lgclash](https://github.com/Jsjismsk/Lgclash) 的一个仓库和一个 `main`。Android 与 macOS 各自升级版本、构建、签名和发布。双方继续共用 Concord 修订、配置处理代码、地理数据、图标和主题素材。
+建议继续使用 [Jsjismsk/Lgclash](https://github.com/Jsjismsk/Lgclash) 的一个仓库和一个 `main`。Android 与 macOS 各自升级版本、构建、签名和发布。双方继续共用 Mihomo 模块版本、配置处理代码、地理数据、图标和主题素材。
 
 | 平台 | 代码与构建入口 | Git 标签 | GitHub Release 产物 |
 | --- | --- | --- | --- |

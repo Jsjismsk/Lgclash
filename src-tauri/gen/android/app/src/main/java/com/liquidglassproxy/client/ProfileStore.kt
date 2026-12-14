@@ -35,7 +35,7 @@ private data class Profile(
         .putOpt("remainingPercent", subscription.remainingPercent).putOpt("expiresAt", subscription.expiresAt)
 
     fun groupsFile(root: File) = AtomicFile(File(File(root, folder),
-        if (overrideRevision == 0L) "groups.json" else "groups-$overrideRevision.json"))
+        "mihomo-groups-$overrideRevision.json"))
 
     fun record(): JSONObject = summary().put("folder", folder)
         .put("source", source).put("selections", selections).put("overrides", overrides)
@@ -65,14 +65,16 @@ internal class ProfileStore(context: Context) {
     private val pointer = AtomicFile(File(root, "current.json"))
     private var entries = emptyList<Profile>()
     private var current: Profile? = null
-    private var legacyCache: String? = null
     private var editing = false
+    private var liveValidation = false
     private var stagedNetwork: JSONObject? = null
     private var validated: Profile? = null
     var mode: String = "rule"
         private set
     val profile: JSONObject?
         get() = current?.summary()
+    private val active: File?
+        get() = current?.let { File(root, it.folder) }
     private val selections: JSONObject
         get() = current?.selections ?: JSONObject()
 
@@ -90,7 +92,6 @@ internal class ProfileStore(context: Context) {
         } else if (index.has("profile")) {
             val legacy = Profile.read(index)
             persist(listOf(legacy), legacy)
-            legacyCache = legacy.folder
         }
         val retained = entries.mapTo(mutableSetOf()) { it.folder }
         root.listFiles()?.filter { it.isDirectory && it.name !in retained }?.forEach { it.deleteRecursively() }
@@ -104,13 +105,13 @@ internal class ProfileStore(context: Context) {
         val previous = entries
         val selected = current
         val oldMode = mode
-        val oldCache = legacyCache
         editing = true
+        liveValidation = live
         try {
             val result = change()
             val network = stagedNetwork
             if (network != null || current !== selected) {
-                if (current !== validated) validateCurrent()
+                if (current !== validated) validateCurrent(live)
                 if (live) restart()
             }
             val commit = {
@@ -124,11 +125,11 @@ internal class ProfileStore(context: Context) {
             entries = previous
             current = selected
             mode = oldMode
-            legacyCache = oldCache
             discard(failed, previous)
             throw e
         } finally {
             editing = false
+            liveValidation = false
             stagedNetwork = null
             validated = null
         }
@@ -152,19 +153,27 @@ internal class ProfileStore(context: Context) {
         stagedNetwork = NetworkSettings.validate(input)
     }
 
-    fun validateCurrent() {
+    fun validateCurrent(live: Boolean) {
         val item = current ?: return
+        val home = File(root, "${item.folder}/core")
+        installGeoData(home)
         try {
-            validate(readSource(item.id), options(item))
+            validate(readSource(item.id), home, options(item), live)
         } catch (_: Exception) {
             throw ProxyError("当前配置与网络设置或分流资源不兼容。")
         }
     }
 
-    private fun validate(yaml: String, options: String? = null): String =
-        ConcordEngine.validate(yaml, options)
+    private fun validate(yaml: String, home: File, options: String? = null, live: Boolean = liveValidation): String =
+        when {
+            live -> validateWhileConnected(app, home, options)
+            options == null -> Mobilecore.validate(yaml, home.absolutePath)
+            else -> Mobilecore.validateNetwork(yaml, home.absolutePath, options)
+        }
 
     fun list(): JSONArray = JSONArray(entries.map { it.summary() })
+
+    fun resourceHome(): File? = active?.let { File(it, "core") }
 
     // This private snapshot is passed only to the Android backup writer.
     // Neither subscription URLs nor YAML are sent back in the restore preview.
@@ -223,7 +232,6 @@ internal class ProfileStore(context: Context) {
             staged.forEach { it.deleteRecursively() }
             throw e
         }
-        legacyCache = null
     }
 
     private fun JSONObject.requiredString(key: String) = get(key) as String
@@ -241,8 +249,7 @@ internal class ProfileStore(context: Context) {
     }
 
     private fun options(item: Profile, network: JSONObject = networkSettings()) =
-        JSONObject(network.toString()).put("overrides", item.overrides)
-            .put("concordProfileID", item.id).toString()
+        JSONObject(network.toString()).put("overrides", item.overrides).toString()
 
     fun activeDnsEnabled(): Boolean? {
         val item = current ?: return null
@@ -272,8 +279,10 @@ internal class ProfileStore(context: Context) {
             overrides = fields.takeUnless { defaults.keys().asSequence().all { key -> fields.get(key) == defaults.get(key) } },
             overrideRevision = item.overrideRevision + 1
         )
+        val home = File(root, "${item.folder}/core")
+        installGeoData(home)
         val groups = try {
-            validate(readSource(id), options(next))
+            validate(readSource(id), home, options(next))
         } catch (_: Exception) {
             throw ProxyError("覆写无效，请检查 YAML、规则、DNS 和 MTU。仅支持路由相关配置。")
         }
@@ -339,7 +348,6 @@ internal class ProfileStore(context: Context) {
                     previous?.overrideRevision ?: 0, subscription
                 )
                 try {
-                    check(candidate.mkdir())
                     saveValidated(item, yaml, NetworkSettings.read(app))
                 } catch (error: Exception) {
                     candidate.deleteRecursively()
@@ -371,14 +379,17 @@ internal class ProfileStore(context: Context) {
 
     private fun saveValidated(item: Profile, yaml: String, network: JSONObject) {
         val folder = File(root, item.folder)
+        val home = File(folder, "core")
+        check(home.mkdirs())
+        installGeoData(home)
         File(folder, "config.yaml").writeText(yaml)
         try {
-            validate(yaml)
+            validate(yaml, home)
         } catch (_: Exception) {
             throw SubscriptionValidationError()
         }
         val effective = try {
-            validate(yaml, options(item, network))
+            validate(yaml, home, options(item, network))
         } catch (_: Exception) {
             throw ProxyError("更新后的配置与覆写不兼容，已保留原配置。")
         }
@@ -400,38 +411,22 @@ internal class ProfileStore(context: Context) {
         persist(entries.map { if (it.id == item.id) selected else it }, selected)
     }
 
-    // Upgrade legacy cached selectors once. Provider-backed options from a
-    // previous live session may not yet exist in an offline validation.
+    // Cached groups from another engine can lack dynamically included
+    // nodes or report a different default. Rebuild once from the saved YAML.
     private fun cachedGroups(item: Profile): JSONArray {
         val folder = File(root, item.folder)
         val cache = item.groupsFile(root)
-        val old = try {
-            JSONArray(cache.readFully().toString(Charsets.UTF_8))
+        try {
+            return JSONArray(cache.readFully().toString(Charsets.UTF_8))
         } catch (_: Exception) {
-            null
+            // Missing or unreadable cache. Keep the actual profile intact.
         }
-        if (old != null && folder.name != legacyCache &&
-            (old.length() == 0 || old.getJSONObject(0).has("selectable"))) return old
-        legacyCache = null
         val groups = try {
-            JSONArray(validate(readSource(item.id), options(item)))
+            val home = File(folder, "core")
+            installGeoData(home)
+            JSONArray(Mobilecore.validateNetwork(readSource(item.id), home.absolutePath, options(item)))
         } catch (_: Exception) {
-            return old ?: throw ProxyError("无法读取策略组，请更新配置。")
-        }
-        if (old != null) {
-            val saved = (0 until old.length()).map { old.getJSONObject(it) }.associateBy { it.getString("name") }
-            for (i in 0 until groups.length()) {
-                val group = groups.getJSONObject(i)
-                val before = saved[group.getString("name")] ?: continue
-                val options = before.getJSONArray("options")
-                val count = group.getJSONArray("options").length()
-                if (group.getBoolean("selectable") && options.length() > count) {
-                    val names = (0 until options.length()).map { options.getString(it) }.distinct()
-                    if (names.size > count) {
-                        group.put("options", JSONArray(names)).put("selected", before.optString("selected"))
-                    }
-                }
-            }
+            throw ProxyError("无法读取策略组，请更新配置。")
         }
         try {
             cache.replace(groups.toString())
@@ -454,34 +449,52 @@ internal class ProfileStore(context: Context) {
         return items
     }
 
-    fun testDelay(group: String, name: String, timeout: Int): String {
-        val item = current ?: throw ProxyError("请先导入配置。")
-        ConcordEngine.applyForDelay(app, readSource(item.id), options(item), selections, timeout)
-        return ConcordTests.start(group, name, timeout)
+    fun testDelay(group: String, name: String): String {
+        val folder = active ?: throw ProxyError("请先导入配置。")
+        installGeoData(File(folder, "core"))
+        Mobilecore.configureNetwork(options(checkNotNull(current)))
+        return Mobilecore.startDelayTest(
+            File(folder, "config.yaml").readText(),
+            File(folder, "core").absolutePath,
+            group, name, selections.toString()
+        )
     }
 
-    fun start(
-        service: android.net.VpnService,
-        network: JSONObject,
-        establish: (JSONObject) -> android.os.ParcelFileDescriptor
-    ) {
+    fun start(network: JSONObject, protector: mobilecore.Protector, establish: (JSONObject) -> Int) {
         val item = current ?: throw ProxyError("请先导入配置。")
+        val home = File(root, "${item.folder}/core")
+        installGeoData(home)
         val yaml = readSource(item.id)
         val settings = options(item, network)
         val plan = try {
+            Mobilecore.configureNetwork(settings)
             JSONObject(Mobilecore.networkPlan(yaml, settings))
         } catch (_: Exception) {
             throw ProxyError("无法读取网络配置，请检查配置覆写。")
         }
-        ConcordEngine.start(app, service, yaml, settings, network, mode, selections, plan) { establish(plan) }
-        val groups = ConcordEngine.groups().toString()
+        if (plan.getBoolean("systemProxy")) {
+            // Own the loopback port before Android publishes it to apps.
+            // ProxyRuntime calls stop even if establishing the interface fails.
+            try {
+                Mobilecore.reserveProxy()
+            } catch (_: Exception) {
+                throw ProxyError("无法启动系统代理，请检查端口是否被占用。")
+            }
+        }
+        val fd = establish(plan)
+        Mobilecore.startWithSelections(yaml, home.absolutePath, fd.toLong(), protector, mode, selections.toString())
+        // Remote providers populate their options only after the core starts.
+        // Keep these choices available on the next offline launch.
+        val groups = Mobilecore.groups()
         val cache = item.groupsFile(root)
         try {
-            if (cache.readFully().toString(Charsets.UTF_8) != groups) cache.replace(groups)
+            if (!cache.baseFile.isFile || cache.readFully().toString(Charsets.UTF_8) != groups) cache.replace(groups)
         } catch (_: java.io.IOException) {
-            // The cache is useful offline but not required for the live tunnel.
+            // A failure to update this optional cache should leave the tunnel usable.
         }
     }
+
+    private fun installGeoData(home: File) = ResourceFiles.install(app, home)
 
     private fun persist(next: List<Profile>, selected: Profile?, nextMode: String = mode) {
         if (!editing) writeIndex(next, selected, nextMode)

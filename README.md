@@ -3,11 +3,11 @@
 </h1>
 
 <p align="center">
-  <strong>基于 Concord 的 Android 与 macOS 代理客户端</strong>
+  <strong>基于 Mihomo v1.19.35 的 Android 与 macOS 代理客户端</strong>
 </p>
 <p align="center">
   <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 Android APK</strong></a> ·
-  <a href="https://github.com/Jsjismsk/Lgclash/releases/tag/macos-v0.8.0"><strong>下载 macOS DMG</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases?q=macos-v"><strong>下载 macOS DMG</strong></a> ·
   <a href="#动效演示">动效</a> ·
   <a href="#软件特色">特色</a> ·
   <a href="#使用方法">用法</a> ·
@@ -21,7 +21,7 @@
 | 平台 | 安装包 | 使用说明 |
 | --- | --- | --- |
 | Android ARM64 | [最新 APK](https://github.com/Jsjismsk/Lgclash/releases/latest) | [首次连接](#首次连接) |
-| macOS 13 及以上，Apple 芯片与 Intel | [通用 DMG v0.8.0](https://github.com/Jsjismsk/Lgclash/releases/download/macos-v0.8.0/Lgclash-0.8.0-macOS-universal.dmg) | [安装、网络接管和更新](apple/README.md) |
+| macOS 13 及以上，Apple 芯片与 Intel | [通用 DMG](https://github.com/Jsjismsk/Lgclash/releases?q=macos-v) | [安装、网络接管和更新](apple/README.md) |
 
 两个平台独立发布。GitHub 的 Latest 保留给 Android，Mac 用户请从上表下载或在应用中检查更新。当前 Mac 安装包使用本地签名，未经 Apple 公证。
 
@@ -96,11 +96,13 @@
 ### 首次连接
 
 1. **安装应用**　从 [GitHub Releases](https://github.com/Jsjismsk/Lgclash/releases/latest) 下载以 `android-arm64-v8a.apk` 结尾的安装包。适用于 Android 7.0 及以上的 ARM64 设备。请自备可信的 HTTPS 订阅链接。
-2. **导入订阅**　在「配置」点右上角的「＋」→「从链接添加」，粘贴或输入 HTTPS 订阅链接。可填写配置名称，留空则使用订阅域名。链接支持 Clash／Mihomo 配置、节点提供器、节点数组和常见的纯文本或 Base64 节点列表，解压后的文件上限为 4 MiB。节点协议和规则以 Concord 支持的范围为准。导入成功后，底栏会出现「代理」。
+2. **导入订阅**　在「配置」点右上角的「＋」→「从链接添加」，粘贴或输入 HTTPS 订阅链接。可填写配置名称，留空则使用订阅域名。链接支持 Clash／Mihomo 配置、节点提供器、节点数组和常见的纯文本或 Base64 节点列表，解压后的文件上限为 4 MiB。节点协议和规则以 Mihomo 支持的范围为准。导入成功后，底栏会出现「代理」。
 3. **选择模式和节点**　第一次使用建议在主页选「规则」，按配置分流。「全局」使用 GLOBAL 策略组，「直连」直接访问目标。进入「代理」展开手动策略组即可选节点，自动组由内核选择。
 4. **启动代理**　回到主页，向右滑动「滑动启动代理」，按系统提示允许建立 VPN。看到「已连接」后即可使用。要停止时，点主页的「断开代理」或使用通知栏操作。
 
-部分远程节点需要连接后才会加载。主页的「规则」「全局」「直连」决定 Concord 如何转发已收到的流量。
+两端获取订阅时使用 `mihomo/1.19.35`，下载总时限为 20 秒。代理已启动时，更新使用当前分流规则。未启动时由系统网络直接请求。下载或校验失败会保留上次可用的配置。
+
+部分远程节点需要连接后才会加载。主页的「规则」「全局」「直连」决定 Mihomo 如何转发已收到的流量。
 
 规则模式下，代理页显示配置里的策略组。切到全局模式时会额外显示 `GLOBAL` 策略组。直连模式下无需选择节点。
 
@@ -120,7 +122,7 @@
 
 打开「设置 → 高级配置 → 流量接管」，至少开启一项再保存。连接期间保存会自动重启代理。三种组合都需要 Android VPN 授权。
 
-| 选择 | 哪些流量会交给 Concord |
+| 选择 | 哪些流量会交给 Mihomo |
 | --- | --- |
 | 仅 TUN（默认） | 接管「访问控制」范围内应用的 IPv4 流量，按配置启用 IPv6 和内置 DNS。 |
 | 仅系统代理 | 遵循 Android 代理设置的应用会通过本机代理发送 HTTP 和 HTTPS 请求。其他流量和系统 DNS 仍走原网络。 |
@@ -177,7 +179,7 @@ DNS 记录在请求发生时生成。日志记录当次应答返回的地址。�
 
 **Fake-IP** 查询会返回配置分配的虚拟地址。需要观察上游返回的实际地址时，可以把相关域名列入 Fake-IP 过滤，或在配置覆写中切换到 `redir-host`。
 
-代理运行时，在「设置 → 请求 → DNS 请求」点「清空 DNS 缓存」，可让 Concord 重新查询之前缓存的域名。这个操作会保留请求记录和当前连接，Android 系统及其他应用的缓存不受影响。
+代理运行时，在「设置 → 请求 → DNS 请求」点「清空 DNS 缓存」，可让 Mihomo 重新查询之前缓存的域名。这个操作会保留请求记录和当前连接，Android 系统及其他应用的缓存不受影响。
 
 ### 管理网络与数据
 
@@ -186,7 +188,7 @@ DNS 记录在请求发生时生成。日志记录当次应答返回的地址。�
 | 菜单 | 使用方法 |
 | --- | --- |
 | 访问控制 | 选择「全部应用」「仅所选」或「排除所选」，搜索并勾选应用后保存。连接期间保存会自动重启代理。 |
-| 资源 | 离线切换 MetaCubeX 或 Loyalsoldier 的内置数据库。在线更新和自定义 HTTPS 下载需要先启动代理，使用 GLOBAL 选中的节点。所有配置共用所选 GeoSite 数据。Concord 的国家和地区 GEOIP 规则使用内置 Country.mmdb。`IP-ASN` 和 `SRC-IP-ASN` 规则需要额外的 ASN.mmdb，当前 Android 安装包未包含该文件。 |
+| 资源 | 离线切换 MetaCubeX 或 Loyalsoldier 的内置数据库。在线更新和自定义 HTTPS 下载需要先启动代理，使用 GLOBAL 选中的节点。所有配置共用所选 GeoSite 数据。Android 的国家和地区规则使用内置 GeoIP.dat。`IP-ASN` 和 `SRC-IP-ASN` 规则需要额外的 ASN.mmdb，当前 Android 安装包未包含该文件。 |
 | 流量使用情况 | 切换今天、近 7 天或近 30 天。统计仅保存每天的上传和下载字节数，可随时清空。 |
 | 高级配置 | 选择接管方式、TUN 拥塞控制、路由、DNS 劫持、系统代理端口和测速超时。绕过域名每行一个。 |
 | 语言与常规 | 在「语言」选择简体中文、English 或跟随系统。在「常规」添加控制中心快捷开关，设置主页流量刷新频率、流量显示及页面切换动画。 |
@@ -208,15 +210,14 @@ DNS 记录在请求发生时生成。日志记录当次应答返回的地址。�
 ## 相关项目
 
 - [**FlClash**](https://github.com/concord-net/FlClash)　策略组选择、配置覆写和请求日志的交互设计参考。
-- [**Concord**](https://github.com/concord-net/concord)　与 FlClash 预览版使用同一提交的 Rust 内核，负责代理连接、规则分流和 DNS 解析。
-- [**Mihomo**](https://github.com/MetaCubeX/mihomo/tree/v1.19.35)　为订阅转换和 Android 网络配置提供兼容解析。
+- [**Mihomo**](https://github.com/MetaCubeX/mihomo/tree/v1.19.35)　Android 和 macOS 均使用这个版本进行配置解析、代理连接、规则分流和 DNS 解析。
 - [**Tauri 2**](https://v2.tauri.app/)　连接 React 界面与 Android 原生服务。
 - [**Liquid Glass UI**](https://github.com/bilalgursen/liquid-glass)　提供滑动确认、标签栏、按钮和对话框等玻璃控件。
 - [**React Bits**](https://github.com/DavidHDev/react-bits)　提供主页光球、页面入场、节点展开和动态背景等动效。
 
 ## 致谢
 
-感谢 [FlClash](https://github.com/concord-net/FlClash) 团队分享跨平台代理客户端的设计与实现，感谢 Concord 和 Mihomo 的贡献者维护内核及配置生态。
+感谢 [FlClash](https://github.com/concord-net/FlClash) 团队分享跨平台代理客户端的设计与实现，感谢 Mihomo 的贡献者维护内核及配置生态。
 
 感谢 [MetaCubeX/meta-rules-dat](https://github.com/MetaCubeX/meta-rules-dat) 和 [Loyalsoldier/v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat) 提供 GeoIP 和 GeoSite 数据。GeoIP 数据包含 [MaxMind](https://www.maxmind.com/) 提供的 GeoLite2 数据。内置的 Country.mmdb 由 [DB-IP](https://db-ip.com/) 提供。
 

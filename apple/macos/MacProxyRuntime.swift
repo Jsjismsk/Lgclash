@@ -17,7 +17,7 @@ final class MacProxyRuntime {
     private var startedAt: Double?
     private var lastError: String?
     private var entries: [[String: Any]] = []
-    private var coreVersion = "Concord"
+    private var coreVersion = "Mihomo v1.19.35"
     private var managingService = false
     private let controller: URLSession
     private let latencyController: URLSession
@@ -110,7 +110,7 @@ final class MacProxyRuntime {
             })
             try await run.waitUntilReady()
             guard child === run else { throw MacError("连接已取消。") }
-            guard tun == run.tun else { throw MacError("Concord 未确认 TUN 网卡已启动。") }
+            guard tun == run.tun else { throw MacError("Mihomo 未确认 TUN 网卡已启动。") }
             _ = try await api("GET", "/version", run: run)
             guard child === run, run.process.isRunning else { throw MacError("连接已取消。") }
             if args["systemProxy"] as? Bool == true { try systemProxy.enable(port: port) }
@@ -264,7 +264,7 @@ final class MacProxyRuntime {
                 run.controllerPort = event.port
                 run.routeWarning = event.message
                 run.tun = event.tun == true
-                if let version = event.version { coreVersion = "Concord \(version)" }
+                if let version = event.version { coreVersion = "Mihomo \(version)" }
             case "error":
                 run.failure = event.message
             case "log":
@@ -465,7 +465,7 @@ private final class CoreProcess {
     func stop() async {
         guard process.isRunning else { return }
         process.terminate()
-        // Concord's authorized supervisor must finish restoring routes and DNS
+        // The TUN service must finish restoring routes and DNS
         // before a restart can bring up another interface.
         for _ in 0..<(requestsTun ? 200 : 20) {
             if !process.isRunning { return }

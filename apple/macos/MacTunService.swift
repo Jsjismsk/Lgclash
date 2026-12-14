@@ -36,7 +36,7 @@ enum MacTunService {
         guard let manifest, let receipt = try? String(contentsOfFile: tools + "/receipt", encoding: .utf8),
               receipt == manifest, files.fileExists(atPath: plist),
               files.isExecutableFile(atPath: tools + "/lgclash-tun"),
-              files.isExecutableFile(atPath: tools + "/concord") else { return .repair }
+              files.isExecutableFile(atPath: tools + "/lgclash-device") else { return .repair }
         var info = stat()
         guard lstat(socket, &info) == 0, info.st_mode & S_IFMT == S_IFSOCK,
               info.st_uid == getuid(), info.st_mode & 0o077 == 0 else { return .repair }
@@ -117,7 +117,7 @@ enum MacTunService {
         stop_job
         /bin/rm -f "$plist"
         if [ -d "$tools" ] && [ ! -L "$tools" ]; then
-            /bin/rm -f "$tools/concord" "$tools/lgclash-tun" "$tools/receipt"
+            /bin/rm -f "$tools/concord" "$tools/lgclash-device" "$tools/lgclash-tun" "$tools/receipt"
             /bin/rmdir "$tools"
         fi
         exit 0
@@ -128,12 +128,12 @@ enum MacTunService {
     test ! -L "$tools"
     stage=$(/usr/bin/mktemp -d "$base/.lgclash.XXXXXXXX")
     trap '/bin/rm -rf "$stage"' EXIT
-    /usr/bin/install -o root -g wheel -m 0755 "$2/MacOS/concord" "$stage/concord"
+    /usr/bin/install -o root -g wheel -m 0755 "$2/MacOS/lgclash-device" "$stage/lgclash-device"
     /usr/bin/install -o root -g wheel -m 0755 "$2/MacOS/lgclash-tun" "$stage/lgclash-tun"
     /usr/bin/install -o root -g wheel -m 0644 "$2/Resources/$label.plist" "$stage/service.plist"
     cd "$stage"
-    printf '%s  concord\n%s  lgclash-tun\n%s  service.plist\n' "$4" "$5" "$6" | /usr/bin/shasum -a 256 --strict -c -
-    /usr/bin/codesign --verify --strict --all-architectures concord
+    printf '%s  lgclash-device\n%s  lgclash-tun\n%s  service.plist\n' "$4" "$5" "$6" | /usr/bin/shasum -a 256 --strict -c -
+    /usr/bin/codesign --verify --strict --all-architectures lgclash-device
     /usr/bin/codesign --verify --strict --all-architectures lgclash-tun
     /usr/bin/plutil -replace Sockets.Tunnel.SockPathOwner -integer "$3" service.plist
     /bin/chmod 0644 service.plist
@@ -141,7 +141,8 @@ enum MacTunService {
     /bin/chmod 0644 receipt
     stop_job
     /usr/bin/install -d -m 0755 -o root -g wheel "$tools"
-    /bin/mv -f concord lgclash-tun receipt "$tools/"
+    /bin/mv -f lgclash-device lgclash-tun receipt "$tools/"
+    /bin/rm -f "$tools/concord"
     /bin/mv -f service.plist "$plist"
     /bin/launchctl bootstrap system "$plist"
     """#

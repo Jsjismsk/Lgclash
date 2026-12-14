@@ -19,13 +19,6 @@ function mark(shapes: ReactNode) {
 
 const projects = [
   {
-    title: "Concord", repository: repositories.concord,
-    node: mark(<>
-      <path d="M5 18 14 7a5.7 5.7 0 0 1 9 7L12 27" fill="none" stroke="currentColor" strokeWidth="3.6" />
-      <path d="M27 14 18 25a5.7 5.7 0 0 1-9-7L20 5" fill="none" stroke="currentColor" strokeWidth="3.6" />
-    </>),
-  },
-  {
     title: "Mihomo", repository: repositories.mihomo,
     node: mark(<>
       <path fillRule="evenodd" d="M2 5q0-2 2-1l7 4a24 24 0 0 1 10 0l7-4q2-1 2 1v15H18l-2 3-2-3H2ZM7 13l1 3 5 1-1-3zm18 0-1 3-5 1 1-3Z" />
@@ -119,7 +112,7 @@ export function About({ updates }: { updates: AppUpdates }) {
     <div className="@container grid grid-cols-1 justify-items-center gap-2 pb-2 text-center">
       <img src={appIcon} width="88" height="88" alt="" />
       <h2 className="text-xl">Lgclash</h2>
-      <p className="hint">Android {version} · Concord · b7828ab</p>
+      <p className="hint">Android {version} · Mihomo · v1.19.35</p>
       <div className="mt-1 flex flex-wrap justify-center gap-2">
         <GlassButton asChild material="tinted" className="bg-glacier text-accent" icon={<ArrowUpRight />}>
           <a {...link(repositories.lscla)} aria-label={t("在 GitHub 上查看项目", "Open project on GitHub")}>

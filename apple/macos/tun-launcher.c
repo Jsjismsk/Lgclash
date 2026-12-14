@@ -1,5 +1,6 @@
-// launchd starts this helper on demand. The only request is a Concord callback
-// port and a one-use challenge key. No paths, shell commands or profiles.
+// launchd hands the signed adapter a private, per-user socket. Pass only
+// the authenticated connection to the device broker. Mihomo, profiles and
+// network credentials always stay inside the unprivileged client process.
 #include <Security/Security.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -7,9 +8,8 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
-#include <stdio.h>
+#include <spawn.h>
 #include <stdlib.h>
-#include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
@@ -17,7 +17,7 @@
 #include <unistd.h>
 
 #define TOOLS "/Library/PrivilegedHelperTools/com.liquidglassproxy.apple.tun"
-#define CONCORD TOOLS "/concord"
+#define DEVICE TOOLS "/lgclash-device"
 #define SOCKET_PATH "/private/var/run/com.liquidglassproxy.apple.tun.sock"
 
 static volatile sig_atomic_t stopping;
@@ -58,11 +58,11 @@ static bool authenticated(int fd) {
 
 static void supervise(int fd, pid_t child) {
     int status;
-    struct pollfd channel = { .fd = fd, .events = POLLIN };
+    struct pollfd channel = { .fd = fd, .events = 0 };
     while (!stopping) {
         pid_t waited = waitpid(child, &status, WNOHANG);
         if (waited == child || (waited < 0 && errno != EINTR)) return;
-        // A closed lease covers both disconnect and a crashed adapter.
+        // The broker reads the request. Only watch for hang-up and errors here.
         int count = poll(&channel, 1, 150);
         if (count > 0 || (count < 0 && errno != EINTR)) break;
     }
@@ -85,43 +85,25 @@ static void serve(int fd) {
         lstat(SOCKET_PATH, &socket_info) != 0 || !S_ISSOCK(socket_info.st_mode) ||
         socket_info.st_uid != uid || !authenticated(fd)) return;
 
-    // version 1, 16-bit big-endian loopback port, ASCII nonce.
-    unsigned char request[35];
-    struct timeval timeout = { .tv_sec = 3 };
-    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) != 0 ||
-        recv(fd, request, sizeof(request), MSG_WAITALL) != sizeof(request) || request[0] != 1) return;
-    unsigned port = (request[1] << 8) | request[2];
-    if (port < 1024) return;
-    char address[6];
-    snprintf(address, sizeof(address), "%u", port);
-    char token[33];
-    memcpy(token, request + 3, 32);
-    token[32] = '\0';
-    if (strspn(token, "0123456789abcdef") != 32) return;
-    token[32] = '\n';
-    int input[2];
-    if (pipe(input) < 0) return;
-    if (write(input[1], token, sizeof(token)) != sizeof(token)) {
-        close(input[0]);
-        close(input[1]);
+    posix_spawnattr_t attributes;
+    posix_spawn_file_actions_t actions;
+    if (posix_spawnattr_init(&attributes) != 0) return;
+    if (posix_spawn_file_actions_init(&actions) != 0) {
+        posix_spawnattr_destroy(&attributes);
         return;
     }
-    close(input[1]);
-
-    pid_t child = fork();
-    if (child == 0) {
-        // Preserve Concord's elevated-caller file confinement with the
-        // requesting user's real uid, never an unrestricted root identity.
-        if (dup2(input[0], STDIN_FILENO) < 0 ||
-            setgroups(0, NULL) != 0 || setgid(gid) != 0 || setreuid(uid, 0) != 0) _exit(1);
-        if (input[0] != STDIN_FILENO) close(input[0]);
-        char *const arguments[] = { CONCORD, address, NULL };
-        char *const environment[] = { "PATH=/usr/bin:/bin:/usr/sbin:/sbin", NULL };
-        execve(CONCORD, arguments, environment);
-        _exit(1);
+    char *const arguments[] = { DEVICE, NULL };
+    char *const environment[] = { "PATH=/usr/bin:/bin:/usr/sbin:/sbin", NULL };
+    pid_t child;
+    if (posix_spawnattr_setflags(&attributes, POSIX_SPAWN_CLOEXEC_DEFAULT) == 0 &&
+        posix_spawn_file_actions_adddup2(&actions, fd, STDIN_FILENO) == 0 &&
+        posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0) == 0 &&
+        posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO) == 0 &&
+        posix_spawn(&child, DEVICE, &actions, &attributes, arguments, environment) == 0) {
+        supervise(fd, child);
     }
-    close(input[0]);
-    if (child > 0) supervise(fd, child);
+    posix_spawn_file_actions_destroy(&actions);
+    posix_spawnattr_destroy(&attributes);
 }
 
 int main(void) {

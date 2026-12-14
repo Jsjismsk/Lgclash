@@ -1,7 +1,7 @@
 import Darwin
 import Foundation
 
-// The host owns selections in Concord's RPC mode. Keep them separate from the
+// The host keeps a separate selection map for each Mihomo profile. Keep them separate from the
 // subscription so a refresh or a change to TUN does not reset the user's pick.
 @MainActor
 struct MacProxySelections {

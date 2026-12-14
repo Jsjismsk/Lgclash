@@ -10,10 +10,8 @@ import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.Charset
-import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
 import java.util.zip.InflaterInputStream
-import javax.net.ssl.HttpsURLConnection
 
 internal const val subscriptionSizeLimit = 4 * 1024 * 1024
 private const val fileTooLarge = "配置文件超过 4 MB。"
@@ -36,107 +34,55 @@ internal fun secureSubscriptionUrl(value: String): URL {
     return url
 }
 
-private class ResponseProblem(val detail: String, val retry: Boolean = false) : Exception(detail)
 internal class SubscriptionValidationError :
-    ProxyError("Concord 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
-private data class Response(val text: String, val userInfo: String?)
+    ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
 
-private fun subscriptionMillis() = TimeUnit.NANOSECONDS.toMillis(System.nanoTime())
-
+// Go uses the running core's in-process tunnel, or a direct HTTPS client if
+// stopped. Keep responses as bytes until both compression and charset are known.
 internal fun <T> fetchSubscription(source: URL, validate: (String, SubscriptionInfo) -> T): T {
-    val deadline = subscriptionMillis() + 30_000
-    var bodyFailure: String? = null
-    var serverFailure: String? = null
-    var coreFailure: SubscriptionValidationError? = null
-    // Some panels only serve a Clash export to clients identified as Clash.
-    // Apply the same bounded negotiation to initial imports and updates.
-    for (agent in listOf("mihomo/1.19.35", "Clash.Meta", "Clash")) {
-        val body = try {
-            readSubscription(source, agent, deadline)
-        } catch (error: ResponseProblem) {
-            if (!error.retry) throw ProxyError(error.detail)
-            if (error.detail.startsWith("订阅服务器返回 HTTP")) serverFailure = error.detail
-            else if (bodyFailure == null) bodyFailure = error.detail
-            continue
-        }
-        val normalized = try {
-            Mobilecore.normalizeSubscription(body.text)
-        } catch (error: Exception) {
-            if (error.message == "subscription:too-large") throw ProxyError(fileTooLarge)
-            if (bodyFailure == null) bodyFailure = subscriptionFormatMessage(error.message)
-            continue
-        }
-        try {
-            return validate(normalized, SubscriptionInfo.parse(body.userInfo))
-        } catch (error: SubscriptionValidationError) {
-            if (coreFailure == null) coreFailure = error
-        }
+    val response = try {
+        Mobilecore.downloadSubscription(source.toString())
+    } catch (error: Exception) {
+        throw ProxyError(subscriptionDownloadMessage(error.message))
     }
-    coreFailure?.let { throw it }
-    throw ProxyError(bodyFailure ?: serverFailure ?: invalidFormat)
+    val content = try {
+        val bytes = readSubscriptionBytes(response.data.inputStream())
+        decodeSubscriptionText(bytes, response.contentType)
+    } catch (error: ProxyError) {
+        throw error
+    } catch (_: CharacterCodingException) {
+        throw ProxyError(invalidEncoding)
+    } catch (_: IllegalArgumentException) {
+        throw ProxyError(invalidEncoding)
+    } catch (_: java.io.IOException) {
+        throw ProxyError(invalidFormat)
+    }
+    if (content.isBlank()) throw ProxyError("服务器返回的配置为空。")
+    if (content.trimStart().startsWith("<")) throw ProxyError("服务器返回了网页，请检查订阅链接是否有效。")
+    val normalized = try {
+        Mobilecore.normalizeSubscription(content)
+    } catch (error: Exception) {
+        throw ProxyError(subscriptionFormatMessage(error.message))
+    }
+    return validate(normalized, SubscriptionInfo.parse(response.userInfo))
 }
 
-private fun readSubscription(source: URL, agent: String, deadline: Long): Response {
-    var url = source
-    var userInfo: String? = null
-    repeat(8) {
-        val remaining = (deadline - subscriptionMillis()).coerceAtMost(12_000).toInt()
-        if (remaining <= 0) throw ProxyError("下载配置超时。")
-        val connection = url.openConnection() as HttpsURLConnection
-        try {
-            connection.connectTimeout = remaining
-            connection.readTimeout = remaining
-            connection.instanceFollowRedirects = false
-            connection.useCaches = false
-            connection.setRequestProperty("User-Agent", agent)
-            connection.setRequestProperty("Accept", "application/yaml, text/yaml, text/plain, application/json, */*")
-            connection.setRequestProperty("Accept-Encoding", "gzip, deflate")
-            val status = connection.responseCode
-            val quota = connection.getHeaderField("Subscription-Userinfo")
-                ?: connection.getHeaderField("X-Amz-Meta-Subscription-Userinfo")
-            if (quota != null) userInfo = quota
-            if (status in setOf(301, 302, 303, 307, 308)) {
-                val location = connection.getHeaderField("Location")
-                url = try {
-                    require(!location.isNullOrBlank())
-                    secureSubscriptionUrl(URL(url, location).toString())
-                } catch (_: Exception) {
-                    throw ProxyError("重定向地址无效，订阅必须通过 HTTPS 下载。")
-                }
-                return@repeat
-            }
-            if (status !in 200..299) {
-                throw ResponseProblem(
-                    "订阅服务器返回 HTTP $status，请检查链接和订阅状态。",
-                    status in setOf(400, 403, 404, 406, 415, 422)
-                )
-            }
-            if (connection.contentLength > subscriptionSizeLimit) throw ProxyError(fileTooLarge)
-            val bytes = connection.inputStream.use { readSubscriptionBytes(it) {
-                if (subscriptionMillis() >= deadline) throw ProxyError("下载配置超时。")
-            } }
-            val content = try {
-                decodeSubscriptionText(bytes, connection.contentType)
-            } catch (_: IllegalArgumentException) {
-                throw ResponseProblem(invalidEncoding, retry = true)
-            } catch (_: CharacterCodingException) {
-                throw ResponseProblem(invalidEncoding, retry = true)
-            }
-            if (content.isBlank()) throw ResponseProblem("服务器返回的配置为空。", retry = true)
-            if (content.trimStart().startsWith("<")) {
-                throw ResponseProblem("服务器返回了网页，请检查订阅链接是否有效。", retry = true)
-            }
-            return Response(content, userInfo)
-        } finally {
-            connection.disconnect()
-        }
+internal fun subscriptionDownloadMessage(code: String?): String {
+    val status = code?.removePrefix("subscription:http:")?.toIntOrNull()
+    if (status != null && status in 100..599) return "订阅服务器返回 HTTP $status，请检查链接和订阅状态。"
+    return when (code) {
+        "subscription:too-large" -> fileTooLarge
+        "subscription:empty" -> "服务器返回的配置为空。"
+        "subscription:timeout" -> "连接订阅服务器超时，请稍后重试或切换网络。"
+        "subscription:tls" -> "订阅服务器的 HTTPS 安全连接失败，请检查证书和设备时间。"
+        "subscription:dns" -> "无法解析订阅域名，请检查网络和 DNS 设置。"
+        "subscription:redirect" -> "重定向地址无效，订阅必须通过 HTTPS 下载。"
+        else -> "下载失败，请检查网络和订阅链接。"
     }
-    throw ProxyError("订阅链接重定向次数过多。")
 }
 
-internal fun readSubscriptionBytes(source: InputStream, checkDeadline: () -> Unit = {}): ByteArray {
-    // Check the wire limit as well as the decompressed size. Empty gzip
-    // members alone must not keep the downloader busy beyond its budget.
+internal fun readSubscriptionBytes(source: InputStream): ByteArray {
+    // Enforce the compressed and expanded size limits independently.
     val buffer = BufferedInputStream(object : FilterInputStream(source) {
         private var total = 0
 
@@ -146,12 +92,10 @@ internal fun readSubscriptionBytes(source: InputStream, checkDeadline: () -> Uni
         }
 
         override fun read(): Int {
-            checkDeadline()
             return super.read().also { if (it >= 0) count(1) }
         }
 
         override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-            checkDeadline()
             return super.read(bytes, offset, length).also(::count)
         }
     })
@@ -168,7 +112,6 @@ internal fun readSubscriptionBytes(source: InputStream, checkDeadline: () -> Uni
         val data = ByteArrayOutputStream()
         val chunk = ByteArray(8192)
         while (true) {
-            checkDeadline()
             val count = input.read(chunk)
             if (count == -1) break
             if (data.size() + count > subscriptionSizeLimit) throw ProxyError(fileTooLarge)
@@ -190,23 +133,25 @@ internal fun decodeSubscriptionText(bytes: ByteArray, contentType: String?): Str
         startsWith(0xfe, 0xff) -> "UTF-16BE" to 2
         else -> null
     }
-    val charset = bom?.first ?: charsetPattern.find(contentType.orEmpty())?.groupValues?.get(1) ?: "UTF-8"
+    val charset = charsetPattern.find(contentType.orEmpty())?.groupValues?.get(1) ?: "UTF-8"
     val offset = bom?.second ?: 0
     fun decode(name: String) = Charset.forName(name).newDecoder()
         .decode(ByteBuffer.wrap(bytes, offset, bytes.size - offset)).toString()
-    // Several providers attach an inaccurate MIME type or charset to raw files.
-    return try {
-        decode(charset)
-    } catch (error: CharacterCodingException) {
-        if (bom != null || charset.equals("UTF-8", true)) throw error
-        decode("UTF-8")
-    } catch (error: IllegalArgumentException) {
-        if (bom != null) throw error
-        decode("UTF-8")
+    // A BOM wins over the HTTP header. Otherwise a valid UTF-8 body is
+    // authoritative, since e.g. Latin-1 accepts any bytes, including UTF-8.
+    if (bom != null) return decode(bom.first)
+    if (!bytes.contains(0.toByte())) {
+        try {
+            return decode("UTF-8")
+        } catch (_: CharacterCodingException) {
+            // Try the declared legacy encoding below.
+        }
     }
+    return decode(charset).also { if ('\u0000' in it) throw CharacterCodingException() }
 }
 
 private fun subscriptionFormatMessage(code: String?) = when (code) {
+    "subscription:too-large" -> fileTooLarge
     "subscription:empty" -> "订阅中没有可用的节点或代理提供器。"
     "subscription:invalid", "subscription:unsupported" -> "订阅节点或配置格式有误，请获取 Clash 或 Mihomo 格式的链接。"
     else -> invalidFormat

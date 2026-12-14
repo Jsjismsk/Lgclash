@@ -3,7 +3,6 @@ package mobilecore
 import (
 	"bytes"
 	"maps"
-	"regexp"
 	"slices"
 
 	"github.com/metacubex/mihomo/config"
@@ -34,7 +33,6 @@ type concordProfile struct {
 	DNS           config.RawDNS             `yaml:"dns"`
 	Sniffer       config.RawSniffer         `yaml:"sniffer"`
 	Tun           concordTun                `yaml:"tun"`
-	Listeners     []concordListener         `yaml:"listeners,omitempty"`
 }
 
 // Empty URLs make an on-demand load fail before opening a socket. Concord
@@ -51,69 +49,7 @@ type concordTun struct {
 	DNSHijack []string `yaml:"dns-hijack"`
 }
 
-type concordListener struct {
-	Name   string              `yaml:"name"`
-	Type   string              `yaml:"type"`
-	Listen string              `yaml:"listen"`
-	Port   int                 `yaml:"port"`
-	Proxy  string              `yaml:"proxy"`
-	Users  []map[string]string `yaml:"users"`
-}
-
-const resourceUsername = "lgclash"
-
-var resourceSecret = regexp.MustCompile(`^[a-f0-9]{32}$`)
-
-// PrepareConcordResourceRoute adds an authenticated, local HTTP CONNECT entry
-// point that bypasses profile rules. Call only with PrepareConcordProfile output.
-func PrepareConcordResourceRoute(prepared string, port int, nonce, password string) (string, error) {
-	if port < 1024 || port > 65535 || !resourceSecret.MatchString(nonce) || !resourceSecret.MatchString(password) {
-		return "", errProfile
-	}
-	var profile concordProfile
-	if err := yaml.Unmarshal([]byte(prepared), &profile); err != nil || len(profile.Listeners) != 0 || port == profile.MixedPort {
-		return "", errProfile
-	}
-	selector := "lgclash-resource-" + nonce
-	reject := unusedRejectName(profile)
-	if reject == "" {
-		return "", errProfile
-	}
-	profile.Groups = append(profile.Groups, map[string]any{
-		"name": selector, "type": "select", "hidden": true,
-		// A provider refresh can remove the chosen node while CONNECT requests
-		// are in flight. Concord selects the first remaining member in that
-		// case. Give an untouched built-in reject node that position. An added
-		// proxy would also become a member of existing include-all groups.
-		"proxies": []string{reject}, "default-selected": reject, "empty-fallback": reject,
-		"include-all": true, "disable-udp": true,
-		"exclude-type": "Direct|Compatible|Pass|PassRule|Dns|Rematch|Tailscale|GostRelay",
-	})
-	profile.Listeners = []concordListener{{
-		Name: selector, Type: "http", Listen: "127.0.0.1", Port: port, Proxy: selector,
-		Users: []map[string]string{{"username": resourceUsername, "password": password}},
-	}}
-	return encodeConcordProfile(profile)
-}
-
-func unusedRejectName(profile concordProfile) string {
-	used := make(map[string]bool)
-	for _, entries := range [][]map[string]any{profile.Proxies, profile.Groups} {
-		for _, entry := range entries {
-			if name, ok := entry["name"].(string); ok {
-				used[name] = true
-			}
-		}
-	}
-	for _, name := range []string{"REJECT", "REJECT-DROP", "REJECT-NO-DROP"} {
-		if !used[name] {
-			return name
-		}
-	}
-	return ""
-}
-
-// PrepareConcordProfile applies the same Android overrides as NetworkPlan.
+// PrepareConcordProfile is staged only in the iOS Packet Tunnel build.
 // It performs no engine calls, storage writes or network requests.
 func PrepareConcordProfile(text, options, mode string) (result string, err error) {
 	defer func() {
@@ -130,9 +66,6 @@ func PrepareConcordProfile(text, options, mode string) (result string, err error
 	}
 	raw, err := effectiveRaw(text, opts)
 	if err != nil {
-		return "", err
-	}
-	if err := scopeConcordProviderCaches(raw.ProxyProvider, raw.RuleProvider, options); err != nil {
 		return "", err
 	}
 	// The private address pseudo-country in GeoIP.dat uses Concord's LAN

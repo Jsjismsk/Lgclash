@@ -23,28 +23,31 @@ const requestLimit = 300
 // Keep only presentation fields. Never retain a tracker, metadata, raw DNS
 // packet, DNS text record, URL, or the underlying dial/resolver error.
 type requestEntry struct {
-	owner        *atomic.Int64
-	ID           string   `json:"id"`
-	Time         int64    `json:"time"`
-	Host         string   `json:"host"`
-	UID          int64    `json:"uid,omitempty"`
-	OwnerPending bool     `json:"ownerPending,omitempty"`
-	Status       string   `json:"status"`
-	Network      string   `json:"network,omitempty"`
-	Source       string   `json:"source,omitempty"`
-	Destination  string   `json:"destination,omitempty"`
-	Rule         string   `json:"rule,omitempty"`
-	Chains       []string `json:"chains,omitempty"`
-	Upload       int64    `json:"upload,omitempty"`
-	Download     int64    `json:"download,omitempty"`
-	Duration     int64    `json:"duration"`
-	QueryType    string   `json:"queryType,omitempty"`
-	Answers      []string `json:"answers,omitempty"`
-	FakeIP       string   `json:"fakeIp,omitempty"`
-	Aliases      []string `json:"aliases,omitempty"`
-	Lookup       string   `json:"lookup,omitempty"`
-	question     dns.Question
-	sampleStart  time.Time
+	owner           *atomic.Int64
+	ID              string   `json:"id"`
+	Time            int64    `json:"time"`
+	Host            string   `json:"host"`
+	UID             int64    `json:"uid,omitempty"`
+	OwnerPending    bool     `json:"ownerPending,omitempty"`
+	Status          string   `json:"status"`
+	Network         string   `json:"network,omitempty"`
+	Source          string   `json:"source,omitempty"`
+	Destination     string   `json:"destination,omitempty"`
+	DestinationPort uint16   `json:"destinationPort,omitempty"`
+	AttemptDuration *int64   `json:"attemptDuration,omitempty"`
+	Initiator       string   `json:"initiator,omitempty"`
+	Rule            string   `json:"rule,omitempty"`
+	Chains          []string `json:"chains,omitempty"`
+	Upload          int64    `json:"upload,omitempty"`
+	Download        int64    `json:"download,omitempty"`
+	Duration        int64    `json:"duration"`
+	QueryType       string   `json:"queryType,omitempty"`
+	Answers         []string `json:"answers,omitempty"`
+	FakeIP          string   `json:"fakeIp,omitempty"`
+	Aliases         []string `json:"aliases,omitempty"`
+	Lookup          string   `json:"lookup,omitempty"`
+	question        dns.Question
+	sampleStart     time.Time
 }
 
 type requestSnapshot struct {
@@ -233,6 +236,7 @@ func observeRequest(start time.Time, owner *atomic.Int64, m *C.Metadata, rule C.
 		host = m.DstIP.String()
 	}
 	e := &requestEntry{Time: start.UnixMilli(), Host: logLabel(host), owner: owner, Network: strings.ToUpper(m.NetWork.String())}
+	e.DestinationPort = m.DstPort
 	if m.SourceValid() {
 		e.Source = m.SourceAddress()
 	}
@@ -249,6 +253,7 @@ func observeRequest(start time.Time, owner *atomic.Int64, m *C.Metadata, rule C.
 	}
 	if tracker == nil {
 		e.Status, e.Duration = "failed", time.Since(start).Milliseconds()
+		e.AttemptDuration = &e.Duration
 		if proxy != nil {
 			e.Chains = []string{logLabel(proxy.Name())}
 		}
@@ -311,6 +316,7 @@ func (s requestDNS) ServeMsg(ctx context.Context, msg *dns.Msg) (*dns.Msg, error
 		Status: "SERVFAIL",
 	}
 	if hasFlow {
+		entry.Initiator = "app"
 		if flow.local.IsValid() {
 			entry.Source = flow.local.String()
 		}

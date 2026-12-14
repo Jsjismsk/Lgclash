@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	delayWorkers = 8
+	delayWorkers = 20
 	delayTimeout = 5 * time.Second
 )
 

@@ -56,7 +56,7 @@ proxy-providers:
 	}
 	providers := field(config, "proxy-providers")
 	remote, local := field(providers, "remote"), field(providers, "local")
-	if field(remote, "url") != nil || field(remote, "type").Value != "inline" ||
+	if remote != nil || local == nil ||
 		field(local, "health-check") != nil || field(local, "path") != nil || field(local, "payload") == nil {
 		t.Fatal("expected local provider data only")
 	}

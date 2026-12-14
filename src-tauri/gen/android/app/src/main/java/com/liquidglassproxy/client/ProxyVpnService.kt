@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
+import mobilecore.Protector
 import org.json.JSONObject
 
 class ProxyVpnService : VpnService() {
@@ -40,7 +41,8 @@ class ProxyVpnService : VpnService() {
         if (prepare(this) != null) throw ProxyError("系统代理授权已失效，请重新授权。")
         if (tunnel != null) throw ProxyError("代理已启动。")
         val network = profiles.networkSettings()
-        profiles.start(this, network) { effective ->
+        AppDirectory.install(this)
+        profiles.start(network, Protector { fd -> protect(fd.toInt()) }) { effective ->
             val builder = Builder().setSession(getString(R.string.app_name))
             if (network.optBoolean("allowBypass")) builder.allowBypass()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -90,7 +92,7 @@ class ProxyVpnService : VpnService() {
             val device = builder.establish() ?: throw ProxyError("无法建立系统代理，请检查是否有其他代理正在运行。")
             tunnel = device
             plan = effective
-            device
+            device.fd
         }
         startForeground(NOTIFICATION, notification(connected = true))
     }

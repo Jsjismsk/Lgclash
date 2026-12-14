@@ -87,14 +87,6 @@ func resourceClient(node C.ProxyAdapter) *http.Client {
 	// The OS excludes this app from its own TUN. Never use DefaultTransport,
 	// system proxy settings, or a rule match that could choose DIRECT.
 	dialer := proxydialer.New(node, false)
-	return newResourceHTTPClient(nil, dialer.DialContext)
-}
-
-func newResourceHTTPClient(proxy *url.URL, dial func(context.Context, string, string) (net.Conn, error)) *http.Client {
-	var resolveProxy func(*http.Request) (*url.URL, error)
-	if proxy != nil {
-		resolveProxy = http.ProxyURL(proxy)
-	}
 	return &http.Client{
 		Timeout: 90 * time.Second,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
@@ -105,11 +97,10 @@ func newResourceHTTPClient(proxy *url.URL, dial func(context.Context, string, st
 			return nil
 		},
 		Transport: &http.Transport{
-			Proxy: resolveProxy,
 			DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 				ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 				defer cancel()
-				return dial(ctx, network, address)
+				return dialer.DialContext(ctx, network, address)
 			},
 			TLSClientConfig:        &tls.Config{MinVersion: tls.VersionTLS12},
 			TLSHandshakeTimeout:    15 * time.Second,
@@ -164,7 +155,7 @@ func fetchResource(ctx context.Context, client *http.Client, u *url.URL, dst io.
 	if err != nil {
 		return errGeoURL
 	}
-	req.Header.Set("User-Agent", "Lgclash")
+	req.Header.Set("User-Agent", subscriptionUserAgent)
 	resp, err := client.Do(req)
 	if err != nil {
 		return resourceError(err)

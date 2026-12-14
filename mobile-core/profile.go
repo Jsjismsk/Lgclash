@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,6 +73,7 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 	if len(raw.ProxyGroup) == 0 && len(raw.ProxyProvider) != 0 {
 		raw.ProxyGroup = []map[string]any{{"name": "GLOBAL", "type": "select", "include-all": true}}
 	}
+	preferIncludedNode(raw)
 	cfg.Config, err = config.ParseRawConfig(raw)
 	if err != nil {
 		return nil, errProfile
@@ -86,6 +88,39 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 		_ = sel.Set(preferred)
 	}
 	return cfg, nil
+}
+
+// A single catch-all selector sometimes declares only DIRECT and appends
+// every actual node via include-all. Do not accidentally send those users
+// straight to DIRECT. Preserve explicit defaults and filtered memberships.
+func preferIncludedNode(raw *config.RawConfig) {
+	if len(raw.ProxyGroup) != 1 || len(raw.Rule) == 0 || len(raw.ProxyProvider) != 0 {
+		return
+	}
+	group := raw.ProxyGroup[0]
+	if group["name"] == "GLOBAL" || group["type"] != "select" ||
+		group["include-all"] != true && group["include-all-proxies"] != true ||
+		group["default-selected"] != nil || group["filter"] != nil ||
+		group["exclude-filter"] != nil || group["exclude-type"] != nil {
+		return
+	}
+	options, _ := group["proxies"].([]any)
+	if len(options) != 1 || options[0] != "DIRECT" {
+		return
+	}
+	kind, target, _ := strings.Cut(raw.Rule[len(raw.Rule)-1], ",")
+	target = strings.TrimSpace(target)
+	if !strings.EqualFold(strings.TrimSpace(kind), "MATCH") || target != group["name"] && target != "GLOBAL" {
+		return
+	}
+	for _, proxy := range raw.Proxy {
+		switch proxy["type"] {
+		case "direct", "reject", "pass", "dns":
+			continue
+		}
+		group["default-selected"] = proxy["name"]
+		return
+	}
 }
 
 // Check after parsing so plain, encrypted and policy-specific DNS endpoints
@@ -199,6 +234,11 @@ func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
 		return nil, errNetwork
 	}
 	dst.UnifiedDelay = true
+	dst.GlobalUA = subscriptionUserAgent
+	// ResourceFiles provisions the local databases before validation and
+	// is the only component allowed to fetch and verify their replacements.
+	dst.GeoAutoUpdate = false
+	dst.GeoXUrl = config.RawGeoXUrl{}
 	dst.TCPConcurrent = src.TCPConcurrent
 	dst.GeodataMode = src.GeodataMode
 	dst.LogLevel = log.SILENT
@@ -218,7 +258,62 @@ func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
 	}
 	// Explicit rules precede even LAN bypass and a YAML replacement of rules.
 	dst.Rule = append(lines(opts.Overrides.PrependRules), dst.Rule...)
+	BootstrapProviders(dst.Proxy, dst.ProxyGroup, dst.Rule, dst.ProxyProvider)
 	return dst, nil
+}
+
+// BootstrapProviders breaks the circular download route of a provider-only
+// selector. Only providers feeding the sole MATCH target can need this.
+// A profile's own proxy, rule exceptions and static policies take precedence.
+func BootstrapProviders(nodes, groups []map[string]any, rules []string, providers map[string]map[string]any) {
+	if len(nodes) != 0 || len(rules) != 1 || len(providers) == 0 {
+		return
+	}
+	kind, target, ok := strings.Cut(rules[0], ",")
+	target = strings.TrimSpace(target)
+	if !ok || !strings.EqualFold(strings.TrimSpace(kind), "MATCH") || target == "" {
+		return
+	}
+	index := slices.IndexFunc(groups, func(g map[string]any) bool { return g["name"] == target })
+	if index < 0 && target != "GLOBAL" {
+		return
+	}
+	// Both hosts prefer the first group for an implicit GLOBAL. Without
+	// any group the generated selector uses every available provider.
+	all := len(groups) == 0
+	var use []string
+	if !all {
+		g := groups[max(index, 0)]
+		switch members := g["proxies"].(type) {
+		case []any:
+			if len(members) != 0 {
+				return
+			}
+		case []string:
+			if len(members) != 0 {
+				return
+			}
+		case nil:
+		default:
+			return
+		}
+		all = g["include-all"] == true || g["include-all-providers"] == true
+		switch names := g["use"].(type) {
+		case []string:
+			use = names
+		case []any:
+			for _, entry := range names {
+				if name, ok := entry.(string); ok {
+					use = append(use, name)
+				}
+			}
+		}
+	}
+	for name, provider := range providers {
+		if _, explicit := provider["proxy"]; !explicit && provider["type"] == "http" && (all || slices.Contains(use, name)) {
+			provider["proxy"] = "DIRECT"
+		}
+	}
 }
 
 func sanitizeProvider(provider map[string]any) error {

@@ -61,7 +61,10 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
 }) {
   const { groups, mode, profile } = client.status;
   const actions = useMemo(() => ({ client, offsets, delay }), [client, offsets, delay]);
-  const visible = mode === "direct" ? [] : groups.filter(group => mode === "global" || group.name !== "GLOBAL");
+  // A subscription made of links or a provider alone can expose just the
+  // implicit GLOBAL selector. It also controls MATCH,GLOBAL in rule mode.
+  const visible = mode === "direct" ? [] : groups.filter(group =>
+    mode === "global" || !group.implicit || groups.length === 1);
   const { progress } = delay;
   const testingExpanded = progress && expanded.includes(progress.group) && visible.some(group => group.name === progress.group);
 

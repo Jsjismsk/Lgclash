@@ -15,7 +15,7 @@ signing_identity="${APPLE_SIGN_IDENTITY:--}"
 architectures="${MAC_ARCHS:-arm64 x86_64}"
 native_binaries=()
 core_binaries=()
-concord_binaries=()
+device_binaries=()
 tun_binaries=()
 architecture_count=0
 
@@ -50,14 +50,33 @@ for database in Country.mmdb GeoIP.dat GeoSite.dat; do
   cp "$repo_dir/src-tauri/gen/android/app/src/main/assets/geo/$database.gzip" "$resources/Geo/"
 done
 
+# Only the small device broker needs to export the utun descriptor. Build it
+# from a temporary copy with a getter, leaving the core and module cache intact.
+export GOWORK=off
+(
+  cd "$repo_dir/mobile-core"
+  go mod download github.com/metacubex/{mihomo,sing-tun}
+  [[ "$(go list -m -f '{{.Version}} {{.Sum}}' github.com/metacubex/mihomo)" == \
+    'v1.19.35 h1:rXnZaSUqbnq4DJ30zrYkatcN+y25HvyuRJJHy/OJKU0=' ]] || { echo "Unexpected Mihomo module." >&2; exit 1; }
+  [[ "$(go list -m -f '{{.Version}} {{.Sum}}' github.com/metacubex/sing-tun)" == \
+    'v0.4.30 h1:I2uduvwspsREhnEJ3PAOZKE/tIYgwy2TN/ipPWTBjNA=' ]] || { echo "Unexpected sing-tun module." >&2; exit 1; }
+  cp -R "$(go list -m -f '{{.Dir}}' github.com/metacubex/sing-tun)" "$build_dir/sing-tun"
+  chmod -R u+w "$build_dir/sing-tun"
+  printf '%s\n' 'package tun' 'func (t *NativeTun) DeviceFD() int { return t.tunFd }' \
+    > "$build_dir/sing-tun/devicefd_darwin.go"
+  cp go.mod go.sum "$build_dir"
+  # Keep temporary path names out of the signed helper's build metadata.
+  cd "$build_dir"
+  go mod edit -replace="github.com/metacubex/sing-tun=./sing-tun"
+)
+
 for architecture in $architectures; do
   case "$architecture" in
-    arm64) go_arch="arm64"; rust_target="aarch64-apple-darwin" ;;
-    x86_64) go_arch="amd64"; rust_target="x86_64-apple-darwin" ;;
+    arm64) go_arch="arm64" ;;
+    x86_64) go_arch="amd64" ;;
     *) echo "Unsupported Mac architecture: $architecture" >&2; exit 1 ;;
   esac
   architecture_count=$((architecture_count + 1))
-  "$apple_dir/macos/build-concord.sh" "$rust_target" "$build_dir/concord-$architecture"
   xcrun swiftc -O -swift-version 5 -target "${architecture}-apple-macosx13.0" \
     "$apple_dir"/macos/*.swift -o "$build_dir/Lgclash-$architecture"
   (
@@ -66,12 +85,16 @@ for architecture in $architectures; do
     for file in ../apple/macos/core/*.go; do
       [[ "$file" == *_test.go ]] || sources+=("$file")
     done
-    GOOS=darwin GOARCH="$go_arch" CGO_ENABLED=0 go build -trimpath -buildvcs=false \
-      -ldflags="-s -w" -o "$build_dir/lgclash-core-$architecture" "${sources[@]}"
+    export GOOS=darwin GOARCH="$go_arch" CGO_ENABLED=0
+    go build -trimpath -buildvcs=false -tags with_gvisor \
+      -ldflags="-s -w -X github.com/metacubex/mihomo/constant.Version=v1.19.35" \
+      -o "$build_dir/lgclash-core-$architecture" "${sources[@]}"
+    go build -C "$build_dir" -trimpath -buildvcs=false -ldflags="-s -w" \
+      -o "$build_dir/lgclash-device-$architecture" "$apple_dir/macos/tun-device/main.go"
   )
   native_binaries+=("$build_dir/Lgclash-$architecture")
   core_binaries+=("$build_dir/lgclash-core-$architecture")
-  concord_binaries+=("$build_dir/concord-$architecture")
+  device_binaries+=("$build_dir/lgclash-device-$architecture")
 done
 if [[ "$architecture_count" == 0 ]]; then
   echo "Specify at least one Mac architecture." >&2
@@ -79,15 +102,15 @@ if [[ "$architecture_count" == 0 ]]; then
 elif [[ "$architecture_count" == 1 ]]; then
   cp "${native_binaries[0]}" "$contents/MacOS/Lgclash"
   cp "${core_binaries[0]}" "$contents/MacOS/lgclash-core"
-  cp "${concord_binaries[0]}" "$contents/MacOS/concord"
+  cp "${device_binaries[0]}" "$contents/MacOS/lgclash-device"
   image_arch="$architectures"
 else
   xcrun lipo -create "${native_binaries[@]}" -output "$contents/MacOS/Lgclash"
   xcrun lipo -create "${core_binaries[@]}" -output "$contents/MacOS/lgclash-core"
-  xcrun lipo -create "${concord_binaries[@]}" -output "$contents/MacOS/concord"
+  xcrun lipo -create "${device_binaries[@]}" -output "$contents/MacOS/lgclash-device"
   image_arch="universal"
 fi
-chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core" "$contents/MacOS/concord"
+chmod +x "$contents/MacOS/Lgclash" "$contents/MacOS/lgclash-core" "$contents/MacOS/lgclash-device"
 
 iconset="$build_dir/Lgclash.iconset"
 mkdir -p "$iconset"
@@ -126,7 +149,7 @@ if [[ "$signing_identity" == "-" ]]; then
 else
   sign_options=(--timestamp --options runtime --sign "$signing_identity")
 fi
-for executable in concord lgclash-core; do
+for executable in lgclash-device lgclash-core; do
   codesign --force "${sign_options[@]}" "$contents/MacOS/$executable"
 done
 # Validate callers by the signed code directory of the running adapter, including
@@ -149,7 +172,7 @@ codesign --force "${sign_options[@]}" "$contents/MacOS/lgclash-tun"
 daemon="com.liquidglassproxy.apple.tun.plist"
 plutil -lint "$apple_dir/macos/$daemon"
 cp "$apple_dir/macos/$daemon" "$resources/$daemon"
-/usr/bin/shasum -a 256 "$contents/MacOS/concord" "$contents/MacOS/lgclash-tun" "$resources/$daemon" |
+/usr/bin/shasum -a 256 "$contents/MacOS/lgclash-device" "$contents/MacOS/lgclash-tun" "$resources/$daemon" |
   /usr/bin/awk '{print $1}' > "$resources/TUN.sha256"
 codesign --force "${sign_options[@]}" "$application"
 codesign --verify --deep --strict "$application"
@@ -165,4 +188,5 @@ if [[ -n "${APPLE_NOTARY_PROFILE:-}" ]]; then
 fi
 hdiutil verify "$build_dir/$name"
 mv -f "$build_dir/$name" "$output_dir/$name"
+(cd "$output_dir" && /usr/bin/shasum -a 256 "$name" > "$name.sha256")
 echo "Installer: $output_dir/$name"

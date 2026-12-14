@@ -13,28 +13,19 @@ the SIL Open Font License 1.1. See public/font-licenses.txt (packaged as
 font-licenses.txt in the application) for sources, modifications, copyright
 notices, reserved font names and license terms.
 
-CONCORD
-
-The Android VPN runtime uses Concord, licensed under GNU GPL version 3
-or later. Its source is pinned to the same revision used by FlClash's
-preview Android integration.
-https://github.com/concord-net/concord/tree/b7828ab388e230a3cb85219d937a35a52be93cb7
-
-Concord's dependency and attribution notices are in
-src-tauri/gen/android/app/src/main/assets/licenses/concord.md.
-The JNI integration and source build scripts are included with Lgclash.
-
 MIHOMO
 
 MetaCubeX/mihomo v1.19.35 is distributed under the GNU General Public
 License, version 3. The full license is included below.
 https://github.com/MetaCubeX/mihomo/tree/v1.19.35
 
-The Android profile helper uses Mihomo's parsers for Clash subscriptions,
-Android network options and routing database validation. The original
+Android and macOS embed Mihomo for subscription parsing, policy selection,
+DNS, routing and proxy forwarding. The Android build applies the logging
+overlays in mobile-core. The macOS tunnel helper uses a private build of
+sing-tun with a descriptor getter. The original
 module version and checksums are in mobile-core/go.mod and go.sum.
 
-The Android integration, build scripts and changes accompany the matching
+The integrations, build scripts and changes accompany the matching
 release tag at https://github.com/Jsjismsk/Lgclash/releases
 
 ROUTING DATA

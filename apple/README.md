@@ -1,14 +1,14 @@
 # Lgclash for Apple
 
-Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧栏，iPhone 使用底栏，共享代理组、规则、连接、日志和 Liquid Glass 界面。原生应用沿用 Concord 和 FlClash 的配置验证、订阅转换和 Age 解密流程，支持 Clash 配置、节点数组、常见分享链接及 Base64 节点列表，并展示服务端提供的流量及到期信息。 [Concord](https://github.com/concord-net/concord) · [FlClash](https://github.com/concord-net/FlClash)
+macOS 和 Android 均嵌入 [MetaCubeX/Mihomo v1.19.35](https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.35)。macOS 使用 AppKit 和 WKWebView，独立的 `lgclash-core` 进程运行 Mihomo。iOS 的 Packet Tunnel 仍使用原有 Concord 适配层。
 
 - `web/` 是共享界面，复用项目原有的 Strands 光球与应用标志。
-- `macos/` 提供 AppKit、WKWebView 和独立 Concord 进程。应用支持本地 HTTP / SOCKS 代理、macOS 系统代理和 Concord TUN。系统代理作用于遵循系统代理设置的应用，TUN 通过虚拟网卡接管设备流量。
+- `macos/` 提供 AppKit、WKWebView 和独立 Mihomo 进程。应用支持本地 HTTP / SOCKS 代理、macOS 系统代理和 Mihomo TUN。系统代理作用于遵循系统代理设置的应用，TUN 通过虚拟网卡接管设备流量。
 - `ios/` 提供 UIKit、WKWebView 和 Network Extension 数据包隧道。应用和扩展使用同一 App Group，真机安装需要分别签名。
 
 ## 安装和更新
 
-macOS 13 及以上可下载 [Lgclash v0.8.0 通用安装包](https://github.com/Jsjismsk/Lgclash/releases/tag/macos-v0.8.0)，支持 Apple 芯片和 Intel。打开 DMG，将 Lgclash 拖到「应用程序」。此版本使用本地签名，未经 Apple 公证。发布页附有 SHA-256 校验文件。
+macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjismsk/Lgclash/releases?q=macos-v)，支持 Apple 芯片和 Intel。打开 DMG，将 Lgclash 拖到「应用程序」。此版本使用本地签名，未经 Apple 公证。发布页附有 SHA-256 校验文件。
 
 在「设置 → 应用更新」或菜单栏「Lgclash → 检查更新」手动检查。默认开启「自动检查并下载更新」，应用在前台时每 6 小时检查一次。关闭后仍可手动检查和下载。更新器只接受 `macos-v` 标签的正式版和对应的通用 DMG，跳过 Android、草稿和预发布版本。
 
@@ -38,9 +38,11 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 
 在 macOS 的「配置 → 导入配置」中可使用 HTTPS 订阅、本地文件或粘贴文本。支持 Clash / Mihomo YAML 与 JSON、节点数组、逐行分享链接及其 Base64 编码，也能读取 gzip、zlib 和使用 Age 加密的配置。单份文件及解压后的内容上限为 4 MiB。加密订阅需要在「加密订阅」中填写 Age 私钥。
 
+订阅请求固定使用 `mihomo/1.19.35`，整次下载有 20 秒时限。未连接时直接请求，已连接时通过当前 mixed 端口，localhost 除外。两端共享正文解析，先处理字符编码、压缩和 Base64，再识别 YAML、JSON 和节点列表。分享链接经 Mihomo 转换，候选配置应用本机限制后再校验。
+
 更新订阅时，下载、解析或覆写校验失败的配置保留上次可用内容。批量更新会分别处理每份订阅。服务商返回网页、空节点列表或不完整的 HTTP 206 响应时，应用不会用这些响应覆盖当前订阅。
 
-- 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Concord 下载，在线时以 Concord 返回的策略组为准。
+- 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Mihomo 下载，在线时以 Mihomo 返回的策略组为准。
 - 在 macOS 上，未连接时也可点击节点右侧的仪表图标测速，或点击组标题旁的「一键测速」。测试使用当前配置及覆写中的本地节点和内联节点，不开启系统代理、TUN 或本地代理端口。尚未下载的远程节点需要连接后加载。整组和单节点测速共用 20 个并发名额。
 - 连接后点击节点行即可选用该节点，当前节点显示主题色勾选标记。
 - 在配置页打开「查看配置」可检查订阅或生效 YAML。打开「配置覆写」可设置 DNS、IPv6、TCP 并发、嗅探、TUN MTU、前置规则及高级 YAML。覆写以订阅为底稿，显式字段在高级 YAML 之后应用，前置规则放在最前。保存和更新订阅时会校验覆写后的配置。
@@ -53,24 +55,24 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 
 若其他代理已使用相同的虚拟网卡地址段，请先关闭它的 TUN。只开本地端口或系统代理时，检测到其他虚拟网卡占用 Fake-IP 地址段会临时使用 redir-host，保留订阅里的 DNS 上游和规则。
 
-安装的程序在 `/Library/PrivilegedHelperTools/com.liquidglassproxy.apple.tun`，启动配置在 `/Library/LaunchDaemons/com.liquidglassproxy.apple.tun.plist`。服务校验当前登录用户和已签名的适配程序，只能启动安装时校验的 Concord 副本。连接断开后结束内核会话。更换内核或适配程序后若显示版本不匹配，请断开 TUN 并点击「修复」。删除应用前，可在同一处卸载服务。
+安装的程序在 `/Library/PrivilegedHelperTools/com.liquidglassproxy.apple.tun`，启动配置在 `/Library/LaunchDaemons/com.liquidglassproxy.apple.tun.plist`。服务验证登录用户和适配器签名，按需创建虚拟网卡并将文件描述符传给普通用户权限的 Mihomo。订阅内容、节点密钥和代理控制器都在用户进程中处理。连接断开后释放网卡与临时 DNS。由旧版 Concord 服务升级时须先点击一次「修复」，由 macOS 确认管理员权限。更换内核或适配程序后若显示版本不匹配，请断开 TUN 并点击「修复」。删除应用前，可在同一处卸载服务。
 
 ## macOS 安装包
 
-在 macOS 上使用 Xcode Command Line Tools、系统 Python 3、Node.js、pnpm、Go、Rust 和 CMake 构建。打包时会将固定版本的 Finder 布局工具装到临时目录。以下命令从仓库根目录执行，生成的通用安装包位于 `apple/artifacts/`，支持 Apple 芯片和 Intel Mac（macOS 13 及以上）。
+在 macOS 上使用 Xcode Command Line Tools、系统 Python 3、Node.js、pnpm 和 Go 构建。打包时会将固定版本的 Finder 布局工具装到临时目录。以下命令从仓库根目录执行，生成的通用安装包位于 `apple/artifacts/`，支持 Apple 芯片和 Intel Mac（macOS 13 及以上）。
 
 ```bash
 ./apple/scripts/build-mac.sh
 ```
 
-从仓库根目录可以运行 macOS 回归测试。脚本使用合成订阅、本地回环节点和模拟 GitHub 响应，覆盖订阅解析、测速、自动选线、安装包校验和界面数据处理。默认构建当前架构的 Concord，也可用 `LGCLASH_TEST_CONCORD` 指定已构建的 `Contents/MacOS/concord`。
+从仓库根目录可以运行 macOS 回归测试。脚本使用合成订阅、本地回环节点和模拟 GitHub 响应，覆盖订阅解析、测速、自动选线、安装包校验和界面数据处理。测试脚本直接从锁定的 Go 模块构建当前架构的 Mihomo，使用本地 HTTP 和 SOCKS5 请求检查实际出口、切换模式、失败回滚及控制器鉴权。
 
 ```bash
 pnpm --dir apple/web install --frozen-lockfile
 ./apple/scripts/test-mac.sh
 ```
 
-打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。Concord 的可选 Tailscale 库需另行构建。
+打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。
 
 默认构建使用本地临时签名。对外分发时，可通过 `APPLE_SIGN_IDENTITY` 指定 Developer ID Application 证书，再通过 `APPLE_NOTARY_PROFILE` 指定 `notarytool` 的钥匙串配置来公证并装订 DMG。仅需本机架构时，设置 `MAC_ARCHS=arm64` 或 `MAC_ARCHS=x86_64`。 [Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 

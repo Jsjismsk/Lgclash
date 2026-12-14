@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getConfiguredProxies } from "../src/views/proxyCatalog.ts";
 
-test("expands include-all in an imported configuration before Concord starts", () => {
+test("expands include-all in an imported configuration before Mihomo starts", () => {
   const names = Array.from({ length: 9 }, (_, index) => `fixture-${index + 1}`);
   const profile = {
     proxies: [...names].reverse().map((name) => ({ name, type: "vless" })),
@@ -17,7 +17,7 @@ test("expands include-all in an imported configuration before Concord starts", (
   assert.deepEqual(profile["proxy-groups"][0].proxies, ["DIRECT"]);
 });
 
-test("shows present provider nodes, assigning remaining downloads to Concord", () => {
+test("shows present provider nodes, assigning remaining downloads to Mihomo", () => {
   const { nodes, proxies } = getConfiguredProxies({
     proxies: [{ name: "own", type: "vless" }],
     "proxy-groups": [{

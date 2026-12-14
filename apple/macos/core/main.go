@@ -1,10 +1,10 @@
-// lgclash-core launches the packaged Concord process and translates native
-// host events for the Mac application.
+// lgclash-core embeds Mihomo and isolates its process-wide state per session.
 package main
 
 import (
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -15,9 +15,20 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
+
+	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/config"
+	C "github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel"
+	"github.com/sirupsen/logrus"
 )
 
 const maxProfileSize = 4 << 20
@@ -32,6 +43,21 @@ type event struct {
 	Time    int64  `json:"time,omitempty"`
 }
 
+func init() {
+	// Importing the shared normalizer installs Android's VPN socket hook.
+	// Desktop Mihomo must be free to bind sockets to the physical interface.
+	dialer.DefaultSocketHook = nil
+	logrus.SetOutput(io.Discard)
+	if info, ok := debug.ReadBuildInfo(); ok {
+		for _, dep := range info.Deps {
+			if dep.Path == "github.com/metacubex/mihomo" {
+				C.Version = dep.Version
+				break
+			}
+		}
+	}
+}
+
 func main() {
 	home := flag.String("home", "", "private runtime directory")
 	assets := flag.String("geo-assets", "", "bundled compressed geodata directory")
@@ -41,7 +67,7 @@ func main() {
 	tun := flag.Bool("tun", false, "start session-scoped macOS TUN routing")
 	probeOnly := flag.Bool("probe-only", false, "load outbounds for delay tests without starting the engine")
 	externalFakeIP := flag.Bool("external-fake-ip", false, "another tunnel owns the fake IP range")
-	showVersion := flag.Bool("version", false, "show the packaged Concord version")
+	showVersion := flag.Bool("version", false, "show the linked Mihomo version")
 	normalizeProfile := flag.Bool("normalize-profile", false, "normalize and validate a subscription read from stdin")
 	subscription := flag.Bool("subscription", false, "require an outbound or provider for a downloaded subscription")
 	charset := flag.String("charset", "", "subscription response charset when not UTF-8")
@@ -49,30 +75,16 @@ func main() {
 	flag.Parse()
 	validationMode := *normalizeProfile || *mergeProfile
 
-	self, err := os.Executable()
-	if err != nil {
-		fail(err, validationMode)
-	}
-	binary := filepath.Join(filepath.Dir(self), "concord")
 	if *showVersion {
-		rpc, err := openConcord(binary)
-		if err != nil {
-			fail(err, validationMode)
-		}
-		defer rpc.close()
-		temporary, err := os.MkdirTemp("", "lgclash-version-")
-		if err != nil {
-			fail(err, validationMode)
-		}
-		defer os.RemoveAll(temporary)
-		version, err := rpc.initialize(temporary)
-		if err != nil {
-			fail(err, validationMode)
-		}
-		fmt.Println("Concord", version)
+		fmt.Println("Mihomo", C.Version)
 		return
 	}
-
+	defer func() {
+		if recover() != nil {
+			fail(errValidation, validationMode)
+		}
+	}()
+	var err error
 	var input []byte
 	if *mergeProfile {
 		input, err = mergeOverrideInput(os.Stdin)
@@ -83,11 +95,11 @@ func main() {
 		fail(err, validationMode)
 	}
 	if validationMode {
-		err = runNormalize(binary, input, importOptions{
+		err = runNormalize(*assets, input, importOptions{
 			ageKey: os.Getenv("LGCLASH_SUBSCRIPTION_AGE_KEY"), charset: *charset, subscription: *subscription,
 		})
 	} else {
-		err = run(binary, *home, *assets, *port, *mode, *parent, input, *tun, *externalFakeIP, *probeOnly)
+		err = run(*home, *assets, *port, *mode, *parent, input, *tun, *externalFakeIP, *probeOnly)
 	}
 	if err != nil {
 		fail(err, validationMode)
@@ -103,21 +115,16 @@ func fail(err error, normalize bool) {
 	os.Exit(1)
 }
 
-func runNormalize(binary string, input []byte, options importOptions) error {
+func runNormalize(assets string, input []byte, options importOptions) error {
 	home, err := os.MkdirTemp("", "lgclash-validate-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(home)
-	rpc, err := openConcord(binary)
-	if err != nil {
-		return errors.New("无法启动 Concord 配置校验。")
+	if err := initializeHome(home, assets); err != nil {
+		return err
 	}
-	defer rpc.close()
-	if _, err := rpc.initialize(home); err != nil {
-		return errors.New("无法初始化 Concord 配置校验。")
-	}
-	prepared, err := normalize(rpc, input, home, options)
+	prepared, err := normalize(input, options)
 	if err != nil {
 		return err
 	}
@@ -125,9 +132,24 @@ func runNormalize(binary string, input []byte, options importOptions) error {
 	return err
 }
 
-func run(binary, home, assets string, port int, mode string, parent int, input []byte, tun, externalFakeIP, probeOnly bool) error {
+func initializeHome(home, assets string) error {
+	if !filepath.IsAbs(home) || os.MkdirAll(home, 0700) != nil {
+		return errors.New("配置目录不可用。")
+	}
+	C.SetHomeDir(home)
+	if assets != "" {
+		for _, name := range []string{"GeoSite.dat", "Country.mmdb", "GeoIP.dat"} {
+			if err := seedGeodata(filepath.Join(home, name), filepath.Join(assets, name+".gzip")); err != nil {
+				return fmt.Errorf("无法安装内置分流数据库 %s", name)
+			}
+		}
+	}
+	return nil
+}
+
+func run(home, assets string, port int, mode string, parent int, input []byte, tun, externalFakeIP, probeOnly bool) error {
 	secret := os.Getenv("LGCLASH_CONTROLLER_SECRET")
-	if len(secret) < 32 || (!probeOnly && (home == "" || port < 1024 || port > 65535)) {
+	if (mode != "direct" && mode != "global" && mode != "rule") || len(secret) < 32 || (!probeOnly && (home == "" || port < 1024 || port > 65535)) {
 		return errors.New("代理启动参数无效。")
 	}
 	stop, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -167,153 +189,117 @@ func run(binary, home, assets string, port int, mode string, parent int, input [
 			return err
 		}
 	}
-	if err := os.MkdirAll(home, 0700); err != nil {
+	if err := initializeHome(home, assets); err != nil {
 		return err
 	}
-	if assets != "" {
-		for _, name := range []string{"GeoSite.dat", "Country.mmdb"} {
-			if err := seedGeodata(filepath.Join(home, name), filepath.Join(assets, name+".gzip")); err != nil {
-				return fmt.Errorf("无法安装内置分流数据库 %s: %w", name, err)
-			}
-		}
-	}
-	staged, remove, err := fileInHome(home, prepared)
+	cfg, err := parseRuntime(prepared)
 	if err != nil {
 		return err
 	}
-	defer remove()
-	if err := os.Rename(staged, filepath.Join(home, "config.yaml")); err != nil {
-		return err
+	var routes profileRoutes
+	if root.Decode(&routes) != nil {
+		return errProfile
 	}
-
-	rpc, err := openConcordSession(stop, binary, tun)
-	if err != nil {
-		if tun {
-			return err
-		}
-		return errors.New("无法打开 Concord 内核。")
+	plan := planRoutes(root, os.Getenv("LGCLASH_SELECTION_FILE"))
+	// Apply known local choices before opening inbounds. Retry after provider
+	// initialization for nodes that only become available on first download.
+	for group, name := range plan.picks {
+		setSelection(cfg.Proxies[group], name)
 	}
-	defer rpc.close()
-	closed := make(chan struct{})
-	defer close(closed)
-	// An interrupted startup must also release a blocked Concord call.
+	logs := log.Subscribe()
+	defer log.UnSubscribe(logs)
 	go func() {
-		select {
-		case <-stop.Done():
-			_ = rpc.conn.Close()
-		case <-closed:
+		for line := range logs {
+			if line.LogLevel < log.INFO || strings.Contains(line.Payload, "://") {
+				continue
+			}
+			emit(event{Kind: "log", Level: line.Type(), Message: line.Payload, Time: time.Now().UnixMilli()})
 		}
 	}()
-	version, err := rpc.initialize(home)
-	if err != nil {
-		return err
-	}
-	if tun && !rpc.privileged {
-		return errors.New("Concord 没有获得创建 TUN 网卡所需的权限。")
-	}
-	var logs struct {
-		Sub uint64 `json:"sub"`
-	}
-	if err := rpc.call("log.watch", map[string]any{"level": "info", "credit": 1}, &logs); err != nil {
-		return err
-	}
-	rpc.logs = logs.Sub
-
-	plan := planRoutes(root, os.Getenv("LGCLASH_SELECTION_FILE"))
-	controller, err := rpc.applyController(plan, secret)
-	if err != nil {
-		return err
-	}
-	// config.apply makes the authenticated loopback controller available.
-	// Only a real connection should start listeners, TUN or automatic selection.
-	if !probeOnly {
-		if err := startEngine(rpc, port, tun); err != nil {
+	var lost <-chan struct{}
+	if tun {
+		lease, err := requestTUN(stop, &cfg.General.Tun)
+		if err != nil {
 			return err
 		}
+		defer lease.Close()
+		done := make(chan struct{})
+		lost = done
+		go func() { _, _ = io.Copy(io.Discard, lease); close(done) }()
 	}
-	if err := waitForController(stop, controller, secret); err != nil {
-		return err
-	}
-	ready := event{Kind: "ready", Port: controller, Version: version, TUN: tun}
+	defer executor.Shutdown()
+	executor.ApplyConfig(cfg, true)
 	if !probeOnly {
+		if err := checkOutbounds(routes); err != nil {
+			return err
+		}
+		if listener.GetPorts().MixedPort != port {
+			return fmt.Errorf("无法绑定本地 HTTP / SOCKS 端口 %d。", port)
+		}
+		if tun && !listener.GetTunConf().Enable {
+			return errors.New("Mihomo 未能创建 TUN 网卡或设置系统路由。请检查管理员权限以及其他 VPN。")
+		}
 		if err := checkMixedProxy(stop, port); err != nil {
 			return err
 		}
-		if parent > 0 && plan.shouldProbe(mode) {
-			found, err := rpc.selectReachable(plan, "https://www.gstatic.com/generate_204")
-			if err != nil {
-				return err
-			}
-			if !found {
-				ready.Message = "候选节点均未通过连通性测试，请到代理页手动选择其他节点。"
-			}
-		}
+	} else if listener.GetPorts().MixedPort != 0 || listener.GetTunConf().Enable {
+		return errors.New("离线测速不能启动代理监听或虚拟网卡。")
 	}
-	emit(ready)
-
-	for {
-		message, err := rpc.read()
-		if err != nil {
-			if stop.Err() != nil {
-				return nil
-			}
-			return errors.New("Concord 内核连接断开。")
+	for group, name := range plan.picks {
+		selectProxy(group, name)
+	}
+	controller, closeController, err := startController(secret)
+	if err != nil {
+		return err
+	}
+	defer closeController()
+	if err := waitForController(stop, controller, secret); err != nil {
+		return err
+	}
+	ready := event{Kind: "ready", Port: controller, Version: C.Version, TUN: tun}
+	if !probeOnly {
+		if parent > 0 && plan.shouldProbe(mode) && !selectReachable(stop, plan, "https://www.gstatic.com/generate_204") {
+			ready.Message = "候选节点均未通过连通性测试，请到代理页手动选择其他节点。"
 		}
-		if err := rpc.receive(message); err != nil {
+		if err := stop.Err(); err != nil {
 			return err
 		}
+		staged, remove, err := fileInHome(home, prepared)
+		if err != nil {
+			return err
+		}
+		defer remove()
+		if err := os.Rename(staged, filepath.Join(home, "config.yaml")); err != nil {
+			return err
+		}
+		emit(event{Kind: "log", Level: "info", Time: time.Now().UnixMilli(), Message: fmt.Sprintf("Mihomo %s · SHA-256 %x · proxies=%d groups=%d rules=%d mixed=%d tun=%t", C.Version, sha256.Sum256(prepared), len(routes.Proxies), len(routes.Groups), len(tunnel.Rules()), port, tun)})
+	}
+	emit(ready)
+	select {
+	case <-lost:
+		return errors.New("TUN 服务连接已断开。")
+	case <-stop.Done():
+		return nil
 	}
 }
 
-func (rpc *concordRPC) applyController(plan routePlan, secret string) (int, error) {
-	reservation, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+func parseRuntime(data []byte) (cfg *config.Config, err error) {
+	defer func() {
+		if recover() != nil {
+			cfg, err = nil, errValidation
+		}
+	}()
+	raw, err := config.UnmarshalRawConfig(data)
 	if err != nil {
-		return 0, err
+		return nil, errValidation
 	}
-	controller := reservation.Addr().(*net.TCPAddr).Port
-	_ = reservation.Close()
-	if err := rpc.call("config.apply", map[string]any{
-		"selection": plan.picks,
-		"host": map[string]any{
-			"externalController": net.JoinHostPort("127.0.0.1", strconv.Itoa(controller)),
-			"secret":             secret,
-			"externalControllerCors": map[string]any{
-				"allowOrigins": []string{}, "allowPrivateNetwork": false,
-			},
-		},
-	}, nil); err != nil {
-		return 0, errors.New("Concord 无法应用当前配置，请检查节点、规则和数据文件。")
+	raw.Profile = config.RawProfile{}
+	raw.LogLevel = log.SILENT
+	cfg, err = config.ParseRawConfig(raw)
+	if err != nil {
+		return nil, errValidation
 	}
-	return controller, nil
-}
-
-func startEngine(rpc *concordRPC, port int, tun bool) error {
-	if err := rpc.call("engine.start", map[string]any{}, nil); err != nil {
-		return err
-	}
-	var state struct {
-		Snapshot struct {
-			State  string `json:"state"`
-			Faults []struct {
-				Service string `json:"service"`
-			} `json:"faults"`
-		} `json:"snapshot"`
-	}
-	if err := rpc.call("engine.state", map[string]any{"credit": 0}, &state); err != nil {
-		return err
-	}
-	if state.Snapshot.State != "running" {
-		return errors.New("Concord 内核没有进入运行状态。")
-	}
-	for _, fault := range state.Snapshot.Faults {
-		if fault.Service == "mixed" {
-			return fmt.Errorf("无法绑定本地 HTTP / SOCKS 端口 %d。", port)
-		}
-		if tun && fault.Service == "tun" {
-			return errors.New("Concord 未能创建 TUN 网卡或设置系统路由。请检查管理员权限以及其他 VPN。")
-		}
-	}
-	return nil
+	return cfg, nil
 }
 
 func readProfile() ([]byte, error) {
@@ -349,7 +335,7 @@ func waitForController(ctx context.Context, port int, secret string) error {
 		}
 		select {
 		case <-ctx.Done():
-			return errors.New("Concord 本地控制器启动超时。")
+			return errors.New("Mihomo 本地控制器启动超时。")
 		case <-time.After(50 * time.Millisecond):
 		}
 	}

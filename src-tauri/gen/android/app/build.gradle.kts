@@ -14,10 +14,18 @@ val tauriProperties = Properties().apply {
     }
 }
 
+val noticeAssets = layout.buildDirectory.dir("generated/noticeAssets")
+val syncNotices = tasks.register<Sync>("syncNotices") {
+    from(layout.projectDirectory.file("../../../../THIRD_PARTY_NOTICES.txt"))
+    from(layout.projectDirectory.file("../../../../public/font-licenses.txt"))
+    into(noticeAssets.map { it.dir("licenses") })
+}
+
 android {
     compileSdk = 37
     ndkVersion = "29.0.14206865"
     namespace = "com.liquidglassproxy.client"
+    sourceSets.getByName("main").assets.srcDir(noticeAssets.get().asFile)
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "com.liquidglassproxy.client"
@@ -26,6 +34,8 @@ android {
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
+    // Builds upgrading the old checkout may still have generated JNI files.
+    packaging.jniLibs.excludes += setOf("**/libconcord.so", "**/liblgclash_concord_jni.so")
     buildTypes {
         getByName("debug") {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
@@ -55,6 +65,8 @@ android {
         buildConfig = true
     }
 }
+
+tasks.named("preBuild") { dependsOn(syncNotices) }
 
 kotlin {
     compilerOptions {

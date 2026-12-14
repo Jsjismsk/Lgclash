@@ -11,6 +11,7 @@ import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.GZIPInputStream
+import mobilecore.Mobilecore
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -67,8 +68,9 @@ internal object ResourceFiles {
         }))
     }
 
-    // Link the immutable files into Concord's home on the private filesystem.
-    fun install(context: Context, home: File): String {
+    // All files are in the app's private filesystem. Sharing the immutable
+    // inodes avoids copying tens of MB for each imported subscription.
+    fun install(context: Context, home: File) {
         val folder = active(context)
         if (!home.isDirectory && !home.mkdirs()) throw ProxyError("无法写入分流数据库。")
         for (name in databases) {
@@ -88,7 +90,8 @@ internal object ResourceFiles {
                 stage.delete()
             }
         }
-        return folder.name
+        // Old versions supplied a separate country-only database.
+        File(home, "Country.mmdb").delete()
     }
 
     fun update(context: Context, options: JSONObject, home: File?, apply: () -> Unit) {
@@ -125,11 +128,9 @@ internal object ResourceFiles {
             info.put("ipUrl", ipUrl).put("siteUrl", siteUrl)
             if (online) {
                 // The app is excluded from its own VPN. Delegate the complete
-                // pair, including redirects and checksums, to Concord.
+                // pair, including redirects and checksums, to the live core.
                 try {
-                    ConcordResourceRoute.download(folder, ipUrl, siteUrl, !custom)
-                } catch (error: ProxyError) {
-                    throw error
+                    Mobilecore.downloadGeoData(folder.absolutePath, ipUrl, siteUrl, !custom)
                 } catch (error: Exception) {
                     throw ProxyError(resourceDownloadMessage(error.message))
                 }

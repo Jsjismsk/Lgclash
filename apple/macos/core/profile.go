@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+	mobilecore "liquidglassproxy/mobilecore"
 )
 
 var errProfile = errors.New("订阅未返回可用的 Clash 配置或节点列表。")
@@ -122,8 +123,7 @@ func readSelections(path string) map[string]string {
 	return saved
 }
 
-// RPC-driven Concord does not read profile.store-selected. The host must
-// provide the choices in config.apply, before any listeners start accepting.
+// Keep picks scoped to the active profile instead of sharing a global cache.
 type routePlan struct {
 	picks      map[string]string
 	autoGroup  string
@@ -137,7 +137,7 @@ func planRoutes(root *yaml.Node, path string) routePlan {
 	if root.Decode(&routes) != nil {
 		return plan
 	}
-	// Concord's implicit GLOBAL starts with DIRECT. Follow the Android
+	// Mihomo's implicit GLOBAL starts with DIRECT. Follow the Android
 	// default of the first group, then the first node, for a new profile.
 	var preferred string
 	var nodes []string
@@ -224,8 +224,9 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 	// listeners, controller, capture policy, geodata and private cache paths.
 	result := map[string]any{
 		"mode": mode, "mixed-port": port, "bind-address": "127.0.0.1", "allow-lan": false,
-		"log-level": "info", "geo-auto-update": false,
-		"geox-url": map[string]string{"mmdb": "", "geosite": "", "asn": ""},
+		"log-level": "silent", "geo-auto-update": false, "global-ua": "mihomo/1.19.35",
+		"profile":  map[string]bool{"store-selected": false},
+		"geox-url": map[string]string{"mmdb": "", "geosite": "", "geoip": "", "asn": ""},
 	}
 	for _, key := range []string{
 		"proxies", "proxy-groups", "rules", "sub-rules", "hosts", "sniffer", "ipv6",
@@ -238,6 +239,12 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 	if dns, ok := result["dns"].(map[string]any); ok {
 		delete(dns, "listen")
 		delete(dns, "listen-routing-mark")
+		// Name-server policy order is significant when domain patterns overlap.
+		for _, key := range []string{"nameserver-policy", "proxy-server-nameserver-policy"} {
+			if policy := field(field(root, "dns"), key); policy != nil && policy.Kind == yaml.MappingNode && !containsAlias(policy) {
+				dns[key] = policy
+			}
+		}
 	}
 	// Port zero is reserved for offline delay tests. Keep named groups and
 	// inline nodes, but don't download remote subscriptions or routing data.
@@ -263,6 +270,13 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 			return nil, errProfile
 		}
 	}
+	if port != 0 && len(providers.Proxy) > 0 {
+		var routes profileRoutes
+		if err := root.Decode(&routes); err != nil {
+			return nil, errProfile
+		}
+		mobilecore.BootstrapProviders(routes.Proxies, routes.Groups, routes.Rules, providers.Proxy)
+	}
 	for _, provider := range []struct {
 		kind    string
 		entries map[string]map[string]any
@@ -276,11 +290,38 @@ func prepareProfile(root *yaml.Node, port int, mode string) ([]byte, error) {
 			result[provider.kind+"-providers"] = provider.entries
 		}
 	}
+	if port == 0 {
+		// An empty inline proxy provider is invalid in Mihomo. Drop remote
+		// references and make remote-only groups fail closed during offline tests.
+		groups, _ := result["proxy-groups"].([]any)
+		for _, item := range groups {
+			group, _ := item.(map[string]any)
+			if group == nil {
+				continue
+			}
+			use, _ := group["use"].([]any)
+			use = slices.DeleteFunc(use, func(name any) bool { return providers.Proxy[fmt.Sprint(name)] == nil })
+			if len(use) > 0 {
+				group["use"] = use
+			} else {
+				delete(group, "use")
+				explicit, _ := group["proxies"].([]any)
+				if len(explicit) == 0 && group["include-all"] != true && group["include-all-proxies"] != true && !(group["include-all-providers"] == true && len(providers.Proxy) > 0) {
+					group["proxies"] = []string{"REJECT"}
+				}
+			}
+			// Don't let a one-off delay request start background health checks.
+			switch group["type"] {
+			case "url-test", "fallback", "load-balance":
+				group["type"] = "select"
+			}
+		}
+	}
 	return yaml.Marshal(result)
 }
 
 // Our country-only MMDB has no "private" country. As on Android, ask
-// Concord's built-in LAN matcher to handle these rules instead.
+// Mihomo's built-in LAN matcher to handle these rules instead.
 func useLocalAddressRules(value any) {
 	rules, _ := value.([]any)
 	for i, raw := range rules {
@@ -295,6 +336,18 @@ func useLocalAddressRules(value any) {
 	}
 }
 
+func containsAlias(n *yaml.Node) bool {
+	if n.Kind == yaml.AliasNode {
+		return true
+	}
+	for _, child := range n.Content {
+		if containsAlias(child) {
+			return true
+		}
+	}
+	return false
+}
+
 func configureProviders(kind string, providers map[string]map[string]any, probeOnly bool) error {
 	for name, entry := range providers {
 		for key := range entry {
@@ -303,11 +356,10 @@ func configureProviders(kind string, providers map[string]map[string]any, probeO
 			}
 		}
 		if probeOnly {
-			// Keep the provider name for group and DNS policy references.
-			if entry == nil {
-				return errProfile
+			if entry["type"] != "inline" {
+				delete(providers, name)
+				continue
 			}
-			entry["type"] = "inline"
 			for _, key := range []string{"health-check", "url", "header", "format", "interval"} {
 				delete(entry, key)
 			}
@@ -316,6 +368,12 @@ func configureProviders(kind string, providers map[string]map[string]any, probeO
 			}
 		}
 		if entry["type"] == "inline" {
+			if !probeOnly && kind == "proxy" {
+				payload, _ := entry["payload"].([]any)
+				if len(payload) == 0 {
+					return errProfile
+				}
+			}
 			continue
 		}
 		address, _ := entry["url"].(string)

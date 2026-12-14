@@ -9,7 +9,6 @@ import (
 	"encoding/pem"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -83,28 +82,7 @@ func TestSubscriptionBody(t *testing.T) {
 	}
 }
 
-// These synthetic subscriptions use reserved IPs and .invalid hosts. The
-// packaged Concord process validates them without starting a network engine.
-func subscriptionValidator(t *testing.T) (*concordRPC, string) {
-	t.Helper()
-	bin := os.Getenv("LGCLASH_TEST_CONCORD")
-	if bin == "" {
-		t.Skip("set LGCLASH_TEST_CONCORD to the bundled concord executable")
-	}
-	home := t.TempDir()
-	rpc, err := openConcord(bin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(rpc.close)
-	if _, err = rpc.initialize(home); err != nil {
-		t.Fatal(err)
-	}
-	return rpc, home
-}
-
 func TestSubscriptionLinks(t *testing.T) {
-	rpc, home := subscriptionValidator(t)
 	const uuid = "01234567-89ab-4def-8123-456789abcdef"
 	vmess := base64.StdEncoding.EncodeToString([]byte(`{"ps":"vm","add":"192.0.2.3","port":443,"id":"` + uuid + `","aid":0,"net":"tcp","tls":"tls"}`))
 	samples := []struct{ scheme, link, field, expected string }{
@@ -118,9 +96,8 @@ func TestSubscriptionLinks(t *testing.T) {
 		{"http", "http://192.0.2.8:8888#plain", "port", "8888"},
 		{"tuic", "tuic://" + uuid + ":demo@192.0.2.9:443?congestion_control=bbr&alpn=h3&sni=example.invalid#tuic", "congestion-controller", "bbr"},
 		{"anytls", "anytls://password@192.0.2.10:443?sni=example.invalid#any", "sni", "example.invalid"},
-		{"naive", "naive+https://name:demo@192.0.2.11:443#naive", "username", "name"},
-		{"hysteria", "hysteria://192.0.2.12:443?auth=demo&upmbps=10&downmbps=30&peer=example.invalid#hy1", "auth_str", "demo"},
-		{"mieru", "mierus://user:pwd@192.0.2.13:2999?port=2999&protocol=TCP#mieru", "transport", "TCP"},
+		{"hysteria", "hysteria://192.0.2.11:443?auth=demo&upmbps=10&downmbps=30&peer=example.invalid#hy1", "auth_str", "demo"},
+		{"mieru", "mierus://user:pwd@192.0.2.12:2999?port=2999&protocol=TCP#mieru", "transport", "TCP"},
 	}
 	links := []string{"# sample", "unknown://unsupported", "https://example.invalid:443/subscribe?token=synthetic"}
 	for _, sample := range samples {
@@ -135,7 +112,7 @@ func TestSubscriptionLinks(t *testing.T) {
 		"base64": []byte(base64.StdEncoding.EncodeToString(raw)), "json-array": listJSON, "yaml-array": listYAML,
 	} {
 		t.Run(name, func(t *testing.T) {
-			result, err := normalize(rpc, body, home, importOptions{subscription: true})
+			result, err := normalize(body, importOptions{subscription: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -157,11 +134,10 @@ func TestSubscriptionLinks(t *testing.T) {
 }
 
 func TestSubscriptionJSONEscapes(t *testing.T) {
-	rpc, home := subscriptionValidator(t)
 	const node = `{"name":"\ud83c\uddf8\ud83c\uddec 新加坡 | A: B #1 \\ud83c\\uddf8","type":"socks5","server":"192.0.2.51","port":1234}`
 	for name, raw := range map[string]string{"array": "[" + node + "]", "object": `{"proxies":[` + node + `]}`} {
 		t.Run(name, func(t *testing.T) {
-			got, err := normalize(rpc, []byte(raw), home, importOptions{subscription: true})
+			got, err := normalize([]byte(raw), importOptions{subscription: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -172,13 +148,12 @@ func TestSubscriptionJSONEscapes(t *testing.T) {
 		})
 	}
 	duplicate := strings.Replace(node, `"name":`, `"name":"other","name":`, 1)
-	if _, err := normalize(rpc, []byte("["+duplicate+"]"), home, importOptions{subscription: true}); err == nil {
+	if _, err := normalize([]byte("["+duplicate+"]"), importOptions{subscription: true}); err == nil {
 		t.Fatal("accepted JSON with duplicate keys")
 	}
 }
 
 func TestSubscriptionProfiles(t *testing.T) {
-	rpc, home := subscriptionValidator(t)
 	const complete = `# full subscription with aliases
 base: &base
   type: socks5
@@ -208,7 +183,7 @@ dns:
 		"json":        []byte(exampleJSON), "mixed-quality": []byte("proxies: [" + exampleNode + ", {name: other, type: unsupported}]"),
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := normalize(rpc, body, home, importOptions{subscription: true})
+			got, err := normalize(body, importOptions{subscription: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,7 +213,7 @@ dns:
     domains: {type: inline, behavior: domain, payload: [example.invalid]}
 <<: *base
 `
-		got, err := normalize(rpc, []byte(input), home, importOptions{subscription: true})
+		got, err := normalize([]byte(input), importOptions{subscription: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -269,7 +244,7 @@ dns:
     public-key: BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc
     short-id: 00001234
 `
-		got, err := normalize(rpc, []byte(input), home, importOptions{subscription: true})
+		got, err := normalize([]byte(input), importOptions{subscription: true})
 		if err != nil || !bytes.Contains(got, []byte(`short-id: "00001234"`)) {
 			t.Fatalf("short ID changed: %s %v", got, err)
 		}
@@ -277,7 +252,6 @@ dns:
 }
 
 func TestSubscriptionFailures(t *testing.T) {
-	rpc, home := subscriptionValidator(t)
 	for name, data := range map[string]string{
 		"empty nodes":             "proxies: []\nrules: [\"MATCH,DIRECT\"]",
 		"rules only":              "rules: [\"MATCH,DIRECT\"]",
@@ -299,23 +273,23 @@ func TestSubscriptionFailures(t *testing.T) {
 		"invalid yaml":            "proxies: [",
 		"rule provider only":      "payload: [DOMAIN,example.invalid]",
 		"bad base64":              "aW52YWxpZA??",
+		"unknown transport":       "naive+https://name:demo@192.0.2.11:443#naive",
 		"bad URL":                 "vless://invalid%2f",
 		"credential echo":         "proxies: [{name: node, type: trojan, password: synthetic}]",
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := normalize(rpc, []byte(data), home, importOptions{subscription: true})
+			got, err := normalize([]byte(data), importOptions{subscription: true})
 			if err == nil || got != nil || strings.Contains(err.Error(), "synthetic") {
 				t.Fatalf("bad error result: %v", err)
 			}
 		})
 	}
-	if _, err := normalize(rpc, []byte("rules: [\"MATCH,DIRECT\"]"), home, importOptions{}); err != nil {
+	if _, err := normalize([]byte("rules: [\"MATCH,DIRECT\"]"), importOptions{}); err != nil {
 		t.Fatalf("local rules-only profiles must remain usable: %v", err)
 	}
 }
 
 func TestSubscriptionAGE(t *testing.T) {
-	rpc, home := subscriptionValidator(t)
 	key, err := age.GenerateX25519Identity()
 	if err != nil {
 		t.Fatal(err)
@@ -334,7 +308,7 @@ func TestSubscriptionAGE(t *testing.T) {
 	armor := pem.EncodeToMemory(&pem.Block{Type: "AGE ENCRYPTED FILE", Bytes: raw.Bytes()})
 	for name, input := range map[string][]byte{"binary": raw.Bytes(), "armor": armor, "gzip": compressBody(t, armor, true)} {
 		t.Run(name, func(t *testing.T) {
-			got, err := normalize(rpc, input, home, importOptions{ageKey: key.String(), subscription: true})
+			got, err := normalize(input, importOptions{ageKey: key.String(), subscription: true})
 			if err != nil || !bytes.Contains(got, []byte("上海")) {
 				t.Fatalf("cannot decrypt: %v", err)
 			}
@@ -342,7 +316,7 @@ func TestSubscriptionAGE(t *testing.T) {
 	}
 	for name, secret := range map[string]string{"missing": "", "invalid": "synthetic"} {
 		t.Run(name, func(t *testing.T) {
-			got, err := normalize(rpc, raw.Bytes(), home, importOptions{ageKey: secret, subscription: true})
+			got, err := normalize(raw.Bytes(), importOptions{ageKey: secret, subscription: true})
 			if err == nil || got != nil || strings.Contains(err.Error(), "synthetic") {
 				t.Fatal("missing or bad AGE key was not rejected cleanly")
 			}
