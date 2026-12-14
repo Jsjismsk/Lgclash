@@ -77,14 +77,16 @@ export function SettingsView({ status, preferences, onSave }: {
     <form className="apple-view" aria-label={t("偏好设置", "Preferences")} onSubmit={(event) => void submit(event)}>
       <div className="apple-view-toolbar">
         <span className="apple-view-count" aria-live="polite">{saved && !changed ? t("更改已保存", "Changes saved") : platform}</span>
-        <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"
-          disabled={!changed || !validPort || pending}
-          icon={pending ? <LoaderCircle className="motion-safe:animate-spin" /> : <Check />} iconPosition="start">
-          {pending ? t("正在保存", "Saving") : t("保存设置", "Save settings")}
-        </GlassButton>
+        <ViewEffect effect="click-spark" className="apple-view-action-effect">
+          <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"
+            disabled={!changed || !validPort || pending}
+            icon={pending ? <LoaderCircle className="motion-safe:animate-spin" /> : <Check />} iconPosition="start">
+            {pending ? t("正在保存", "Saving") : t("保存设置", "Save settings")}
+          </GlassButton>
+        </ViewEffect>
       </div>
       <ViewError message={error} />
-      <ViewEffect area="settings">
+      <ViewEffect effect="border-glow">
         <div className="apple-settings-grid">
           <Card className="apple-pane">
             <CardHeader>

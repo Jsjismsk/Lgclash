@@ -6,7 +6,7 @@ import {
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { DashboardEffect, type DashboardEffectId } from "@/effects/library/dashboard"
 import { useVisualEffects } from "@/effects/library/preferences"
-import { AnimatedTitle, type TextEffectId } from "@/effects/library/text-micro"
+import { AnimatedTitle } from "@/effects/library/text-micro"
 import { Illustration } from "@/effects/illustrations/Illustration"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -132,8 +132,8 @@ function TrafficChart({ samples, running }: { samples: Sample[]; running: boolea
   )
 }
 
-function TrafficMetric({ down, speed, total, effect, colors }: {
-  down?: boolean; speed: number; total: number; effect: TextEffectId; colors: string[]
+function TrafficMetric({ down, speed, total, colors }: {
+  down?: boolean; speed: number; total: number; colors: string[]
 }) {
   const { t, language } = useI18n()
   const rate = formatBytes(speed, true, language)
@@ -144,7 +144,7 @@ function TrafficMetric({ down, speed, total, effect, colors }: {
         <span className="metric-icon">{down ? <ArrowDown size={15} /> : <ArrowUp size={15} />}</span>
         {down ? t("下载速率", "Download speed") : t("上传速率", "Upload speed")}
       </div>
-      <div className="metric-value"><strong><AnimatedTitle text={rate.value} effect={effect} colors={colors} /></strong><span>{rate.unit}</span></div>
+      <div className="metric-value"><strong><AnimatedTitle text={rate.value} effect="gradient-text" colors={colors} /></strong><span>{rate.unit}</span></div>
       <span className="metric-total">{t("累计", "Total")} {count.value} {count.unit}</span>
     </GlassCard>
   )
@@ -214,10 +214,10 @@ export function Dashboard({
       <section className="connection-hero" aria-labelledby="connection-state">
         <div className="hero-content">
           <div className="hero-kicker"><Shield size={15} aria-hidden="true" /> {t("代理连接", "Proxy connection")}</div>
-          <h2 id="connection-state" aria-live="polite"><AnimatedTitle text={stateLabel} effect={visualEffects.connectionText} colors={colors} /></h2>
+          <h2 id="connection-state" aria-live="polite"><AnimatedTitle text={stateLabel} effect="depth-text" colors={colors} /></h2>
           <p>{description}</p>
           <div className="hero-action">
-            <DashboardEffect effect={visualEffects.primaryAction} color={colors[0]} dark={dark} className="hero-primary-effect">
+            <DashboardEffect effect={visualEffects.connectFeedback} color={colors[0]} dark={dark} className="hero-primary-effect">
               <GlassButton
                 material="tinted"
                 size="lg"
@@ -288,8 +288,8 @@ export function Dashboard({
         </header>
         <div className="dashboard-traffic-body">
           <div className="traffic-metrics">
-            <TrafficMetric down speed={latest.down} total={latest.downloaded} effect={visualEffects.metricText} colors={colors} />
-            <TrafficMetric speed={latest.up} total={latest.uploaded} effect={visualEffects.metricText} colors={colors} />
+            <TrafficMetric down speed={latest.down} total={latest.downloaded} colors={colors} />
+            <TrafficMetric speed={latest.up} total={latest.uploaded} colors={colors} />
           </div>
           <TrafficChart samples={samples} running={running} />
         </div>

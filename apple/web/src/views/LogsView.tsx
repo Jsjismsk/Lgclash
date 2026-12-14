@@ -56,39 +56,39 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
             }} />
         </div>
       </div>
-      <div className="apple-log-filters">
-        <ListFilter aria-hidden />
-        <GlassTabs size="sm" className="apple-glass-segments" aria-label={t("日志级别", "Log level")} highlightClassName="bg-glass-highlight" options={options} value={level} onValueChange={(value) => {
-          setLevel(value);
-          setLimit(pageSize);
-        }} />
-      </div>
-      <ViewError message={paused ? undefined : error} />
-      <ViewEffect area="logs">
-        {!filtered.length ? (
-          <ViewEmpty icon={logs.length ? SearchX : ScrollText} title={logs.length ? t("没有匹配的日志", "No matching logs") : loading ? t("正在读取日志", "Loading logs") : t("暂无核心日志", "No core logs yet")}>
-            {logs.length ? t("试试其他关键词或日志级别。", "Try a different keyword or log level.") : t("代理核心写入的运行与诊断信息会显示在这里。", "Runtime messages and diagnostics from the proxy core appear here.")}
-          </ViewEmpty>
-        ) : (
-          <Card className="apple-pane apple-reading-pane">
-            <CardHeader><CardTitle>{t("运行记录", "Log entries")}</CardTitle></CardHeader>
-            <CardContent className="apple-view-card-list">
-              <ol className="apple-view-list">
-                {filtered.slice(0, limit).map(({ entry, index, normalized }) => (
-                  <li className="apple-view-row apple-log-row" key={`${entry.time}:${index}`}>
-                    <time className="apple-log-time">{Number.isFinite(entry.time) ? clock.format(entry.time) : "—"}</time>
-                    <Badge variant={normalized === "error" ? "destructive" : "outline"}>
-                      {options.find((option) => option.value === normalized)?.label || entry.level}
-                    </Badge>
-                    <code className="apple-log-message">{entry.message}</code>
-                  </li>
-                ))}
-              </ol>
-              <MoreRows remaining={filtered.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
-            </CardContent>
-          </Card>
-        )}
+      <ViewEffect effect="noise">
+        <div className="apple-log-filters">
+          <ListFilter aria-hidden />
+          <GlassTabs size="sm" className="apple-glass-segments" aria-label={t("日志级别", "Log level")} highlightClassName="bg-glass-highlight" options={options} value={level} onValueChange={(value) => {
+            setLevel(value);
+            setLimit(pageSize);
+          }} />
+        </div>
       </ViewEffect>
+      <ViewError message={paused ? undefined : error} />
+      {!filtered.length ? (
+        <ViewEmpty icon={logs.length ? SearchX : ScrollText} title={logs.length ? t("没有匹配的日志", "No matching logs") : loading ? t("正在读取日志", "Loading logs") : t("暂无核心日志", "No core logs yet")}>
+          {logs.length ? t("试试其他关键词或日志级别。", "Try a different keyword or log level.") : t("代理核心写入的运行与诊断信息会显示在这里。", "Runtime messages and diagnostics from the proxy core appear here.")}
+        </ViewEmpty>
+      ) : (
+        <Card className="apple-pane apple-reading-pane">
+          <CardHeader><CardTitle>{t("运行记录", "Log entries")}</CardTitle></CardHeader>
+          <CardContent className="apple-view-card-list">
+            <ol className="apple-view-list">
+              {filtered.slice(0, limit).map(({ entry, index, normalized }) => (
+                <li className="apple-view-row apple-log-row" key={`${entry.time}:${index}`}>
+                  <time className="apple-log-time">{Number.isFinite(entry.time) ? clock.format(entry.time) : "—"}</time>
+                  <Badge variant={normalized === "error" ? "destructive" : "outline"}>
+                    {options.find((option) => option.value === normalized)?.label || entry.level}
+                  </Badge>
+                  <code className="apple-log-message">{entry.message}</code>
+                </li>
+              ))}
+            </ol>
+            <MoreRows remaining={filtered.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
+          </CardContent>
+        </Card>
+      )}
     </section>
   );
 }

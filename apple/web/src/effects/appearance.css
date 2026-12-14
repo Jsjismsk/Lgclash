@@ -28,21 +28,3 @@
 }
 .visual-effect-choice { min-width: 0; }
 .visual-effect-trigger { width: 100%; }
-
-.visual-effect-settings { display: grid; gap: 11px; }
-.visual-effect-group { border-top: 1px solid var(--glass-hairline); padding-top: 6px; }
-.visual-effect-group > summary {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  color: var(--foreground);
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-.visual-effect-group > summary::-webkit-details-marker { display: none; }
-.visual-effect-group > summary svg { color: var(--primary); }
-.visual-effect-group[open] > summary svg { transform: rotate(180deg); }
-.visual-effect-group[open] .visual-effect-grid { padding: 6px 0 3px; }

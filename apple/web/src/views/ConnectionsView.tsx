@@ -77,7 +77,7 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
           <dl><dt><ArrowUp aria-hidden />{t("上传", "Upload")}</dt><dd>{formatBytes(data.uploadTotal, language)}</dd></dl>
         </GlassCard>
       </div>}
-      <ViewEffect area="connections">
+      <ViewEffect effect="gradual-blur">
         {!filtered.length ? (
           <ViewEmpty icon={query && connections.length ? SearchX : Cable}
             title={loading ? t("正在读取连接", "Loading connections") : query && connections.length ? t("没有匹配的连接", "No matching connections") : t("没有活动连接", "No active connections")}>

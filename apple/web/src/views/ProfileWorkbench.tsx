@@ -207,7 +207,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
   onPreview?: (overrides: ProfileOverrides) => Promise<string>;
 }) {
   const { t } = useI18n();
-  const { visualEffects, colors } = useVisualEffects();
+  const { colors } = useVisualEffects();
   const [page, setPage] = useState(initialPage);
   const [baseline, setBaseline] = useState<ProfileOverrides>(() => ({ ...emptyOverrides, ...profile.overrides }));
   const [draft, setDraft] = useState(baseline);
@@ -222,6 +222,8 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
   const invalidMtu = draft.enabled && draft.mtu !== 0 && (draft.mtu < 1280 || draft.mtu > 9000);
   const isEditing = page === "overrides";
   const text = page === "source" ? profile.content : (preview ?? effectiveContent(profile));
+  const sourceHeading = page === "source" ? t("导入的 YAML", "Imported YAML") :
+    preview !== undefined ? t("预览有效配置", "Preview of effective YAML") : t("有效配置", "Effective YAML");
   const tabs: Choice<ProfileWorkbenchPage>[] = [
     { value: "source", label: profile.source ? t("订阅配置", "Subscription") : t("原始配置", "Profile source") },
     { value: "effective", label: t("有效配置", "Effective YAML") },
@@ -291,7 +293,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
 
       <div className="profile-workbench-title">
         <span className="apple-view-icon">{isEditing ? <SlidersHorizontal aria-hidden /> : <Braces aria-hidden />}</span>
-        <h2 title={profile.name}><AnimatedTitle text={profile.name} effect={visualEffects.profileText} colors={colors} /></h2>
+        <h2 title={profile.name}><AnimatedTitle text={profile.name} effect="echo-text" colors={colors} /></h2>
         {notice && <span role="status" className="apple-view-count profile-workbench-notice">{notice}</span>}
       </div>
       <ViewError message={error} />
@@ -327,8 +329,9 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
           <CardHeader>
             <div className="profile-workbench-code-header">
               <div>
-                <CardTitle>{page === "source" ? t("导入的 YAML", "Imported YAML") :
-                  preview !== undefined ? t("预览有效配置", "Preview of effective YAML") : t("有效配置", "Effective YAML")}</CardTitle>
+                <CardTitle className="profile-workbench-code-title">
+                  <AnimatedTitle key={sourceHeading} text={sourceHeading} effect="stroke-text" colors={colors} />
+                </CardTitle>
                 <CardDescription>{page === "source" ? t("导入时保存的配置。", "The profile as saved at import.") :
                   preview !== undefined ? t("预览包含尚未保存的改动。", "This preview includes unsaved changes.") :
                   t("已应用保存的覆写。", "Includes saved overrides.")}</CardDescription>

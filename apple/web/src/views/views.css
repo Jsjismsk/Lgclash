@@ -22,6 +22,16 @@
   gap: 8px;
 }
 
+.apple-view-action-effect,
+.apple-view-action-effect > .dashboard-effect-surface {
+  display: inline-flex;
+  border-radius: 999px;
+}
+
+.apple-view-action-effect:has(> .dashboard-effect-surface > button:disabled) {
+  pointer-events: none;
+}
+
 .apple-view-count,
 .apple-view-note {
   color: var(--muted-foreground);

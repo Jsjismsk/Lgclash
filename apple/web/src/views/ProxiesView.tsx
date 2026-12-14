@@ -177,7 +177,7 @@ export function ProxiesView({ status, profile }: { status: RuntimeStatus; profil
       </div>
       <ViewError message={error} />
       {!status.running && Boolean(cards.length) && <p className="apple-view-note">{t("连接后可切换可用节点并测试延迟。", "Connect to select proxies and test latency.")}</p>}
-      <ViewEffect area="proxies">
+      <ViewEffect effect="animated-content">
         {loading && !cards.length ? (
           <ViewEmpty icon={Activity} title={t("正在读取策略组", "Loading policy groups")}>{t("等待代理核心返回节点状态。", "Waiting for the proxy core.")}</ViewEmpty>
         ) : !cards.length ? (

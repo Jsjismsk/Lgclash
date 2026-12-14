@@ -250,13 +250,15 @@ export function ProfilesView({
             className="apple-glass-button" disabled={!!pending || importing}
             aria-label={t("更新全部订阅", "Update all subscriptions")} icon={pending === "refresh-all" ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}
             onClick={() => void run("refresh-all", onRefreshAll)}>{t("全部更新", "Update all")}</GlassButton>}
-          {!importing && <GlassButton type="button" material="tinted" className="apple-glass-button apple-glass-button-primary"
-            disabled={!!pending} icon={<Plus />} onClick={() => { setError(""); setImporting(true); }}>{t("导入配置", "Import profile")}</GlassButton>}
+          {!importing && <ViewEffect effect="glare-hover" className="apple-view-action-effect">
+            <GlassButton type="button" material="tinted" className="apple-glass-button apple-glass-button-primary"
+              disabled={!!pending} icon={<Plus />} onClick={() => { setError(""); setImporting(true); }}>{t("导入配置", "Import profile")}</GlassButton>
+          </ViewEffect>}
         </div>
       </div>
       <ViewError message={error} />
       {importing && <ImportProfile onImport={onImport} supportsAge={supportsAge} cancel={() => setImporting(false)} />}
-      <ViewEffect area="profiles">
+      {(!importing || profiles.length > 0) && <ViewEffect effect="spotlight-card">
         {!profiles.length && !importing && <ViewEmpty icon={Files} title={t("还没有配置", "No profiles yet")}>
           {t("导入订阅链接、配置文件或节点列表后即可开始连接。", "Import a subscription link, profile file, or node list to get started.")}
         </ViewEmpty>}
@@ -316,7 +318,7 @@ export function ProfilesView({
             );
           })}
         </div>}
-      </ViewEffect>
+      </ViewEffect>}
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(undefined); }}>
         <GlassDialogContent>
           <GlassDialogTitle>{t("删除这份配置？", "Delete this profile?")}</GlassDialogTitle>

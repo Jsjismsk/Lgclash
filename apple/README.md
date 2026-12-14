@@ -14,11 +14,9 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 ## 界面动效
 
-「外观 → 界面动效」可以按位置独立设置，包含 22 种 React Bits 效果。选择会保存到本机，首页右上角的外观按钮使用 Metallic Paint。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
+React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。首页右上角的外观按钮使用 Metallic Paint。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
 
-- **文字**可用在页面标题、当前导航项、连接标题、实时速率和配置详情名称。效果包括 Shiny Text、Gradient Text、Echo Text、Depth Text、Glitch Text、Fold Text、Decrypted Text 和 Stroke Text。实时速率使用适合持续更新的光泽或渐变效果。
-- **面板与控件**可设置给连接按钮、首页面板、配置卡片、策略组、实时连接、规则、日志、设置面板或主题配色区。效果包括 Border Glow、Electric Border、Star Border、Glare Hover、Spotlight Card、Click Spark、Magnet、Gradual Blur、Noise、Fade Content 和 Animated Content。
-- **微交互**可分别设置给连接状态和通知，支持 Status Mark、Slosh Gauge 和 Warm Tooltip。
+只有「外观 → 首页动效」内的两处效果可以替换。控制面板默认使用 Star Border，可换为 Border Glow 或 Electric Border。连接按钮默认使用 Magnet，可换为 Glare Hover 或 Click Spark。两个位置也可各自关掉动效。
 
 ## 代理与配置
 

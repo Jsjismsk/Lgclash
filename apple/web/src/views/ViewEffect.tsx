@@ -1,13 +1,15 @@
 import type { ReactNode } from "react"
-import { DashboardEffect } from "@/effects/library/dashboard"
+import { DashboardEffect, type DashboardEffectId } from "@/effects/library/dashboard"
 import { useVisualEffects } from "@/effects/library/preferences"
 
-type ViewArea = "profiles" | "proxies" | "connections" | "rules" | "logs" | "settings"
-
-export function ViewEffect({ area, children }: { area: ViewArea; children: ReactNode }) {
-  const { visualEffects, colors, dark } = useVisualEffects()
+export function ViewEffect({ effect, children, className }: {
+  effect: DashboardEffectId
+  children: ReactNode
+  className?: string
+}) {
+  const { colors, dark } = useVisualEffects()
   return (
-    <DashboardEffect effect={visualEffects[area]} color={colors[0]} dark={dark}>
+    <DashboardEffect effect={effect} color={colors[0]} dark={dark} className={className}>
       {children}
     </DashboardEffect>
   )

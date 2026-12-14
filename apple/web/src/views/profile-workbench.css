@@ -23,7 +23,8 @@
   line-height: 1.25;
 }
 
-.profile-workbench-title .text-effect-visual {
+.profile-workbench-title .text-effect-visual,
+.profile-workbench-code-title .text-effect-visual {
   overflow-x: clip;
 }
 

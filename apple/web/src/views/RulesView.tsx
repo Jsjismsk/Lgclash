@@ -62,7 +62,7 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
       </div>
       <ViewError message={error} />
       {!data && !!rules.length && <p className="apple-view-note">{t("正在查看配置中声明的规则。", "Showing rules defined in the profile.")}</p>}
-      <ViewEffect area="rules">
+      <ViewEffect effect="fade-content">
         {!visible.length ? (
           <ViewEmpty icon={rules.length ? SearchX : ListChecks} title={loading ? t("正在读取规则", "Loading rules") : rules.length ? t("没有匹配的规则", "No matching rules") : t("没有可用的分流规则", "No routing rules available")}>
             {rules.length ? t("试试其他域名、规则类型或策略名称。", "Try a different domain, rule type, or policy name.") : t("导入或启动含有规则的配置后，即可查看分流顺序。", "Import or start a profile with rules to view their matching order.")}

@@ -10,6 +10,7 @@ import { GlassButton } from "@/components/liquid-glass/glass-button"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { toast } from "@/components/liquid-glass/glass-toast"
 import { Dashboard } from "@/Dashboard"
+import { DashboardEffect } from "@/effects/library/dashboard"
 import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
 import { AppearanceView } from "@/effects/AppearanceView"
@@ -74,13 +75,6 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     : pending === "stop" ? t("正在断开", "Disconnecting")
     : status.running ? t("在线", "Online") : t("离线", "Offline")
   const feedbackStatus = status.error ? "failed" : pending === "start" || pending === "stop" ? "running" : status.running ? "done" : "pending"
-  const feedbackDetail = status.tun
-    ? t("流量通过 TUN 虚拟网卡接管", "Traffic is routed through the TUN interface")
-    : status.running && status.mixedPort
-      ? t(`混合代理监听 127.0.0.1:${status.mixedPort}`, `Mixed proxy on 127.0.0.1:${status.mixedPort}`)
-      : pending === "start" || pending === "stop"
-        ? t("等待内核响应", "Waiting for the proxy core")
-        : t("可在概览页启动代理", "Start the proxy from Overview")
   usePaletteStyles(preferences.colors, dark)
 
   useEffect(() => {
@@ -125,7 +119,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         onClick={() => setMore(false)}>
         {selected && <GlassLayer material="clear" tint={0.22} blur={10} live swell={false} />}
         <Icon size={19} aria-hidden="true" />
-        <span>{selected ? <AnimatedTitle text={t(label, english)} effect={visualEffects.navigationText} colors={preferences.colors} /> : t(label, english)}</span>
+        <span>{selected ? <AnimatedTitle text={t(label, english)} effect="decrypted-text" colors={preferences.colors} /> : t(label, english)}</span>
       </a>
     )
   }
@@ -148,7 +142,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         pending={pending}
         ready={ready}
         mode={preferences.mode}
-        panelEffect={visualEffects.panels}
+        panelEffect={visualEffects.panelEdge}
         colors={preferences.colors}
         tun={preferences.tun}
         onTunChange={(tun) => report(savePreferences({ ...preferences, tun }))}
@@ -192,7 +186,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
       <aside className="desktop-sidebar">
         <a className="brand" href="#overview" aria-label={t("Lgclash 概览", "Lgclash Overview")}>
           <img src={appMark} alt="" draggable={false} />
-          <span>Lgclash</span>
+          <span><AnimatedTitle text="Lgclash" effect="shiny-text" colors={preferences.colors} /></span>
         </a>
         <nav className="desktop-navigation" aria-label={t("主导航", "Main navigation")}>
           <div className="nav-group">{mainPages.map(link)}</div>
@@ -209,30 +203,36 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
           <div className="breadcrumbs"><span>Lgclash</span><ChevronRight size={14} aria-hidden="true" /><span>{title}</span></div>
           <div className="mobile-brand"><img src={appMark} alt="" /><span>Lgclash</span></div>
           <div className="header-controls">
-            <MicroEffect effect={visualEffects.feedback} status={feedbackStatus} label={feedbackDetail}
-              strength={status.running ? 100 : 0}>
+            <MicroEffect effect="status-mark" status={feedbackStatus}>
               <span className={cn("state-pill", status.running && "state-online")} role="status" data-glass-host="">
                 <GlassLayer material="clear" tint={0.24} blur={10} live swell={false} pull={false} />
-                {visualEffects.feedback !== "status-mark" && visualEffects.feedback !== "slosh-gauge" && <i aria-hidden="true" />}
                 {connectionLabel}
               </span>
             </MicroEffect>
             {page !== "appearance" && (
-              <GlassButton className="header-appearance w-8 px-0! bg-glass-control text-foreground" size="sm"
-                material="tinted" icon={page === "overview" ? <MetallicToolbarIcon color={preferences.colors[0]} dark={dark} /> : <SlidersHorizontal />} aria-label={t("调节玻璃透明度", "Adjust glass transparency")} title={t("调节玻璃透明度", "Adjust glass transparency")}
-                onClick={() => navigate("appearance")} />
+              <MicroEffect effect="warm-tooltip" label={t("外观和玻璃透明度", "Appearance and glass transparency")}>
+                <GlassButton className="header-appearance w-8 px-0! bg-glass-control text-foreground" size="sm"
+                  material="tinted" icon={page === "overview" ? <MetallicToolbarIcon color={preferences.colors[0]} dark={dark} /> : <SlidersHorizontal />}
+                  aria-label={t("调节玻璃透明度", "Adjust glass transparency")}
+                  onClick={() => navigate("appearance")} />
+              </MicroEffect>
             )}
           </div>
         </header>
         <main className="content" key={page}>
           <div className="content-inner">
-            <h1><AnimatedTitle text={title} effect={visualEffects.heading} colors={preferences.colors} /></h1>
+            <h1><AnimatedTitle text={title} effect="fold-text" colors={preferences.colors} /></h1>
             {(loadError || status.error) && (
-              <Alert variant="destructive" className="mb-4">
-                <CircleAlert aria-hidden="true" />
-                <AlertTitle>{loadError ? t("无法读取配置", "Could not load profiles") : t("代理运行状态异常", "Proxy runtime error")}</AlertTitle>
-                <AlertDescription>{messageOf(loadError || status.error)}</AlertDescription>
-              </Alert>
+              <DashboardEffect effect="electric-border" color={preferences.colors[0]} dark={dark} className="mb-4">
+                <Alert variant="destructive">
+                  <CircleAlert aria-hidden="true" />
+                  <AlertTitle>
+                    <AnimatedTitle text={loadError ? t("无法读取配置", "Could not load profiles") : t("代理运行状态异常", "Proxy runtime error")}
+                      effect="glitch-text" colors={preferences.colors} />
+                  </AlertTitle>
+                  <AlertDescription>{messageOf(loadError || status.error)}</AlertDescription>
+                </Alert>
+              </DashboardEffect>
             )}
             {views[page]}
           </div>

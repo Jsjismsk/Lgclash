@@ -1,65 +1,31 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react"
-import { normalizeDashboardEffect, type DashboardEffectId } from "./dashboard"
-import { normalizeMicroEffect, normalizeTextEffect, type MicroEffectId, type TextEffectId } from "./text-micro"
+import type { DashboardEffectId } from "./dashboard"
+
+export const panelEdgeEffects = ["star-border", "border-glow", "electric-border", "none"] as const satisfies readonly DashboardEffectId[]
+export const connectFeedbackEffects = ["magnet", "glare-hover", "click-spark", "none"] as const satisfies readonly DashboardEffectId[]
 
 export interface VisualEffects {
-  heading: TextEffectId
-  navigationText: TextEffectId
-  connectionText: TextEffectId
-  metricText: TextEffectId
-  profileText: TextEffectId
-  panels: DashboardEffectId
-  primaryAction: DashboardEffectId
-  profiles: DashboardEffectId
-  proxies: DashboardEffectId
-  connections: DashboardEffectId
-  rules: DashboardEffectId
-  logs: DashboardEffectId
-  settings: DashboardEffectId
-  palette: DashboardEffectId
-  feedback: MicroEffectId
-  toast: MicroEffectId
+  panelEdge: (typeof panelEdgeEffects)[number]
+  connectFeedback: (typeof connectFeedbackEffects)[number]
 }
 
 export const defaultVisualEffects: VisualEffects = {
-  heading: "none",
-  navigationText: "none",
-  connectionText: "none",
-  metricText: "none",
-  profileText: "none",
-  panels: "none",
-  primaryAction: "none",
-  profiles: "none",
-  proxies: "none",
-  connections: "none",
-  rules: "none",
-  logs: "none",
-  settings: "none",
-  palette: "none",
-  feedback: "none",
-  toast: "none",
+  panelEdge: "star-border",
+  connectFeedback: "magnet",
+}
+
+function readChoice<T extends string>(choices: readonly T[], value: unknown, legacy: unknown, fallback: T): T {
+  return choices.find((choice) => choice === value)
+    ?? choices.find((choice) => choice !== "none" && choice === legacy)
+    ?? fallback
 }
 
 export function normalizeVisualEffects(value: unknown): VisualEffects {
   if (!value || typeof value !== "object") return defaultVisualEffects
-  const stored = value as Partial<Record<keyof VisualEffects, unknown>>
+  const stored = value as { panelEdge?: unknown; connectFeedback?: unknown; panels?: unknown; primaryAction?: unknown }
   return {
-    heading: normalizeTextEffect(stored.heading),
-    navigationText: normalizeTextEffect(stored.navigationText),
-    connectionText: normalizeTextEffect(stored.connectionText),
-    metricText: normalizeTextEffect(stored.metricText),
-    profileText: normalizeTextEffect(stored.profileText),
-    panels: normalizeDashboardEffect(stored.panels),
-    primaryAction: normalizeDashboardEffect(stored.primaryAction),
-    profiles: normalizeDashboardEffect(stored.profiles),
-    proxies: normalizeDashboardEffect(stored.proxies),
-    connections: normalizeDashboardEffect(stored.connections),
-    rules: normalizeDashboardEffect(stored.rules),
-    logs: normalizeDashboardEffect(stored.logs),
-    settings: normalizeDashboardEffect(stored.settings),
-    palette: normalizeDashboardEffect(stored.palette),
-    feedback: normalizeMicroEffect(stored.feedback),
-    toast: normalizeMicroEffect(stored.toast),
+    panelEdge: readChoice(panelEdgeEffects, stored.panelEdge, stored.panels, defaultVisualEffects.panelEdge),
+    connectFeedback: readChoice(connectFeedbackEffects, stored.connectFeedback, stored.primaryAction, defaultVisualEffects.connectFeedback),
   }
 }
 
