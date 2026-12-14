@@ -1,7 +1,8 @@
-import { Check, LoaderCircle } from "lucide-react";
+import { Check } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { TunModeControl } from "@/components/TunModeControl";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { AnimatedTitle } from "@/effects/library/text-micro";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
@@ -11,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { useI18n, type Language } from "@/i18n";
 import { messageOf, type Preferences, type RuntimeStatus } from "@/runtime";
 import { ViewError, ViewGlassField } from "./common";
+import { BusinessStatusMark } from "./BusinessEffects";
 import { ViewEffect } from "./ViewEffect";
 
 const appearance = [
@@ -76,11 +78,14 @@ export function SettingsView({ status, preferences, onSave }: {
   return (
     <form className="apple-view" aria-label={t("偏好设置", "Preferences")} onSubmit={(event) => void submit(event)}>
       <div className="apple-view-toolbar">
-        <span className="apple-view-count" aria-live="polite">{saved && !changed ? t("更改已保存", "Changes saved") : platform}</span>
+        <span className="apple-view-count apple-settings-save-state" aria-live="polite">
+          {pending ? <><BusinessStatusMark status="running" />{platform}</> :
+            saved && !changed ? <><BusinessStatusMark status="done" />{t("更改已保存", "Changes saved")}</> : platform}
+        </span>
         <ViewEffect effect="click-spark" className="apple-view-action-effect">
           <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"
             disabled={!changed || !validPort || pending}
-            icon={pending ? <LoaderCircle className="motion-safe:animate-spin" /> : <Check />} iconPosition="start">
+            icon={<Check />} iconPosition="start">
             {pending ? t("正在保存", "Saving") : t("保存设置", "Save settings")}
           </GlassButton>
         </ViewEffect>
@@ -151,7 +156,7 @@ export function SettingsView({ status, preferences, onSave }: {
               </CardContent>
             </Card>
             <Card className="apple-pane">
-              <CardHeader><CardTitle>{t("运行环境", "Runtime")}</CardTitle></CardHeader>
+              <CardHeader><CardTitle><AnimatedTitle effect="depth-text" text={t("运行环境", "Runtime")} colors={preferences.colors} /></CardTitle></CardHeader>
               <CardContent>
                 <dl className="apple-settings-runtime">
                   <div><dt>{t("平台", "Platform")}</dt><dd>{platform}</dd></div>

@@ -6,7 +6,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useI18n } from "@/i18n"
 import { dashboardEffectOptions, type DashboardEffectId } from "./dashboard"
-import { connectFeedbackEffects, panelEdgeEffects, type VisualEffects } from "./preferences"
+import { connectFeedbackEffects, type VisualEffects } from "./preferences"
 
 function EffectChoice<T extends DashboardEffectId>({ label, value, choices, disabled, onChange }: {
   label: string
@@ -55,8 +55,6 @@ export function VisualEffectsSettings({ effects, disabled, onChange }: {
         <CardTitle className="appearance-title"><Sparkles /> {t("首页动效", "Overview effects")}</CardTitle>
       </CardHeader>
       <CardContent className="visual-effect-grid">
-        <EffectChoice label={t("控制面板描边", "Control panel border")} value={effects.panelEdge} disabled={disabled}
-          choices={panelEdgeEffects} onChange={(panelEdge) => onChange({ ...effects, panelEdge })} />
         <EffectChoice label={t("连接按钮反馈", "Connect button feedback")} value={effects.connectFeedback} disabled={disabled}
           choices={connectFeedbackEffects} onChange={(connectFeedback) => onChange({ ...effects, connectFeedback })} />
       </CardContent>

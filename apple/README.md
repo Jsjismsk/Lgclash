@@ -16,9 +16,11 @@ Apple 版使用与 Android 版同一修订的 Concord 内核。macOS 使用侧�
 
 React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。首页右上角的外观按钮使用 Metallic Paint。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
 
-只有「外观 → 首页动效」内的两处效果可以替换。控制面板默认使用 Star Border，可换为 Border Glow 或 Electric Border。连接按钮默认使用 Magnet，可换为 Glare Hover 或 Click Spark。两个位置也可各自关掉动效。
+首页控制面板与设置页使用同一种玻璃材质，跟随「外观」中的玻璃透明度。「外观 → 首页动效」可以更换连接按钮反馈，默认使用 Magnet，可选 Glare Hover、Click Spark 或关掉反馈。
 
 ## 代理与配置
+
+配置列表使用 React Bits Reflective Card。卡片显示实际配置与订阅信息，反射使用随包提供的离线光影素材，摄像头关闭。卡片材质也跟随全局玻璃透明度。
 
 - 代理页支持离线查看配置中的节点。分组可使用 `include-all`、`include-all-proxies` 或 `include-all-providers` 扩展成员。远程提供者需要由 Concord 下载，在线时以 Concord 返回的策略组为准。
 - 在配置页打开「查看配置」可检查订阅或生效 YAML。打开「配置覆写」可设置 DNS、IPv6、TCP 并发、嗅探、TUN MTU、前置规则及高级 YAML。覆写以订阅为底稿，显式字段在高级 YAML 之后应用，前置规则放在最前。保存和更新订阅时会校验覆写后的配置。

@@ -7,7 +7,7 @@
   [data-slot="input"], [data-slot="textarea"], [data-slot="separator"],
   [data-slot="switch"], [data-slot="switch-thumb"], [data-slot="tabs-list"], [data-slot="tabs-trigger"],
   [data-slot="empty-icon"], [data-slot="dialog-backdrop"], [data-slot="alert-dialog-backdrop"],
-  .apple-glass-field, .apple-reading-pane, .profile-workbench-switch,
+  .apple-glass-field, .apple-pane, .apple-reading-pane, .profile-workbench-switch,
   .wallpaper-tile, .wallpaper-preview-label, .profile-icon,
   .mobile-nav button, .mobile-nav a, .mobile-tools a
 ) {

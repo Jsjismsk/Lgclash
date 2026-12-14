@@ -1,16 +1,13 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react"
 import type { DashboardEffectId } from "./dashboard"
 
-export const panelEdgeEffects = ["star-border", "border-glow", "electric-border", "none"] as const satisfies readonly DashboardEffectId[]
 export const connectFeedbackEffects = ["magnet", "glare-hover", "click-spark", "none"] as const satisfies readonly DashboardEffectId[]
 
 export interface VisualEffects {
-  panelEdge: (typeof panelEdgeEffects)[number]
   connectFeedback: (typeof connectFeedbackEffects)[number]
 }
 
 export const defaultVisualEffects: VisualEffects = {
-  panelEdge: "star-border",
   connectFeedback: "magnet",
 }
 
@@ -22,9 +19,8 @@ function readChoice<T extends string>(choices: readonly T[], value: unknown, leg
 
 export function normalizeVisualEffects(value: unknown): VisualEffects {
   if (!value || typeof value !== "object") return defaultVisualEffects
-  const stored = value as { panelEdge?: unknown; connectFeedback?: unknown; panels?: unknown; primaryAction?: unknown }
+  const stored = value as { connectFeedback?: unknown; primaryAction?: unknown }
   return {
-    panelEdge: readChoice(panelEdgeEffects, stored.panelEdge, stored.panels, defaultVisualEffects.panelEdge),
     connectFeedback: readChoice(connectFeedbackEffects, stored.connectFeedback, stored.primaryAction, defaultVisualEffects.connectFeedback),
   }
 }

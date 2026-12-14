@@ -32,10 +32,26 @@
     bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + 80px) !important;
     inset-inline-end: max(12px, env(safe-area-inset-right, 0px)) !important;
   }
+  body:has(.mobile-tools) .app-toaster {
+    bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + 303px) !important;
+  }
 }
 
-@media (max-width: 765px) {
-  body:has(.mobile-tools) .app-toaster {
-    bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + 132px) !important;
-  }
+.app-toaster .app-toast-specular-button {
+  min-block-size: 2rem;
+  inline-size: 2rem;
+  flex: none;
+  padding: 0;
+  color: var(--foreground);
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-toaster .app-toast-specular-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+:root[data-glass-transparent] .app-toast-specular-button > canvas {
+  opacity: 0;
 }

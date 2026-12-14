@@ -82,7 +82,7 @@
   border-radius: 24px;
   background: var(--glass-surface, var(--card));
   box-shadow: inset 0 1px 0 var(--glass-hairline, var(--border));
-  backdrop-filter: blur(var(--glass-blur)) saturate(calc(1 + var(--glass-density) * .85));
+  backdrop-filter: var(--apple-pane-filter, blur(var(--glass-blur)) saturate(calc(1 + var(--glass-density) * .85)));
 }
 
 .apple-reading-pane {

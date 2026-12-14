@@ -1,9 +1,13 @@
 import { translateCurrent, useI18n } from "@/i18n";
-import { Check, CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Plus, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
+import { CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Plus, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassLens } from "@/components/liquid-glass/glass-lens";
+import { useVisualEffects } from "@/effects/library/preferences";
+import { ReflectiveProfileSurface } from "@/effects/library/reflective/ReflectiveProfileSurface";
+import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro";
+import SloshGauge from "@/effects/library/text-micro/upstream/SloshGauge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -37,10 +41,11 @@ function subscriptionUsage(value?: string) {
   const total = Number(info.get("total"));
   const used = Number(info.get("download")) + Number(info.get("upload"));
   const expiry = Number(info.get("expire"));
+  const expiresAt = expiry * 1000;
   return {
     total: Number.isFinite(total) && total > 0 ? total : 0,
     used: Number.isFinite(used) && used >= 0 ? used : 0,
-    expiresAt: Number.isFinite(expiry) && expiry > 0 ? expiry * 1000 : undefined,
+    expiresAt: expiresAt > 0 && Number.isFinite(new Date(expiresAt).getTime()) ? expiresAt : undefined,
   };
 }
 
@@ -211,6 +216,7 @@ export function ProfilesView({
   profiles, activeId, supportsAge, controlColor, onImport, onSelect, onRefresh, onDelete, onRefreshAll, onSaveOverrides, onPreviewOverrides,
 }: ProfilesProps) {
   const { t, language } = useI18n();
+  const { colors } = useVisualEffects();
   const [importing, setImporting] = useState(false);
   const [workbench, setWorkbench] = useState<{ id: string; page: ProfileWorkbenchPage }>();
   const openedProfile = profiles.find((profile) => profile.id === workbench?.id);
@@ -258,67 +264,97 @@ export function ProfilesView({
       </div>
       <ViewError message={error} />
       {importing && <ImportProfile onImport={onImport} supportsAge={supportsAge} cancel={() => setImporting(false)} />}
-      {(!importing || profiles.length > 0) && <ViewEffect effect="spotlight-card">
-        {!profiles.length && !importing && <ViewEmpty icon={Files} title={t("还没有配置", "No profiles yet")}>
+      {!profiles.length && !importing && <ViewEffect effect="spotlight-card">
+        <ViewEmpty icon={Files} title={t("还没有配置", "No profiles yet")}>
           {t("导入订阅链接、配置文件或节点列表后即可开始连接。", "Import a subscription link, profile file, or node list to get started.")}
-        </ViewEmpty>}
-        {!!profiles.length && <div className="apple-profile-grid">
+        </ViewEmpty>
+      </ViewEffect>}
+      {profiles.length > 0 && (
+        <div className="apple-profile-grid">
           {profiles.map((profile) => {
             const active = activeId === profile.id;
             const usage = subscriptionUsage(profile.userInfo);
             const expires = formatTimestamp(usage.expiresAt, true, language);
             const updated = formatTimestamp(profile.updatedAt, false, language);
             const locked = !!pending || importing;
-            const refreshing = pending === `refresh:${profile.id}` || pending === "refresh-all";
+            const refreshing = !!profile.source && (pending === `refresh:${profile.id}` || pending === "refresh-all");
+            const sourceLabel = profile.source ? t("远程订阅", "Remote subscription") : t("本地配置", "Local profile");
+            const primaryName = active ? t("使用中", "Active") : t("正在更新", "Updating");
+
             return (
-              <Card size="sm" className="apple-pane apple-profile-card" data-active={active} key={profile.id}>
-                <CardHeader>
-                  <div className="apple-profile-heading">
-                    <span className="apple-view-icon">{profile.source ? <Link2 aria-hidden /> : <FileCode2 aria-hidden />}</span>
+              <article className="reflective-profile-tile" data-active={active} aria-label={profile.name} key={profile.id}>
+                <ReflectiveProfileSurface name={profile.name} role={sourceLabel}>
+                  <header className="reflective-profile-head">
+                    <span className="reflective-profile-icon">{profile.source ? <Link2 aria-hidden /> : <FileCode2 aria-hidden />}</span>
                     <div className="apple-view-actions">
                       {profile.overrides?.enabled && <Badge variant="outline">{t("已覆写", "Overrides")}</Badge>}
-                      {active && <Badge variant="secondary"><Check data-icon="inline-start" />{t("使用中", "Active")}</Badge>}
+                      {(active || refreshing) && (
+                        <MicroEffect effect="status-mark" status={refreshing ? "running" : "done"} className="reflective-profile-status">
+                          <Badge variant={active ? "secondary" : "outline"}>{primaryName}</Badge>
+                        </MicroEffect>
+                      )}
                     </div>
+                  </header>
+
+                  <div>
+                    <h2 className="reflective-profile-name">
+                      <AnimatedTitle text={profile.name} effect="shiny-text" colors={colors} />
+                    </h2>
+                    <p className="reflective-profile-source">{sourceLabel}</p>
                   </div>
-                  <CardTitle className="wrap-anywhere">{profile.name}</CardTitle>
-                  <CardDescription>{profile.source ? t("远程订阅", "Remote subscription") : t("本地配置", "Local profile")}</CardDescription>
-                </CardHeader>
-                <CardContent className="apple-profile-meta">
-                  {updated && <div><span>{t("更新于", "Updated")}</span> <span>{updated}</span></div>}
-                  {expires && <div><span>{t("到期于", "Expires")}</span> <span>{expires}</span></div>}
-                  {usage.total > 0 && <div className="apple-profile-usage">
-                    <div><span>{t("已用流量", "Data used")}</span><span>{formatBytes(usage.used, language)} / {formatBytes(usage.total, language)}</span></div>
-                    <progress aria-label={t("已用流量", "Data used")} value={Math.min(usage.used, usage.total)} max={usage.total} />
-                  </div>}
-                </CardContent>
-                <CardFooter className="apple-profile-actions">
-                  {!active && <Button variant="secondary" size="sm" className="apple-row-action" disabled={locked}
-                    onClick={() => void run(`select:${profile.id}`, () => onSelect(profile.id))}>
-                    {pending === `select:${profile.id}` && <LoaderCircle data-icon="inline-start" className="motion-safe:animate-spin" />}
-                    {t("使用配置", "Use profile")}
-                  </Button>}
-                  <div className="apple-view-actions">
-                    <Button variant="ghost" size="icon" className="apple-row-action" disabled={locked}
-                      aria-label={t(`查看配置 ${profile.name}`, `View configuration for ${profile.name}`)}
-                      title={t("查看配置", "View configuration")}
-                      onClick={() => setWorkbench({ id: profile.id, page: "source" })}><Eye /></Button>
-                    {onSaveOverrides && <Button variant="ghost" size="icon" className="apple-row-action" disabled={locked}
-                      aria-label={t(`配置覆写 ${profile.name}`, `Edit overrides for ${profile.name}`)}
-                      title={t("配置覆写", "Edit overrides")}
-                      onClick={() => setWorkbench({ id: profile.id, page: "overrides" })}><SlidersHorizontal /></Button>}
-                    {profile.source && <Button variant="ghost" size="icon" className="apple-row-action" aria-label={t(`更新 ${profile.name}`, `Update ${profile.name}`)} disabled={locked}
-                      onClick={() => void run(`refresh:${profile.id}`, () => onRefresh(profile.id))}>
-                      {refreshing ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}
-                    </Button>}
-                    <Button variant="ghost" size="icon" className="apple-row-action" aria-label={t(`删除 ${profile.name}`, `Delete ${profile.name}`)} disabled={locked}
-                      onClick={() => setRemoving(profile)}><Trash2 /></Button>
-                  </div>
-                </CardFooter>
-              </Card>
+
+                  {(updated || expires) && (
+                    <div className="reflective-profile-meta">
+                      {updated && <div><span>{t("更新于", "Updated")}</span><time dateTime={new Date(profile.updatedAt).toISOString()}>{updated}</time></div>}
+                      {expires && usage.expiresAt && <div><span>{t("到期于", "Expires")}</span><time dateTime={new Date(usage.expiresAt).toISOString()}>{expires}</time></div>}
+                    </div>
+                  )}
+
+                  {usage.total > 0 && (
+                    <div className="reflective-profile-usage">
+                      <SloshGauge ariaLabel={t("已用流量百分比", "Data used percentage")}
+                        value={Math.min(100, 100 * usage.used / usage.total)} width={14} height={22} radius={5}
+                        ticks={0} showValue={false} glassColor="var(--glass-control)" liquidColor="var(--primary)" />
+                      <div className="reflective-profile-meta">
+                        <div className="reflective-profile-usage-copy">
+                          <span>{t("已用流量", "Data used")}</span>
+                          <span>{formatBytes(usage.used, language)} / {formatBytes(usage.total, language)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <ViewEffect effect="click-spark" className="reflective-profile-actions">
+                    <footer className="apple-profile-actions">
+                      {!active && <Button variant="secondary" size="sm" className="apple-row-action reflective-use-profile" disabled={locked}
+                        onClick={() => void run(`select:${profile.id}`, () => onSelect(profile.id))}>
+                        {pending === `select:${profile.id}` && <LoaderCircle data-icon="inline-start" className="motion-safe:animate-spin" />}
+                        {t("使用配置", "Use profile")}
+                      </Button>}
+                      <div className="apple-view-actions">
+                        <Button variant="ghost" size="icon" className="apple-row-action" disabled={locked}
+                          aria-label={t(`查看配置 ${profile.name}`, `View configuration for ${profile.name}`)}
+                          title={t("查看配置", "View configuration")}
+                          onClick={() => setWorkbench({ id: profile.id, page: "source" })}><Eye /></Button>
+                        {onSaveOverrides && <Button variant="ghost" size="icon" className="apple-row-action" disabled={locked}
+                          aria-label={t(`配置覆写 ${profile.name}`, `Edit overrides for ${profile.name}`)}
+                          title={t("配置覆写", "Edit overrides")}
+                          onClick={() => setWorkbench({ id: profile.id, page: "overrides" })}><SlidersHorizontal /></Button>}
+                        {profile.source && <Button variant="ghost" size="icon" className="apple-row-action" aria-label={t(`更新 ${profile.name}`, `Update ${profile.name}`)} disabled={locked}
+                          onClick={() => void run(`refresh:${profile.id}`, () => onRefresh(profile.id))}>
+                          {refreshing ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}
+                        </Button>}
+                        <Button variant="ghost" size="icon" className="apple-row-action" aria-label={t(`删除 ${profile.name}`, `Delete ${profile.name}`)} disabled={locked}
+                          onClick={() => setRemoving(profile)}><Trash2 /></Button>
+                      </div>
+                    </footer>
+                  </ViewEffect>
+                </ReflectiveProfileSurface>
+              </article>
             );
           })}
-        </div>}
-      </ViewEffect>}
+        </div>
+      )}
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(undefined); }}>
         <GlassDialogContent>
           <GlassDialogTitle>{t("删除这份配置？", "Delete this profile?")}</GlassDialogTitle>

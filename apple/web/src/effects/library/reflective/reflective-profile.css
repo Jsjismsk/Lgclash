@@ -1,0 +1,54 @@
+.reflective-profile-tile { min-width: 0; }
+.profile-reflective { user-select: auto; -webkit-user-select: auto; }
+.profile-reflective .reflective-card__body { min-height: 100%; height: auto; }
+.profile-reflective .reflective-card__canvas { opacity: var(--glass-optics-opacity); pointer-events: none; }
+.profile-reflective .reflective-card__content { gap: 12px; min-height: 232px; padding: 14px; height: auto; }
+.profile-reflective .reflective-profile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.reflective-profile-head .apple-view-actions { align-items: center; gap: 6px; }
+.reflective-profile-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--glass-control);
+  color: var(--primary);
+}
+.reflective-profile-icon svg { width: 17px; height: 17px; }
+.reflective-profile-name { margin: 0; font-weight: 700; font-size: 18px; line-height: 1.15; overflow-wrap: anywhere; }
+.reflective-profile-name .text-effect, .reflective-profile-name .text-effect-visual { max-width: 100%; white-space: normal; }
+.reflective-profile-source { margin: 3px 0 0; color: var(--muted-foreground); font-size: 12px; }
+.reflective-profile-status { display: inline-flex; align-items: center; gap: 5px; }
+.reflective-profile-meta { display: grid; gap: 4px; min-width: 0; color: var(--muted-foreground); font-size: 11px; font-variant-numeric: tabular-nums; }
+.reflective-profile-meta > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.reflective-profile-meta time { color: var(--foreground); text-align: end; }
+.reflective-profile-usage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  border-top: 1px solid var(--glass-hairline);
+  padding-block-start: 6px;
+}
+.reflective-profile-usage-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; flex-wrap: wrap; }
+.reflective-profile-actions { margin-block-start: auto; }
+.reflective-profile-actions .apple-profile-actions { gap: 6px; flex-wrap: wrap; padding-block-start: 6px; }
+.reflective-profile-actions .apple-view-actions { gap: 4px; }
+.reflective-profile-actions .apple-row-action[data-slot="button"]:is(:not(.reflective-use-profile)) { width: 34px; }
+.reflective-profile-tile:focus-within .reflective-card__body {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+:root[data-glass-transparent] .profile-reflective .reflective-card__body {
+  background: transparent;
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+}
+:root[data-glass-transparent] .profile-reflective :is(.reflective-card__canvas, .reflective-card__rim) { opacity: 0; }
+
+@media (max-width: 420px) {
+  .reflective-profile-actions .apple-profile-actions > .apple-view-actions { margin-inline-start: 0; }
+  .reflective-profile-meta time { max-width: 64%; }
+}

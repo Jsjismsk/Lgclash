@@ -2,11 +2,13 @@ import { useI18n } from "@/i18n";
 import { ListFilter, Pause, Play, ScrollText, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
+import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { runtime, type LogEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
+import { MotionReadout } from "./BusinessEffects";
 import { ViewEffect } from "./ViewEffect";
 import { useRuntimeResource } from "./useRuntimeResource";
 
@@ -47,13 +49,20 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
       <div className="apple-view-toolbar">
         <ViewSearch query={filter} label={t("搜索日志内容", "Search log messages")} setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
         <div className="apple-view-actions">
-          <span className="apple-view-count">{paused ? t("已暂停", "Paused") : t(`${logs.length} 条日志`, `${logs.length} ${logs.length === 1 ? "entry" : "entries"}`)}</span>
-          <GlassButton material="tinted" className="apple-glass-button apple-glass-icon" icon={paused ? <Play /> : <Pause />}
-            aria-label={paused ? t("继续刷新日志", "Resume log updates") : t("暂停刷新日志", "Pause log updates")}
-            disabled={status.platform === "web" || loading} onClick={() => {
-              if (paused) { setPaused(undefined); reload(); }
-              else setPaused(logs);
-            }} />
+          <span className="apple-view-count">
+            {paused ? <AnimatedTitle text={t("已暂停", "Paused")} effect="stroke-text" /> : (
+              <MotionReadout value={logs.length} suffix={t(" 条日志", logs.length === 1 ? " entry" : " entries")}
+                label={t(`${logs.length} 条日志`, `${logs.length} ${logs.length === 1 ? "entry" : "entries"}`)} />
+            )}
+          </span>
+          <MicroEffect effect="warm-tooltip" label={paused ? t("继续刷新", "Resume updates") : t("暂停刷新", "Pause updates")} tooltipSide="top">
+            <GlassButton material="tinted" className="apple-glass-button apple-glass-icon" icon={paused ? <Play /> : <Pause />}
+              aria-label={paused ? t("继续刷新日志", "Resume log updates") : t("暂停刷新日志", "Pause log updates")}
+              disabled={status.platform === "web" || loading} onClick={() => {
+                if (paused) { setPaused(undefined); reload(); }
+                else setPaused(logs);
+              }} />
+          </MicroEffect>
         </div>
       </div>
       <ViewEffect effect="noise">

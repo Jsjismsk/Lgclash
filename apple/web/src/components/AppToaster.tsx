@@ -1,3 +1,4 @@
+import { ToastClose } from "@ui-sdk/react/toast"
 import { X } from "lucide-react"
 import { useEffect, useState } from "react"
 import {
@@ -6,6 +7,7 @@ import {
 } from "@/components/liquid-glass/glass-toast"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
 import { MicroEffect } from "@/effects/library/text-micro"
+import SpecularButton from "@/effects/library/shell/upstream/SpecularButton"
 import { useI18n } from "@/i18n"
 import "./app-toaster.css"
 
@@ -31,6 +33,7 @@ function ToastSuccessMark() {
 export function AppToaster() {
   const { t } = useI18n()
   const title = t("通知", "Notifications")
+  const reducedMotion = useReducedMotion()
   return (
     <GlassToaster
       side="bottom"
@@ -60,13 +63,19 @@ export function AppToaster() {
             </div>
             <GlassToastAction />
             <MicroEffect effect={notification.cancel?.label == null ? "warm-tooltip" : "none"} label={dismissLabel} tooltipSide="top">
-              <GlassToastClose
-                className="app-toast-dismiss"
-                aria-label={dismissLabel}
-                action={notification.cancel?.onCancel}
-              >
-                {notification.cancel?.label ?? <X size={15} aria-hidden="true" />}
-              </GlassToastClose>
+              {notification.cancel?.label == null && !reducedMotion ? (
+                <ToastClose aria-label={dismissLabel} action={notification.cancel?.onCancel}
+                  className="app-toast-dismiss app-toast-specular-button" data-glass-pick=""
+                  render={<SpecularButton size="sm" radius={16} tintOpacity={0} idleIntensity={0}
+                    lineColor="var(--toast-color)" baseColor="transparent" textColor="currentColor" proximity={39}
+                    shineSize={8} intensity={0.64} glow={0.55} />}>
+                  <X size={15} aria-hidden="true" />
+                </ToastClose>
+              ) : (
+                <GlassToastClose className="app-toast-dismiss" aria-label={dismissLabel} action={notification.cancel?.onCancel}>
+                  {notification.cancel?.label ?? <X size={15} aria-hidden="true" />}
+                </GlassToastClose>
+              )}
             </MicroEffect>
           </GlassToast>
         )

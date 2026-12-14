@@ -4,9 +4,16 @@ import {
   FileText, GitBranch, Globe2, Power, Server, Shield, Unplug,
 } from "lucide-react"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
-import { DashboardEffect, type DashboardEffectId } from "@/effects/library/dashboard"
+import { DashboardEffect } from "@/effects/library/dashboard"
 import { useVisualEffects } from "@/effects/library/preferences"
 import { AnimatedTitle } from "@/effects/library/text-micro"
+import StatusMark from "@/effects/library/text-micro/upstream/StatusMark"
+import Counter from "@/effects/library/traffic/Counter"
+import CometDial from "@/effects/library/traffic/CometDial"
+import FadeContent from "@/effects/library/dashboard/upstream/FadeContent"
+import GlareHover from "@/effects/library/dashboard/upstream/GlareHover"
+import LatticeLoader from "@/effects/backgrounds/LatticeLoader"
+import { useReducedMotion } from "@/effects/backgrounds/scene"
 import { Illustration } from "@/effects/illustrations/Illustration"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -37,6 +44,7 @@ interface Sample {
 }
 const emptySample: Sample = { time: 0, down: 0, up: 0, downloaded: 0, uploaded: 0 }
 const sampleCount = 36
+const counterFormat = { useGrouping: false }
 
 function useTraffic(running: boolean, startedAt?: number) {
   const [samples, setSamples] = useState<Sample[]>([])
@@ -88,18 +96,18 @@ function useTraffic(running: boolean, startedAt?: number) {
 function formatBytes(bytes: number, rate = false, language = "zh-CN") {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"]
   let unit = 0
-  while (bytes >= 1024 && unit < units.length - 1) {
-    bytes /= 1024
+  let value = Number.isFinite(bytes) ? Math.max(0, bytes) : 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
     unit++
   }
-  const decimals = unit ? (bytes >= 10 ? 1 : 2) : 0
-  return {
-    value: new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(bytes),
-    unit: units[unit] + (rate ? "/s" : ""),
-  }
+  const decimals = unit ? (value >= 10 ? 1 : 2) : 0
+  const text = new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)
+  return { value, decimals, text, unit: units[unit] + (rate ? "/s" : "") }
 }
 
 function Uptime({ startedAt }: { startedAt?: number }) {
+  const { language, t } = useI18n()
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (!startedAt) return
@@ -108,44 +116,105 @@ function Uptime({ startedAt }: { startedAt?: number }) {
     return () => window.clearInterval(timer)
   }, [startedAt])
   const seconds = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0
-  return <span className="tabular-nums">{[Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map((part) => String(part).padStart(2, "0")).join(":")}</span>
+  const segments = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+  const text = segments.map((part) => String(part).padStart(2, "0")).join(":")
+  return (
+    <span className="dashboard-clock" role="timer" aria-label={t(`连接时长 ${text}`, `Connection time ${text}`)}>
+      {segments.map((part, index) => (
+        <span className="dashboard-clock-segment" aria-hidden="true" key={index}>
+          {index > 0 && <span className="dashboard-clock-separator">:</span>}
+          <Counter value={part} locale={language} minDigits={2} fontSize="inherit" fontWeight={500}
+            textColor="currentColor" intro={false} motionBlur={false} duration={0.24} gap={0} padding={0} />
+        </span>
+      ))}
+    </span>
+  )
 }
 
 function TrafficChart({ samples, running }: { samples: Sample[]; running: boolean }) {
-  const { t } = useI18n()
-  const maximum = Math.max(1024, ...samples.map((sample) => Math.max(sample.down, sample.up)))
-  const point = (value: number, i: number) => `${600 * (i + sampleCount - samples.length) / (sampleCount - 1)},${96 - 82 * value / maximum}`
-  const down = samples.map((sample, i) => point(sample.down, i)).join(" ")
-  const up = samples.map((sample, i) => point(sample.up, i)).join(" ")
+  const { t, language } = useI18n()
+  const fillId = useId()
+  const ceiling = Math.max(1024, ...samples.map((sample) => Math.max(sample.down, sample.up)))
+  const peak = formatBytes(ceiling, true, language)
+  const chartSeries = [
+    { key: "down", color: "var(--download)" },
+    { key: "up", color: "var(--upload)" },
+  ] as const
 
   return (
-    <div className="traffic-graph" aria-label={t("最近的实时流量", "Recent live traffic")}>
+    <div className="traffic-graph apple-reading-pane" aria-label={t("最近的实时流量", "Recent live traffic")}>
       <svg viewBox="0 0 600 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          {chartSeries.map(({ key, color }) => (
+            <linearGradient id={`${fillId}-${key}`} x1="0" x2="0" y1="0" y2="1" key={key}>
+              <stop stopColor={color} stopOpacity=".28" />
+              <stop offset="100%" stopColor={color} stopOpacity="0" />
+            </linearGradient>
+          ))}
+        </defs>
         <path d="M0 16H600M0 42H600M0 69H600M0 96H600" className="chart-grid" />
-        {samples.length > 1 && <polyline points={down} className="chart-down" vectorEffect="non-scaling-stroke" />}
-        {samples.length > 1 && <polyline points={up} className="chart-up" vectorEffect="non-scaling-stroke" />}
+        {samples.length > 1 && chartSeries.map(({ key }) => {
+          const positions = samples.map((sample, i) => ({
+            x: 600 * (i + sampleCount - samples.length) / (sampleCount - 1),
+            y: 96 - 80 * sample[key] / ceiling,
+          }))
+          const first = positions[0]
+          const last = positions[positions.length - 1]
+          const path = positions.map(({x, y}) => `${x},${y}`).join(" ")
+          return (
+            <g key={key}>
+              <polygon points={`${first.x},96 ${path} ${last.x},96`} fill={`url(#${fillId}-${key})`} />
+              <polyline points={path} className={`chart-${key}`} vectorEffect="non-scaling-stroke" />
+              {last.y < 96 && <circle cx={last.x - 4} cy={last.y} r="3" className={`chart-tip-${key}`} />}
+            </g>
+          )
+        })}
       </svg>
+      {samples.length > 1 && <span className="traffic-chart-scale">{peak.text} {peak.unit}</span>}
       {samples.length < 2 && (
-        <span className="traffic-empty"><AudioLines size={15} aria-hidden="true" />{running ? t("正在采集流量", "Sampling traffic") : t("连接后显示实时流量", "Connect to view live traffic")}</span>
+        <span className="traffic-empty">
+          {running
+            ? <LatticeLoader label={t("正在采集流量", "Sampling traffic")} showTimer={false} cellSize={3} gap={2} fontSize={11} />
+            : <><AudioLines size={15} aria-hidden="true" />{t("连接后显示实时流量", "Connect to view live traffic")}</>}
+        </span>
       )}
     </div>
   )
 }
 
-function TrafficMetric({ down, speed, total, colors }: {
-  down?: boolean; speed: number; total: number; colors: string[]
+function TrafficMetric({ down, speed, total, share }: {
+  down?: boolean; speed: number; total: number; share?: number
 }) {
   const { t, language } = useI18n()
   const rate = formatBytes(speed, true, language)
   const count = formatBytes(total, false, language)
+  const shareLabel = share === undefined ? undefined : down
+    ? t(`下载占本次连接流量 ${share}%`, `Downloads: ${share}% of session traffic`)
+    : t(`上传占本次连接流量 ${share}%`, `Uploads: ${share}% of session traffic`)
+
   return (
     <GlassCard className={cn("traffic-metric", down ? "metric-down" : "metric-up")} material="tinted" tint={0.67} live>
-      <div className="metric-label">
-        <span className="metric-icon">{down ? <ArrowDown size={15} /> : <ArrowUp size={15} />}</span>
-        {down ? t("下载速率", "Download speed") : t("上传速率", "Upload speed")}
+      <div className="metric-readout">
+        <div className="metric-label">
+          <span className="metric-icon">{down ? <ArrowDown size={15} /> : <ArrowUp size={15} />}</span>
+          {down ? t("下载速率", "Download speed") : t("上传速率", "Upload speed")}
+        </div>
+        <div className="metric-value">
+          <strong><Counter value={rate.value} locale={language} decimals={rate.decimals} format={counterFormat}
+            fontSize="inherit" fontWeight={650} textColor="currentColor" intro={false} duration={0.42}
+            motionBlur={false} gap={0} padding={0} /></strong>
+          <span>{rate.unit}</span>
+        </div>
+        <span className="metric-total">{t("累计", "Total")} {count.text} {count.unit}</span>
       </div>
-      <div className="metric-value"><strong><AnimatedTitle text={rate.value} effect="gradient-text" colors={colors} /></strong><span>{rate.unit}</span></div>
-      <span className="metric-total">{t("累计", "Total")} {count.value} {count.unit}</span>
+      {share !== undefined && (
+        <span className="metric-share" role="img" aria-label={shareLabel} title={shareLabel}>
+          <span aria-hidden="true">
+            <CometDial value={share} min={0} max={100} unit="%" size={34} sweep={292} thickness={6} disabled
+              accent="var(--metric-color)" ink="var(--muted-foreground)" />
+          </span>
+        </span>
+      )}
     </GlassCard>
   )
 }
@@ -159,8 +228,7 @@ function DashboardPanel({ title, icon, children, className, detail }: {
 }) {
   const heading = useId()
   return (
-    <section className={cn("dashboard-panel", className)} aria-labelledby={heading} data-glass-host="">
-      <GlassLayer material="clear" tint={0.32} blur={13} live swell={false} pull={false} />
+    <section className={cn("apple-pane dashboard-panel", className)} aria-labelledby={heading}>
       <header className="panel-heading">
         <div className="panel-title">{icon}<h2 id={heading}>{title}</h2></div>
         {detail && <span className="dashboard-panel-detail">{detail}</span>}
@@ -174,7 +242,6 @@ interface DashboardProps {
   status: RuntimeStatus
   profile?: Profile
   mode: Mode
-  panelEffect: DashboardEffectId
   pending: null | "start" | "stop" | "change"
   ready: boolean
   colors: string[]
@@ -189,14 +256,17 @@ interface DashboardProps {
 }
 
 export function Dashboard({
-  status, profile, mode, panelEffect, pending, ready, dark, colors, tun, onTunChange,
+  status, profile, mode, pending, ready, dark, colors, tun, onTunChange,
   systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles,
 }: DashboardProps) {
   const { t } = useI18n()
   const { visualEffects } = useVisualEffects()
+  const reducedMotion = useReducedMotion()
   const { running, startedAt, platform } = status
   const samples = useTraffic(running, startedAt)
   const latest = samples.at(-1) ?? emptySample
+  const sessionBytes = latest.downloaded + latest.uploaded
+  const downloadShare = sessionBytes > 0 ? Math.round(latest.downloaded / sessionBytes * 100) : undefined
   const interim = pending === "start" || pending === "stop"
   const busy = !ready || Boolean(pending)
   const stateLabel = pending === "start" ? t("正在连接", "Connecting") : pending === "stop" ? t("正在断开", "Disconnecting") : running ? t("已连接", "Connected") : t("尚未连接", "Disconnected")
@@ -208,6 +278,19 @@ export function Dashboard({
         : t("本地 HTTP / SOCKS 代理正在运行。", "The local HTTP / SOCKS proxy is running.")
     : profile ? t("当前配置已就绪，可以开始连接。", "The active profile is ready to connect.") : t("导入 Clash 配置后即可开始连接。", "Import a Clash profile to get started.")
   const action = !profile && !running ? t("导入配置", "Import profile") : running ? t("断开连接", "Disconnect") : t("开始连接", "Connect")
+
+  const profileControl = (
+    <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
+      <GlassLayer material="clear" tint={0.18} blur={12} live />
+      <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
+      <span className="profile-link-text">
+        <span>{t("当前配置", "Active profile")}</span>
+        <strong><AnimatedTitle text={profile?.name ?? t("未选择配置", "No profile selected")} effect="shiny-text" colors={colors} /></strong>
+      </span>
+      <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
+    </button>
+  )
+  const routingHint = <p className="panel-note">{t(modeDescription[mode][0], modeDescription[mode][1])}</p>
 
   return (
     <div className="dashboard">
@@ -224,7 +307,9 @@ export function Dashboard({
                 className={cn("hero-button", running ? "bg-glass-control text-foreground" : "bg-glass-primary text-glass-primary-foreground")}
                 onClick={!profile && !running ? onProfiles : onToggle}
                 disabled={busy || Boolean(profile && platform === "web")}
-                icon={!profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
+                icon={interim
+                  ? <span aria-hidden="true" className="hero-pending-mark"><StatusMark status="running" size={17} color="currentColor" /></span>
+                  : !profile && !running ? <ArrowDownToLine /> : running ? <Unplug /> : <Power />}
                 iconPosition="start"
               >
                 {interim ? t("请稍候", "Please wait") : action}
@@ -239,47 +324,47 @@ export function Dashboard({
         </div>
       </section>
 
-      <DashboardEffect effect={panelEffect} color={colors[0]} dark={dark}>
-        <div className="dashboard-panels">
-          <DashboardPanel title={t("网络设置", "Network settings")} icon={<Server size={18} aria-hidden="true" />}
-            detail={running && status.mixedPort ? `127.0.0.1:${status.mixedPort}` : undefined}>
-            {(platform === "macos" || platform === "web") && (
-              <div className="dashboard-network">
-                <SystemProxyControl checked={systemProxy} active={Boolean(status.systemProxy)} running={running} color={colors[0]}
-                  disabled={busy || platform === "web"} onChange={onSystemProxyChange} />
-                <TunModeControl checked={tun} active={Boolean(status.tun)} running={running} color={colors[0]}
-                  disabled={busy || platform === "web"} onChange={onTunChange} />
-              </div>
-            )}
-            {platform === "ios" && (
-              <p className="panel-note">{t("连接时通过系统 VPN 接管流量。", "Routes traffic through the system VPN while connected.")}</p>
-            )}
-          </DashboardPanel>
-
-          <DashboardPanel title={t("代理模式", "Proxy mode")} icon={<GitBranch size={18} aria-hidden="true" />} className="proxy-mode-panel">
-            <div className="mode-config" aria-busy={pending === "change"}>
-              <GlassTabs
-                aria-label={t("代理模式", "Proxy mode")}
-                value={mode}
-                options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
-                onValueChange={(value) => { if (!busy && value !== mode) onMode(value) }}
-                className="mode-tabs"
-                highlightClassName="bg-glass-highlight"
-              />
-              <p className="panel-note">{t(modeDescription[mode][0], modeDescription[mode][1])}</p>
+      <div className="dashboard-panels">
+        <DashboardPanel title={t("网络设置", "Network settings")} icon={<Server size={18} aria-hidden="true" />}
+          detail={running && status.mixedPort ? `127.0.0.1:${status.mixedPort}` : undefined}>
+          {(platform === "macos" || platform === "web") && (
+            <div className="dashboard-network">
+              <SystemProxyControl checked={systemProxy} active={Boolean(status.systemProxy)} running={running} color={colors[0]}
+                disabled={busy || platform === "web"} onChange={onSystemProxyChange} />
+              <TunModeControl checked={tun} active={Boolean(status.tun)} running={running} color={colors[0]}
+                disabled={busy || platform === "web"} onChange={onTunChange} />
             </div>
-            <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
-              <GlassLayer material="clear" tint={0.18} blur={12} live />
-              <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
-              <span className="profile-link-text">
-                <span>{t("当前配置", "Active profile")}</span>
-                <strong>{profile?.name ?? t("未选择配置", "No profile selected")}</strong>
-              </span>
-              <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
-            </button>
-          </DashboardPanel>
-        </div>
-      </DashboardEffect>
+          )}
+          {platform === "ios" && (
+            <p className="panel-note">{t("连接时通过系统 VPN 接管流量。", "Routes traffic through the system VPN while connected.")}</p>
+          )}
+        </DashboardPanel>
+
+        <DashboardPanel title={t("代理模式", "Proxy mode")} icon={<GitBranch size={18} aria-hidden="true" />} className="proxy-mode-panel">
+          <div className="mode-config" aria-busy={pending === "change"}>
+            <GlassTabs
+              aria-label={t("代理模式", "Proxy mode")}
+              value={mode}
+              options={modes.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
+              onValueChange={(value) => { if (!busy && value !== mode) onMode(value) }}
+              className="mode-tabs"
+              highlightClassName="bg-glass-highlight"
+            />
+            {reducedMotion ? routingHint : (
+              <FadeContent key={mode} effect="fade" trigger="mount" duration={0.32} initialOpacity={0.3}>
+                {routingHint}
+              </FadeContent>
+            )}
+          </div>
+          {reducedMotion ? profileControl : (
+            <GlareHover className="dashboard-profile-glare" width="100%" height="auto" borderRadius="13px"
+              background="transparent" borderColor="transparent" glareColor={colors[0]}
+              mode="follow" transitionDuration={390} glareOpacity={0.25} glareSize={43} rimGlint={false}>
+              {profileControl}
+            </GlareHover>
+          )}
+        </DashboardPanel>
+      </div>
 
       <section className="dashboard-traffic" aria-labelledby="traffic-heading">
         <header className="panel-heading">
@@ -288,8 +373,8 @@ export function Dashboard({
         </header>
         <div className="dashboard-traffic-body">
           <div className="traffic-metrics">
-            <TrafficMetric down speed={latest.down} total={latest.downloaded} colors={colors} />
-            <TrafficMetric speed={latest.up} total={latest.uploaded} colors={colors} />
+            <TrafficMetric down speed={latest.down} total={latest.downloaded} share={downloadShare} />
+            <TrafficMetric speed={latest.up} total={latest.uploaded} share={downloadShare === undefined ? undefined : 100 - downloadShare} />
           </div>
           <TrafficChart samples={samples} running={running} />
         </div>

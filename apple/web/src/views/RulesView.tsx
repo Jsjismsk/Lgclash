@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { parseProfile, runtime, type Profile, type Rule, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
+import { FocusHeading, MotionReadout } from "./BusinessEffects";
 import { ViewEffect } from "./ViewEffect";
 import { useRuntimeResource } from "./useRuntimeResource";
 
@@ -54,7 +55,10 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
       <div className="apple-view-toolbar">
         <ViewSearch query={filter} label={t("搜索规则或目标策略", "Search rules or target policies")} setQuery={(value) => { setFilter(value); setLimit(pageSize); }} />
         <div className="apple-view-actions">
-          <span className="apple-view-count">{t(`${rules.length} 条规则`, `${rules.length} ${rules.length === 1 ? "rule" : "rules"}`)}</span>
+          <span className="apple-view-count">
+            <MotionReadout value={rules.length} suffix={t(" 条规则", rules.length === 1 ? " rule" : " rules")}
+              label={t(`${rules.length} 条规则`, `${rules.length} ${rules.length === 1 ? "rule" : "rules"}`)} />
+          </span>
           {status.running && <GlassButton material="tinted" className="apple-glass-button apple-glass-icon"
             aria-label={t("刷新分流规则", "Refresh routing rules")} disabled={loading} onClick={reload}
             icon={<RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />} />}
@@ -69,7 +73,7 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
           </ViewEmpty>
         ) : (
           <Card className="apple-pane apple-reading-pane">
-            <CardHeader><CardTitle>{t("匹配顺序", "Matching order")}</CardTitle></CardHeader>
+            <CardHeader><CardTitle><FocusHeading text={t("匹配顺序", "Matching order")} /></CardTitle></CardHeader>
             <CardContent className="apple-view-card-list">
               <ol className="apple-view-list">
                 {visible.slice(0, limit).map(({ entry, index }) => (
@@ -83,7 +87,11 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
                   </li>
                 ))}
               </ol>
-              <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
+              {visible.length > limit && (
+                <ViewEffect effect="magnet">
+                  <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
+                </ViewEffect>
+              )}
             </CardContent>
           </Card>
         )}

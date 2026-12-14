@@ -10,6 +10,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { messageOf, runtime, type Connection, type RuntimeStatus } from "@/runtime";
 import { formatBytes, formatTimestamp, matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
+import { MotionBytes } from "./BusinessEffects";
+import { MicroEffect } from "@/effects/library/text-micro";
+import { WarmTooltipGroup } from "@/effects/library/text-micro/upstream/WarmTooltip";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const readConnections = () => runtime.connections();
@@ -71,10 +74,10 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
       <ViewError message={closeError || error} />
       {data && <div className="apple-connection-summary" aria-label={t("连接流量累计", "Total connection traffic")}>
         <GlassCard className="apple-stat-glass rounded-2xl" tint={0.14} blur={6} live>
-          <dl><dt><ArrowDown aria-hidden />{t("下载", "Download")}</dt><dd>{formatBytes(data.downloadTotal, language)}</dd></dl>
+          <dl><dt><ArrowDown aria-hidden />{t("下载", "Download")}</dt><dd><MotionBytes bytes={data.downloadTotal} language={language} /></dd></dl>
         </GlassCard>
         <GlassCard className="apple-stat-glass rounded-2xl" tint={0.14} blur={6} live>
-          <dl><dt><ArrowUp aria-hidden />{t("上传", "Upload")}</dt><dd>{formatBytes(data.uploadTotal, language)}</dd></dl>
+          <dl><dt><ArrowUp aria-hidden />{t("上传", "Upload")}</dt><dd><MotionBytes bytes={data.uploadTotal} language={language} /></dd></dl>
         </GlassCard>
       </div>}
       <ViewEffect effect="gradual-blur">
@@ -88,37 +91,42 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
           <Card className="apple-pane apple-reading-pane">
             <CardHeader><CardTitle>{t("连接明细", "Connection details")}</CardTitle></CardHeader>
             <CardContent className="apple-view-card-list">
-              <ul className="apple-view-list">
-                {filtered.slice(0, limit).map((item) => {
-                  const target = destination(item, unknown);
-                  const route = item.chains?.join(" → ");
-                  const rule = [item.rule, item.rulePayload].filter(Boolean).join(" · ");
-                  const network = item.metadata.network?.toUpperCase();
-                  const startedAt = formatTimestamp(item.start, false, language);
-                  return (
-                    <li className="apple-view-row apple-connection-row" key={item.id}>
-                      <div className="apple-row-copy">
-                        <span className="apple-row-name apple-connection-target">{target}</span>
-                        {route && <span className="apple-row-caption" title={route}>{route}</span>}
-                        {rule && <span className="apple-row-caption" title={rule}>{rule}</span>}
-                        <span className="apple-row-caption apple-connection-mobile-meta">{[network, startedAt].filter(Boolean).join(" · ")}</span>
-                      </div>
-                      <div className="apple-connection-route">
-                        {network && <Badge variant="outline">{network}</Badge>}
-                        <span className="apple-row-caption">{startedAt}</span>
-                      </div>
-                      <div className="apple-connection-bytes">
-                        <span><ArrowDown aria-label={t("下载", "Download")} />{formatBytes(item.download, language)}</span>
-                        <span><ArrowUp aria-label={t("上传", "Upload")} />{formatBytes(item.upload, language)}</span>
-                      </div>
-                      <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!closing} aria-label={t(`关闭到 ${target} 的连接`, `Close connection to ${target}`)}
-                        onClick={() => void close(item.id)}>
-                        {closing === item.id ? <LoaderCircle className="motion-safe:animate-spin" /> : <X />}
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <WarmTooltipGroup>
+                <ul className="apple-view-list">
+                  {filtered.slice(0, limit).map((item) => {
+                    const target = destination(item, unknown);
+                    const route = item.chains?.join(" → ");
+                    const rule = [item.rule, item.rulePayload].filter(Boolean).join(" · ");
+                    const network = item.metadata.network?.toUpperCase();
+                    const startedAt = formatTimestamp(item.start, false, language);
+                    return (
+                      <li className="apple-view-row apple-connection-row" key={item.id}>
+                        <div className="apple-row-copy">
+                          <span className="apple-row-name apple-connection-target">{target}</span>
+                          {route && <span className="apple-row-caption" title={route}>{route}</span>}
+                          {rule && <span className="apple-row-caption" title={rule}>{rule}</span>}
+                          <span className="apple-row-caption apple-connection-mobile-meta">{[network, startedAt].filter(Boolean).join(" · ")}</span>
+                        </div>
+                        <div className="apple-connection-route">
+                          {network && <Badge variant="outline">{network}</Badge>}
+                          <span className="apple-row-caption">{startedAt}</span>
+                        </div>
+                        <div className="apple-connection-bytes">
+                          <span><ArrowDown aria-label={t("下载", "Download")} />{formatBytes(item.download, language)}</span>
+                          <span><ArrowUp aria-label={t("上传", "Upload")} />{formatBytes(item.upload, language)}</span>
+                        </div>
+                        <MicroEffect effect="warm-tooltip" label={t("关闭此连接", "Close this connection")} tooltipSide="left"
+                          className="apple-connection-route-tooltip">
+                          <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!closing} aria-label={t(`关闭到 ${target} 的连接`, `Close connection to ${target}`)}
+                            onClick={() => void close(item.id)}>
+                            {closing === item.id ? <LoaderCircle className="motion-safe:animate-spin" /> : <X />}
+                          </Button>
+                        </MicroEffect>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </WarmTooltipGroup>
               <MoreRows remaining={filtered.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
             </CardContent>
           </Card>

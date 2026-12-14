@@ -1,5 +1,5 @@
-import { Activity, Check, ChevronDown, Gauge, Layers3, LoaderCircle, Network, RefreshCw, SearchX } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, SearchX } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { useI18n } from "@/i18n";
 import { messageOf, parseProfile, runtime, type Profile, type ProxyEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
+import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
 import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
 import { useRuntimeResource } from "./useRuntimeResource";
 
@@ -38,6 +39,7 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, rel
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(initiallyOpen);
+  const openedByUser = useRef(false);
   const [limit, setLimit] = useState(perPage);
   const [selecting, setSelecting] = useState("");
   const [testing, setTesting] = useState<string[]>([]);
@@ -80,7 +82,11 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, rel
       <CardHeader className="apple-group-header">
         <CardTitle>
           <Button variant="ghost" className="apple-group-toggle" aria-expanded={expanded} aria-disabled={!!query}
-            onClick={() => { if (!query) setOpen(!open); }}>
+            onClick={() => {
+              if (query) return;
+              openedByUser.current = !open;
+              setOpen(!open);
+            }}>
             <span className="apple-view-icon"><Layers3 aria-hidden /></span>
             <span className="apple-row-copy">
               <span className="apple-row-name">{group.name}</span>
@@ -93,40 +99,46 @@ function GroupCard({ group, nodes, liveNodes, query, running, initiallyOpen, rel
       </CardHeader>
       {expanded && (
         <CardContent className="apple-group-content">
-          <ViewError message={error} />
-          {visible.length ? (
-            <ul className="apple-view-list" aria-label={t(`${group.name} 节点`, `${group.name} nodes`)}>
-              {visible.slice(0, limit).map((name) => {
-                const node = nodes[name];
-                const selected = name === group.now;
-                const delay = delays[name] ?? node?.history?.at(-1)?.delay;
-                const isTesting = testing.includes(name);
-                const loaded = Object.hasOwn(liveNodes, name);
-                return (
-                  <li className="apple-view-row apple-node-row" key={name}>
-                    <span className="apple-row-copy">
-                      <span className="apple-row-name">{name}</span>
-                      {node?.type && <span className="apple-row-caption">{node.type}{node.udp ? " · UDP" : ""}</span>}
-                    </span>
-                    <span className="apple-node-status" aria-live="polite">
-                      {isTesting ? <LoaderCircle className="size-4 motion-safe:animate-spin" aria-label={t("测速中", "Testing latency")} /> :
-                        delay == null ? <span className="text-muted-foreground">—</span> : delay > 0 ? <span
-                          className={delay < 250 ? "text-success" : "text-warning"}>{delay} ms</span> : <span className="text-warning">{t("未响应", "No response")}</span>}
-                    </span>
-                    <div className="apple-view-actions">
-                      {running && loaded && <Button variant="ghost" size="icon" className="apple-row-action" disabled={isTesting} aria-label={t(`测试 ${name} 延迟`, `Test latency for ${name}`)}
-                        onClick={() => void test(name)}><Gauge /></Button>}
-                      {selected ? <Badge variant="secondary"><Check data-icon="inline-start" />{t("当前", "Selected")}</Badge> : canSelect &&
-                        <Button variant="outline" size="sm" className="apple-row-action" disabled={!!selecting} aria-label={t(`选择 ${name}`, `Select ${name}`)}
-                          onClick={() => void select(name)}>{selecting === name ? t("切换中", "Switching") : t("选择", "Select")}</Button>}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : !group.pendingMembers && <p className="apple-view-note">{t("此策略组当前没有匹配的节点。", "This group has no matching nodes.")}</p>}
-          {group.pendingMembers && <p className="apple-view-note">{t("连接后由内核加载剩余的节点和筛选条件。", "Concord resolves remaining nodes and filters after connection.")}</p>}
-          <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + perPage)} />
+          <ViewEffect effect={openedByUser.current ? "fade-content" : "none"}>
+            <ViewError message={error} />
+            {visible.length ? (
+              <ul className="apple-view-list" aria-label={t(`${group.name} 节点`, `${group.name} nodes`)}>
+                {visible.slice(0, limit).map((name) => {
+                  const node = nodes[name];
+                  const selected = name === group.now;
+                  const delay = delays[name] ?? node?.history?.at(-1)?.delay;
+                  const isTesting = testing.includes(name);
+                  const loaded = Object.hasOwn(liveNodes, name);
+                  return (
+                    <li className="apple-view-row apple-node-row" key={name}>
+                      <span className="apple-row-copy">
+                        <span className="apple-row-name">{name}</span>
+                        {node?.type && <span className="apple-row-caption">{node.type}{node.udp ? " · UDP" : ""}</span>}
+                      </span>
+                      <span className="apple-node-status" aria-live="polite">
+                        {isTesting ? <><BusinessStatusMark status="running" /><span className="sr-only">{t("测速中", "Testing latency")}</span></> : (
+                          <span className="apple-node-status-result">
+                            {Object.hasOwn(delays, name) && <BusinessStatusMark status={delays[name] > 0 ? "done" : "failed"} />}
+                            {delay == null ? <span className="text-muted-foreground">—</span> : delay > 0 ? <span
+                              className={delay < 250 ? "text-success" : "text-warning"}>{delay} ms</span> : <span className="text-warning">{t("未响应", "No response")}</span>}
+                          </span>
+                        )}
+                      </span>
+                      <div className="apple-view-actions">
+                        {running && loaded && <Button variant="ghost" size="icon" className="apple-row-action" disabled={isTesting} aria-label={t(`测试 ${name} 延迟`, `Test latency for ${name}`)}
+                          onClick={() => void test(name)}><Gauge /></Button>}
+                        {selected ? <Badge variant="secondary"><Check data-icon="inline-start" />{t("当前", "Selected")}</Badge> : canSelect &&
+                          <Button variant="outline" size="sm" className="apple-row-action" disabled={!!selecting} aria-label={t(`选择 ${name}`, `Select ${name}`)}
+                            onClick={() => void select(name)}>{selecting === name ? t("切换中", "Switching") : t("选择", "Select")}</Button>}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : !group.pendingMembers && <p className="apple-view-note">{t("此策略组当前没有匹配的节点。", "This group has no matching nodes.")}</p>}
+            {group.pendingMembers && <p className="apple-view-note">{t("连接后由内核加载剩余的节点和筛选条件。", "Concord resolves remaining nodes and filters after connection.")}</p>}
+            <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + perPage)} />
+          </ViewEffect>
         </CardContent>
       )}
     </Card>
@@ -169,7 +181,10 @@ export function ProxiesView({ status, profile }: { status: RuntimeStatus; profil
       <div className="apple-view-toolbar">
         <ViewSearch query={filter} setQuery={setFilter} label={t("搜索策略组或节点", "Search groups or nodes")} />
         <div className="apple-view-actions">
-          <span className="apple-view-count">{t(`${groups.length} 个策略组`, `${groups.length} groups`)}</span>
+          <span className="apple-view-count">
+            <MotionReadout value={groups.length} suffix={t(" 个策略组", groups.length === 1 ? " group" : " groups")}
+              label={t(`${groups.length} 个策略组`, `${groups.length} ${groups.length === 1 ? "group" : "groups"}`)} />
+          </span>
           {status.running && <GlassButton material="tinted" className="apple-glass-button apple-glass-icon"
             aria-label={t("刷新代理策略组", "Refresh proxy groups")} disabled={loading} onClick={reload}
             icon={<RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />} />}

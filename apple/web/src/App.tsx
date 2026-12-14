@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   Activity, CircleAlert, Command, FileText, GitBranch, LayoutGrid,
   ListChecks, ScrollText, Settings2, Ellipsis, ChevronRight, Sparkles, SlidersHorizontal,
@@ -16,6 +16,10 @@ import { usePaletteStyles } from "@/effects/palette/theme"
 import { AppearanceView } from "@/effects/AppearanceView"
 import { VisualEffectsProvider } from "@/effects/library/preferences"
 import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro"
+import {
+  BreadcrumbLabel, CompactTools, ConnectionCheck, ConnectionFlap, ProfileCount,
+  RouteHeading, useSidebarProximity,
+} from "@/effects/library/shell"
 import { MetallicToolbarIcon } from "@/effects/library/metallic/MetallicToolbarIcon"
 import { CursorLayer } from "@/effects/cursors/CursorLayer"
 import { I18nProvider, useI18n } from "@/i18n"
@@ -61,6 +65,9 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const { data, activeProfile, status, pending, ready, loadError } = workspace
   const [page, setPage] = useState(currentPage)
   const [more, setMore] = useState(false)
+  const desktopNav = useSidebarProximity()
+  const moreButton = useRef<HTMLButtonElement>(null)
+  const mobileTools = useRef<HTMLDivElement>(null)
   const [glassDraft, setGlassDraft] = useState<number>()
   const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches)
   const { preferences } = data
@@ -112,14 +119,26 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     setMore(false)
   }
 
-  function link({ key, label, english, icon: Icon }: PageItem) {
+  useLayoutEffect(() => {
+    if (more) mobileTools.current?.querySelector("a")?.focus({ preventScroll: true })
+  }, [more])
+
+  function closeTools() {
+    setMore(false)
+    moreButton.current?.focus({ preventScroll: true })
+  }
+
+  function link({ key, label, english, icon: Icon }: PageItem, showProfileCount = false) {
     const selected = page === key
     return (
-      <a key={key} href={`#${key}`} aria-current={selected ? "page" : undefined} data-glass-host={selected ? "" : undefined}
-        onClick={() => setMore(false)}>
+      <a key={key} className="shell-nav-link" href={`#${key}`} aria-current={selected ? "page" : undefined}
+        data-glass-host={selected ? "" : undefined} onClick={() => setMore(false)}>
         {selected && <GlassLayer material="clear" tint={0.22} blur={10} live swell={false} />}
-        <Icon size={19} aria-hidden="true" />
-        <span>{selected ? <AnimatedTitle text={t(label, english)} effect="decrypted-text" colors={preferences.colors} /> : t(label, english)}</span>
+        <span className="shell-nav-copy">
+          <Icon size={19} aria-hidden="true" />
+          <span>{selected ? <AnimatedTitle text={t(label, english)} effect="decrypted-text" colors={preferences.colors} /> : t(label, english)}</span>
+        </span>
+        {showProfileCount && key === "profiles" && <ProfileCount count={data.profiles.length} />}
       </a>
     )
   }
@@ -142,7 +161,6 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         pending={pending}
         ready={ready}
         mode={preferences.mode}
-        panelEffect={visualEffects.panelEdge}
         colors={preferences.colors}
         tun={preferences.tun}
         onTunChange={(tun) => report(savePreferences({ ...preferences, tun }))}
@@ -188,9 +206,9 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
           <img src={appMark} alt="" draggable={false} />
           <span><AnimatedTitle text="Lgclash" effect="shiny-text" colors={preferences.colors} /></span>
         </a>
-        <nav className="desktop-navigation" aria-label={t("主导航", "Main navigation")}>
-          <div className="nav-group">{mainPages.map(link)}</div>
-          <div className="nav-group"><div className="nav-heading">{t("工具", "Tools")}</div>{toolPages.map(link)}</div>
+        <nav ref={desktopNav} className="desktop-navigation" aria-label={t("主导航", "Main navigation")}>
+          <div className="nav-group">{mainPages.map((item) => link(item, true))}</div>
+          <div className="nav-group"><div className="nav-heading">{t("工具", "Tools")}</div>{toolPages.map((item) => link(item))}</div>
         </nav>
         <div className="sidebar-footer">
           <span className="platform-glyph" aria-hidden="true"><Command size={15} /></span>
@@ -200,13 +218,14 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
 
       <div className="workspace">
         <header className="app-header">
-          <div className="breadcrumbs"><span>Lgclash</span><ChevronRight size={14} aria-hidden="true" /><span>{title}</span></div>
+          <div className="breadcrumbs"><span>Lgclash</span><ChevronRight size={14} aria-hidden="true" /><BreadcrumbLabel title={title} /></div>
           <div className="mobile-brand"><img src={appMark} alt="" /><span>Lgclash</span></div>
           <div className="header-controls">
-            <MicroEffect effect="status-mark" status={feedbackStatus}>
+            <MicroEffect effect={feedbackStatus === "done" ? "none" : "status-mark"} status={feedbackStatus}>
               <span className={cn("state-pill", status.running && "state-online")} role="status" data-glass-host="">
                 <GlassLayer material="clear" tint={0.24} blur={10} live swell={false} pull={false} />
-                {connectionLabel}
+                {feedbackStatus === "done" && <ConnectionCheck />}
+                <ConnectionFlap text={connectionLabel} />
               </span>
             </MicroEffect>
             {page !== "appearance" && (
@@ -221,7 +240,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         </header>
         <main className="content" key={page}>
           <div className="content-inner">
-            <h1><AnimatedTitle text={title} effect="fold-text" colors={preferences.colors} /></h1>
+            <RouteHeading title={title} />
             {(loadError || status.error) && (
               <DashboardEffect effect="electric-border" color={preferences.colors[0]} dark={dark} className="mb-4">
                 <Alert variant="destructive">
@@ -240,14 +259,23 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
       </div>
 
       <div className="mobile-nav-container">
-        {more && <nav id="tools-nav" className="mobile-tools" aria-label={t("代理工具", "Proxy tools")} data-glass-host="">
-          <GlassLayer material="clear" tint={0.31} blur={14} live swell={false} pull={false} />
-          {toolPages.map(link)}
-        </nav>}
+        {more && (
+          <div id="tools-nav" ref={mobileTools} className="mobile-tools shell-mobile-tools" data-glass-host=""
+            onKeyDown={(event) => { if (event.key === "Escape") closeTools() }}>
+            <GlassLayer material="clear" tint={0.31} blur={14} live swell={false} pull={false} />
+            <CompactTools label={t("代理工具", "Proxy tools")} active={page} onSelect={closeTools}
+              tools={toolPages.map(({ key, label, english, icon: Icon }) => ({
+                value: key,
+                label: t(label, english),
+                href: `#${key}`,
+                icon: <Icon size={16} />,
+              }))} />
+          </div>
+        )}
         <nav className="mobile-nav" aria-label={t("主导航", "Main navigation")} data-glass-host="">
           <GlassLayer material="clear" tint={0.31} blur={14} live swell={false} pull={false} />
-          {mainPages.map(link)}
-          <button type="button" aria-expanded={more} aria-controls={more ? "tools-nav" : undefined}
+          {mainPages.map((item) => link(item))}
+          <button ref={moreButton} type="button" aria-expanded={more} aria-controls={more ? "tools-nav" : undefined}
             className={cn(toolPages.some(({ key }) => key === page) && "is-current")}
             onClick={() => setMore(!more)}>
             <Ellipsis size={20} aria-hidden="true" /><span>{t("更多", "More")}</span>
