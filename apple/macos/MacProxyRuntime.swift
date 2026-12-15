@@ -83,8 +83,12 @@ final class MacProxyRuntime {
         if tun && MacTunService.otherFakeIPTunnel {
             throw MacError("其他代理正在使用虚拟网卡，请先关闭它的 TUN 模式。")
         }
-        if tun && MacTunService.state != .ready {
-            throw MacError("无法连接 TUN 服务，请在设置中检查或修复服务。")
+        if tun {
+            switch MacTunService.state {
+            case .ready: break
+            case .approval: throw MacTunService.approvalError
+            case .missing, .repair: throw MacError("无法连接 TUN 服务，请在设置中检查或修复服务。")
+            }
         }
         let binary = try coreBinary()
         let run = CoreProcess()

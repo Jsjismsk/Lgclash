@@ -1,5 +1,6 @@
 import AppKit
 import Darwin
+import ServiceManagement
 import UniformTypeIdentifiers
 import WebKit
 
@@ -135,6 +136,9 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         case "stop": return try await runtime.stop()
         case "installTunService": return try await runtime.manageTunService(remove: false)
         case "removeTunService": return try await runtime.manageTunService(remove: true)
+        case "openTunSettings":
+            SMAppService.openSystemSettingsLoginItems()
+            return NSNull()
         case "setMode": return try await runtime.setMode(string("mode"))
         case "setSystemProxy":
             guard let enabled = args["enabled"] as? Bool else { throw MacError("缺少系统代理开关状态。") }

@@ -13,6 +13,10 @@ import {
 
 const emptyData: AppData = { profiles: [], activeId: null, preferences: defaultPreferences }
 
+export class TunServiceError extends Error {}
+
+const approvalRequired = "请在系统设置的登录项与扩展中允许 Lgclash 在后台运行。"
+
 export function useWorkspace() {
   const [data, setData] = useState(emptyData)
   const [status, setStatus] = useState<RuntimeStatus>({ platform: "web", running: false, version: appVersion })
@@ -98,17 +102,29 @@ export function useWorkspace() {
     }
   }
 
+  async function manageService(remove: boolean) {
+    let next: RuntimeStatus
+    try {
+      next = await runtime.manageTunService(remove)
+    } catch (error) {
+      // A failed install can leave a service waiting for background approval.
+      const latest = await runtime.status().catch(() => undefined)
+      if (latest) setStatus(latest)
+      throw new TunServiceError(messageOf(error))
+    }
+    setStatus(next)
+    if (!remove && next.tunService !== "ready") {
+      throw new TunServiceError(messageOf(next.tunService === "approval" ? approvalRequired : "TUN 服务未能就绪，请在设置中重试修复。"))
+    }
+  }
+
   async function prepareTunnel(preferences: Preferences) {
     if (status.platform !== "macos" || !preferences.tun) return
     const snapshot = await runtime.status()
-    if (snapshot.tunConflict) {
-      throw new Error(messageOf("其他代理正在使用虚拟网卡，请先关闭它的 TUN 模式。"))
-    }
-    if (snapshot.tunService === "missing") {
-      setStatus(await runtime.manageTunService(false))
-    } else if (snapshot.tunService === "repair") {
-      throw new Error(t("请先在设置中修复 TUN 服务。", "Repair the TUN service in Settings first."))
-    }
+    setStatus(snapshot)
+    if (snapshot.tunConflict) throw new TunServiceError(messageOf("其他代理正在使用虚拟网卡，请先关闭它的 TUN 模式。"))
+    if (snapshot.tunService === "approval") throw new TunServiceError(messageOf(approvalRequired))
+    if (snapshot.tunService === "missing" || snapshot.tunService === "repair") await manageService(false)
   }
 
   function showConnection(next: RuntimeStatus) {
@@ -253,8 +269,8 @@ export function useWorkspace() {
       const changeRunningMode = status.running && preferences.mode !== previous.mode
       const changeSystemProxy = status.platform === "macos" && (status.running || status.systemProxy) &&
         preferences.systemProxy !== previous.systemProxy && preferences.systemProxy !== Boolean(status.systemProxy)
-      // Keep the current connection if installing the service is canceled.
-      if (restart) await prepareTunnel(preferences)
+      // Authorize on explicit enable, before changing a preference or dropping the current connection.
+      if (restart || (preferences.tun && !previous.tun)) await prepareTunnel(preferences)
       try {
         if (restart && activeProfile) {
           await disconnect()
@@ -284,9 +300,7 @@ export function useWorkspace() {
 
   return {
     data, status, ready, loadError, pending, activeProfile,
-    manageTunService: (remove: boolean) => exclusive("change", async () => {
-      setStatus(await runtime.manageTunService(remove))
-    }),
+    manageTunService: (remove: boolean) => exclusive("change", () => manageService(remove)),
     start: (button: Element | null, route?: "system" | "tun" | "local") => exclusive("start", async () => {
       if (!activeProfile) throw new Error(t("请先导入一份配置。", "Import a profile first."))
       const preferences = route ? {

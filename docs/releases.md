@@ -21,4 +21,4 @@ Android 版本号在根目录的 `package.json` 和相应的 Tauri 配置中维�
 
 需要自动化时，可拆成 Android 和 macOS 两套工作流。PR 检查按平台目录及各自使用的共享目录触发。正式构建按标签 `v*` 和 `macos-v*` 分别触发。GitHub Actions 对标签推送不评估路径过滤。每条工作流使用各平台的构建工具、签名凭据和发布产物。 [GitHub Actions 触发规则](https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#onpushpull_requestpull_request_targetpathspaths-ignore)
 
-本机 DMG 的临时签名用于本地验证。准备对外分发时，通过 Apple Developer ID Application 签名和公证，再把对应产物上传到 macOS 的 Release。 [Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+测试版使用本地临时签名时，在发布说明中明确标注未经 Apple 公证。使用 Developer ID 分发时，设置 `APPLE_SIGN_IDENTITY` 和 `APPLE_NOTARY_PROFILE` 后运行 `./apple/scripts/build-mac.sh --distribution`。只有签名、公证、装订和 Gatekeeper 评估全部通过后才导出新 DMG。请核对本次构建的版本和 SHA-256，再上传对应产物。[Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)

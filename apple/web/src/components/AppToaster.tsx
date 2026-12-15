@@ -39,6 +39,8 @@ export function AppToaster() {
       side="bottom"
       align="end"
       offset={20}
+      tint={0.8}
+      blur={18}
       maxVisible={3}
       gather={false}
       className="app-toaster"
@@ -57,9 +59,9 @@ export function AppToaster() {
 
         return (
           <GlassToast className="app-toast" icon={icon}>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5 py-0.5">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 py-0.5 wrap-anywhere">
               <GlassToastTitle />
-              <GlassToastDescription />
+              <GlassToastDescription className="whitespace-pre-line" />
             </div>
             <GlassToastAction />
             <MicroEffect effect={notification.cancel?.label == null ? "warm-tooltip" : "none"} label={dismissLabel} tooltipSide="top">

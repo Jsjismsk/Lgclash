@@ -1,8 +1,9 @@
 import { Laptop, Network, type LucideIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Switch } from "@/components/liquid-glass/controls/Switch"
+import { toast } from "@/components/liquid-glass/glass-toast"
 import { useI18n } from "@/i18n"
-import type { RuntimeStatus } from "@/runtime"
+import { messageOf, runtime, type RuntimeStatus } from "@/runtime"
 
 type ModeControlProps = {
   checked: boolean
@@ -15,7 +16,7 @@ type ModeControlProps = {
 
 function NetworkSwitch({ checked, disabled, color, onChange, label, detail, icon: Icon }: Pick<ModeControlProps, "checked" | "disabled" | "color" | "onChange"> & {
   label: string
-  detail: string
+  detail: ReactNode
   icon: LucideIcon
 }) {
   const control = useRef<HTMLDivElement>(null)
@@ -61,11 +62,24 @@ function NetworkSwitch({ checked, disabled, color, onChange, label, detail, icon
 
 export function TunModeControl({ active, running, service, conflict, ...props }: ModeControlProps & { service?: RuntimeStatus["tunService"]; conflict?: boolean }) {
   const { t } = useI18n()
+  async function openSettings() {
+    try {
+      await runtime.openTunSettings()
+    } catch (error) {
+      toast.error(t("无法打开系统设置", "Could not open System Settings"), { description: messageOf(error) })
+    }
+  }
   const detail = active
     ? t("虚拟网卡正在接管流量", "Virtual network interface is active")
+    : service === "approval" ? (
+      <button type="button" disabled={props.disabled} onClick={() => void openSettings()}
+        className="text-start text-primary underline underline-offset-2">
+        {t("打开系统设置，允许 Lgclash 在后台运行", "Open System Settings to allow Lgclash to run in the background")}
+      </button>
+    )
     : conflict ? t("请先关闭其他代理的 TUN", "Turn off the other proxy’s TUN first")
-    : service === "repair" ? t("请在设置中修复服务", "Repair the service in Settings")
-    : service === "missing" ? t("首次连接需授权安装服务", "Authorize installation on first use")
+    : service === "repair" ? t("启用时需管理员授权修复服务", "An administrator must approve the repair")
+    : service === "missing" ? t("启用时需管理员授权安装服务", "An administrator must approve installation")
     : props.checked && !running
       ? t("连接时启用虚拟网卡", "Enables the tunnel on connect")
       : t("通过虚拟网卡接管流量", "Route traffic through a virtual interface")

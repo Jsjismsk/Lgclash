@@ -19,7 +19,7 @@ export interface RuntimeStatus {
   mixedPort?: number
   systemProxy?: boolean
   tun?: boolean
-  tunService?: "missing" | "ready" | "repair"
+  tunService?: "missing" | "ready" | "repair" | "approval"
   tunConflict?: boolean
   routeWarning?: string
   version: string
@@ -298,6 +298,7 @@ export const runtime = {
     invoke("fetchProfile", { url, ...(ageSecretKey ? { ageSecretKey } : {}) }),
   manageTunService: (remove: boolean): Promise<RuntimeStatus> =>
     invoke(remove ? "removeTunService" : "installTunService"),
+  openTunSettings: (): Promise<void> => invoke("openTunSettings"),
   start: (config: string, preferences: Preferences, profileId: string): Promise<RuntimeStatus> =>
     invoke("start", {
       config,

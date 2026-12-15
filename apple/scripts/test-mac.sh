@@ -21,4 +21,7 @@ for suite in MacSubscriptionTests MacUpdatesTests; do
     "$apple_dir/macos/tests/$suite.swift" -o "$bin/$suite"
   "$bin/$suite"
 done
+xcrun swiftc -swift-version 5 "$apple_dir"/macos/{MacSupport,MacProxySelections,MacTunService,tests/MacTunServiceTests}.swift \
+  -o "$bin/MacTunServiceTests"
+"$bin/MacTunServiceTests" "$apple_dir/macos/com.liquidglassproxy.apple.tun.plist"
 node --test "$apple_dir"/web/tests/*.test.mjs

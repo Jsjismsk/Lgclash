@@ -1,6 +1,37 @@
 #!/bin/bash
 set -euo pipefail
 
+distribution=false
+case "$*" in
+  "") ;;
+  --distribution) distribution=true ;;
+  --help|-h) echo "Usage: $0 [--distribution]"; exit 0 ;;
+  *) echo "Usage: $0 [--distribution]" >&2; exit 2 ;;
+esac
+
+signing_identity="${APPLE_SIGN_IDENTITY:--}"
+notary_profile="${APPLE_NOTARY_PROFILE:-}"
+architectures="${MAC_ARCHS:-arm64 x86_64}"
+bundle_id="com.liquidglassproxy.apple.macos"
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "Build the macOS installer on a Mac with the Xcode command line tools." >&2
+  exit 1
+fi
+if [[ "$distribution" == true ]]; then
+  if [[ "$signing_identity" == "-" || -z "$notary_profile" ]]; then
+    echo "--distribution requires APPLE_SIGN_IDENTITY (Developer ID Application) and APPLE_NOTARY_PROFILE." >&2
+    exit 1
+  fi
+  if [[ "$architectures" != "arm64 x86_64" && "$architectures" != "x86_64 arm64" ]]; then
+    echo "--distribution requires a universal installer. Unset MAC_ARCHS to build both architectures." >&2
+    exit 1
+  fi
+fi
+if [[ -n "$notary_profile" && "$signing_identity" == "-" ]]; then
+  echo "Notarization requires APPLE_SIGN_IDENTITY for a Developer ID Application certificate." >&2
+  exit 1
+fi
+
 apple_dir="$(cd "$(dirname "$0")/.." && pwd)"
 repo_dir="$(cd "$apple_dir/.." && pwd)"
 output_dir="$apple_dir/artifacts"
@@ -11,22 +42,11 @@ application="$stage_dir/Lgclash.app"
 contents="$application/Contents"
 resources="$contents/Resources"
 app_version="$(node -p 'require(process.argv[1]).version' "$apple_dir/web/package.json")"
-signing_identity="${APPLE_SIGN_IDENTITY:--}"
-architectures="${MAC_ARCHS:-arm64 x86_64}"
 native_binaries=()
 core_binaries=()
 device_binaries=()
 tun_binaries=()
 architecture_count=0
-
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "Build the macOS installer on a Mac with the Xcode command line tools." >&2
-  exit 1
-fi
-if [[ -n "${APPLE_NOTARY_PROFILE:-}" && "$signing_identity" == "-" ]]; then
-  echo "Notarization requires APPLE_SIGN_IDENTITY for a Developer ID Application certificate." >&2
-  exit 1
-fi
 
 mkdir -p "$contents/MacOS" "$resources/Web" "$output_dir"
 # Keep the Finder layout tools isolated from both the app and the user's Python.
@@ -130,7 +150,7 @@ cat > "$contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleName</key><string>Lgclash</string>
   <key>CFBundleDisplayName</key><string>Lgclash</string>
-  <key>CFBundleIdentifier</key><string>com.liquidglassproxy.apple.macos</string>
+  <key>CFBundleIdentifier</key><string>$bundle_id</string>
   <key>CFBundleExecutable</key><string>Lgclash</string>
   <key>CFBundleIconFile</key><string>Lgclash.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -149,9 +169,17 @@ if [[ "$signing_identity" == "-" ]]; then
 else
   sign_options=(--timestamp --options runtime --sign "$signing_identity")
 fi
-for executable in lgclash-device lgclash-core; do
-  codesign --force "${sign_options[@]}" "$contents/MacOS/$executable"
-done
+sign_helper() {
+  local executable="$1"
+  if [[ "$signing_identity" == "-" ]]; then
+    # Keep existing ad-hoc identifiers and the TUN service's pinned hashes.
+    codesign --force "${sign_options[@]}" "$contents/MacOS/$executable"
+  else
+    codesign --force "${sign_options[@]}" -i "$bundle_id.$executable" "$contents/MacOS/$executable"
+  fi
+}
+sign_helper lgclash-device
+sign_helper lgclash-core
 # Validate callers by the signed code directory of the running adapter, including
 # the Intel slice when the app is running in translation on Apple silicon.
 requirement=""
@@ -168,23 +196,54 @@ for architecture in $architectures; do
   tun_binaries+=("$build_dir/lgclash-tun-$architecture")
 done
 xcrun lipo -create "${tun_binaries[@]}" -output "$contents/MacOS/lgclash-tun"
-codesign --force "${sign_options[@]}" "$contents/MacOS/lgclash-tun"
+sign_helper lgclash-tun
 daemon="com.liquidglassproxy.apple.tun.plist"
 plutil -lint "$apple_dir/macos/$daemon"
 cp "$apple_dir/macos/$daemon" "$resources/$daemon"
 /usr/bin/shasum -a 256 "$contents/MacOS/lgclash-device" "$contents/MacOS/lgclash-tun" "$resources/$daemon" |
   /usr/bin/awk '{print $1}' > "$resources/TUN.sha256"
 codesign --force "${sign_options[@]}" "$application"
-codesign --verify --deep --strict "$application"
+codesign --verify --deep --strict --all-architectures "$application"
+
+# Check the actual certificate chain (Apple TN3127). A signing identity may
+# be specified by hash, and a valid development signature also passes --verify.
+verify_distribution_signature() {
+  local path="$1" identifier="$2"
+  local rule='anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists'
+  rule+=' and certificate leaf[field.1.2.840.113635.100.6.1.13] exists'
+  rule+=" and certificate leaf[subject.OU] = \"$team\" and identifier \"$identifier\""
+  codesign --verify --strict --all-architectures -R="$rule" "$path"
+}
+if [[ -n "$notary_profile" ]]; then
+  team="$(codesign -d --verbose=4 "$application" 2>&1 | awk -F= '/^TeamIdentifier=/ {print $2}')"
+  [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "Missing Developer ID team identifier." >&2; exit 1; }
+  verify_distribution_signature "$application" "$bundle_id"
+  for executable in lgclash-device lgclash-core lgclash-tun; do
+    verify_distribution_signature "$contents/MacOS/$executable" "$bundle_id.$executable"
+  done
+fi
 name="Lgclash-${app_version}-macOS-${image_arch}.dmg"
 PYTHONPATH="$build_dir/dmg-tools" /usr/bin/python3 -s "$apple_dir/scripts/installer.py" "$application" "$build_dir/$name"
 if [[ "$signing_identity" != "-" ]]; then
-  codesign --force --timestamp --sign "$signing_identity" "$build_dir/$name"
+  codesign --force --timestamp --sign "$signing_identity" -i "$bundle_id.dmg" "$build_dir/$name"
 fi
-if [[ -n "${APPLE_NOTARY_PROFILE:-}" ]]; then
-  xcrun notarytool submit "$build_dir/$name" --keychain-profile "$APPLE_NOTARY_PROFILE" --wait
+if [[ -n "$notary_profile" ]]; then
+  verify_distribution_signature "$build_dir/$name" "$bundle_id.dmg"
+  report="$build_dir/notarization.json"
+  result=0
+  xcrun notarytool submit "$build_dir/$name" --keychain-profile "$notary_profile" \
+    --wait --output-format json > "$report" || result=$?
+  submission="$(plutil -extract id raw -o - "$report" 2>/dev/null || true)"
+  status="$(plutil -extract status raw -o - "$report" 2>/dev/null || true)"
+  [[ "$submission" =~ ^[A-Fa-f0-9-]{36}$ ]] || { echo "Missing notary submission ID." >&2; exit 1; }
+  echo "Review the notary log with xcrun notarytool log $submission --keychain-profile \"\$APPLE_NOTARY_PROFILE\""
+  if [[ "$result" != 0 || "$status" != "Accepted" ]]; then
+    echo "Apple did not confirm acceptance. No installer was exported." >&2
+    exit 1
+  fi
   xcrun stapler staple "$build_dir/$name"
   xcrun stapler validate "$build_dir/$name"
+  spctl --assess --type open --context context:primary-signature --verbose "$build_dir/$name"
 fi
 hdiutil verify "$build_dir/$name"
 mv -f "$build_dir/$name" "$output_dir/$name"

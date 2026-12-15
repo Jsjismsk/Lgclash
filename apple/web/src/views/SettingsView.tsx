@@ -36,8 +36,10 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
   const formId = useId();
   const [overrides, setOverrides] = useState<Partial<Preferences>>({});
   const [portInput, setPortInput] = useState<string>();
-  const [pending, setPending] = useState(false);
+  const [operation, setOperation] = useState<"save" | "install" | "repair" | "remove">();
+  const pending = !!operation;
   const [error, setError] = useState("");
+  const [serviceError, setServiceError] = useState("");
   const [saved, setSaved] = useState(false);
   const [switchRevision, setSwitchRevision] = useState(0);
   const updating = updates.phase === "checking" || updates.phase === "downloading" || updates.phase === "opening";
@@ -50,37 +52,42 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
     draft.systemProxy !== preferences.systemProxy || draft.tun !== preferences.tun || mixedPort !== preferences.mixedPort;
 
   async function manageService(remove: boolean) {
-    setPending(true);
+    if (pending) return;
+    setOperation(remove ? "remove" : status.tunService === "missing" ? "install" : "repair");
     setError("");
+    setServiceError("");
+    setSaved(false);
     try {
       await onManageTun(remove);
     } catch (error) {
-      setError(messageOf(error));
+      setServiceError(messageOf(error));
     } finally {
-      setPending(false);
+      setOperation(undefined);
     }
   }
 
   async function saveImmediate(change: Partial<Pick<Preferences, "language" | "automaticUpdates">>) {
     if (pending) return;
-    setPending(true);
+    setOperation("save");
     setError("");
+    setServiceError("");
     try {
       await onSave({ ...preferences, ...change });
     } catch (error) {
       if ("automaticUpdates" in change) setSwitchRevision((revision) => revision + 1);
       setError(messageOf(error));
     } finally {
-      setPending(false);
+      setOperation(undefined);
     }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!validPort) return;
-    setPending(true);
+    if (!validPort || pending) return;
+    setOperation("save");
     setSaved(false);
     setError("");
+    setServiceError("");
     try {
       await onSave({ ...draft, mixedPort });
       setOverrides({});
@@ -89,7 +96,7 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
     } catch (error) {
       setError(messageOf(error));
     } finally {
-      setPending(false);
+      setOperation(undefined);
     }
   }
 
@@ -104,7 +111,7 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
           <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"
             disabled={!changed || !validPort || pending}
             icon={<Check />} iconPosition="start">
-            {pending ? t("正在保存", "Saving") : t("保存设置", "Save settings")}
+            {operation === "save" ? t("正在保存", "Saving") : t("保存设置", "Save settings")}
           </GlassButton>
         </ViewEffect>
       </div>
@@ -141,24 +148,28 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
                 <TunModeControl checked={draft.tun} service={status.tunService} conflict={status.tunConflict} active={Boolean(status.tun)} running={status.running} color={preferences.colors[0]} disabled={pending}
                   onChange={(tun) => setOverrides((value) => ({ ...value, tun }))} />
                 {status.tunService && <Field orientation="horizontal" className="flex-wrap">
-                  <FieldContent>
+                  <FieldContent className="min-w-40">
                     <FieldTitle>{t("TUN 服务", "TUN service")}</FieldTitle>
                     <FieldDescription>{status.tunService === "ready"
                       ? status.tun ? t("运行中，断开后可管理。", "Disconnect TUN to manage the service.")
                         : t("已安装，重连时无需再次授权。", "Installed. Reconnect without another prompt.")
-                      : status.tunService === "repair" ? t("服务不可用或版本已变更。", "Service unavailable or outdated.")
-                        : t("可提前安装，或在首次连接时安装。", "Install now or on first use.")}</FieldDescription>
+                      : status.tunService === "approval" ? t("在「登录项与扩展」中允许后台运行，然后重试。", "Allow background activity in Login Items & Extensions, then try again.")
+                      : status.tunService === "repair" ? t("服务不可用或版本已变更。可立即修复，也可在启用 TUN 时修复。", "The service is unavailable or outdated. Repair it now or when you enable TUN.")
+                        : t("可立即安装，也可在启用 TUN 时安装。", "Install now or when you enable TUN.")}</FieldDescription>
                   </FieldContent>
                   <div className="flex flex-wrap gap-2">
-                    <GlassButton type="button" material="tinted" className="apple-glass-button" disabled={pending || !!status.tun}
+                    {status.tunService !== "approval" && <GlassButton type="button" material="tinted" className="apple-glass-button" disabled={pending || !!status.tun}
+                      aria-busy={operation === "install" || operation === "repair"}
                       onClick={() => void manageService(false)}>
-                      {status.tunService === "missing" ? t("安装", "Install") : t("修复", "Repair")}
-                    </GlassButton>
+                      {operation === "install" ? t("正在安装", "Installing") : operation === "repair" ? t("正在修复", "Repairing")
+                        : status.tunService === "missing" ? t("安装", "Install") : t("修复", "Repair")}
+                    </GlassButton>}
                     {status.tunService !== "missing" && <GlassButton type="button" material="tinted" className="apple-glass-button"
-                      disabled={pending || !!status.tun} onClick={() => void manageService(true)}>
-                      {t("卸载", "Uninstall")}
+                      aria-busy={operation === "remove"} disabled={pending || !!status.tun} onClick={() => void manageService(true)}>
+                      {operation === "remove" ? t("正在卸载", "Uninstalling") : t("卸载", "Uninstall")}
                     </GlassButton>}
                   </div>
+                  {serviceError && <FieldError className="basis-full wrap-anywhere">{serviceError}</FieldError>}
                 </Field>}
                 <Separator />
                 <SystemProxyControl checked={draft.systemProxy} active={Boolean(status.systemProxy)} running={status.running}

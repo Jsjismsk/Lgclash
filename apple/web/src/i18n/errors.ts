@@ -88,6 +88,15 @@ const nativeErrors: Record<string, string> = {
   "候选节点均未通过连通性测试，请到代理页手动选择其他节点。": "None of the tested proxies responded. Choose another node in Proxies.",
   "其他代理正在使用虚拟网卡，请先关闭它的 TUN 模式。": "Another proxy is using the tunnel address range. Turn off its TUN mode first.",
   "TUN 服务操作已取消或失败，请检查管理员权限及后台项目设置。": "The TUN service change was cancelled or failed. Check admin access and Background Items.",
+  "已取消 TUN 服务授权。": "TUN service authorization was canceled.",
+  "未获得安装或移除 TUN 服务的管理员权限。": "An administrator must authorize installing or removing the TUN service.",
+  "请在系统设置的登录项与扩展中允许 Lgclash 在后台运行。": "In System Settings, open Login Items & Extensions and allow Lgclash to run in the background.",
+  "macOS 拒绝加载 TUN 服务（155）。请使用已验证的安装包重新安装。": "macOS refused to load the TUN service (155). Reinstall Lgclash using a verified installer.",
+  "TUN 服务文件校验失败，请重新安装 Lgclash。": "TUN service files could not be verified. Reinstall Lgclash.",
+  "无法写入 TUN 服务文件，请检查磁盘空间。": "Could not write the TUN service files. Check available disk space.",
+  "无法停止原有 TUN 服务，请稍后重试。": "Could not stop the previous TUN service. Try again later.",
+  "TUN 服务未能就绪，请在设置中重试修复。": "The TUN service did not start. Try Repair again in Settings.",
+  "TUN 服务恢复失败，请在设置中重新安装服务。": "Could not restore the TUN service. Reinstall it in Settings.",
   "无法连接 TUN 服务，请在设置中检查或修复服务。": "Could not reach the TUN service. Check or repair it in Settings.",
   "TUN 服务未响应，请断开其他会话或在设置中修复服务。": "The TUN service did not respond. End other sessions or repair it in Settings.",
   "Mihomo 未能创建 TUN 网卡或设置系统路由。请检查管理员权限以及其他 VPN。": "Mihomo could not create the TUN interface or configure system routes. Check administrator access and other VPNs.",
@@ -102,6 +111,8 @@ const nativeErrors: Record<string, string> = {
 export function localizeError(message: string): string {
   if (currentLanguage() !== "en") return message
   if (Object.hasOwn(nativeErrors, message)) return nativeErrors[message]
+  const launchd = /^无法加载 TUN 服务（launchd 错误 (\d+)）。$/.exec(message)
+  if (launchd) return `Could not load the TUN service (launchd error ${launchd[1]}).`
   const controller = /^代理控制请求失败（HTTP (\d+)）。$/.exec(message)
   if (controller) return `The proxy controller request failed (HTTP ${controller[1]}).`
   const subscription = /^订阅服务器返回 HTTP (\d+)。$/.exec(message)

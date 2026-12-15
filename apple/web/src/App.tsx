@@ -27,7 +27,7 @@ import { I18nProvider, useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { appVersion, messageOf } from "@/runtime"
 import { effectiveContent } from "@/profileOverrides"
-import { useWorkspace } from "@/useWorkspace"
+import { TunServiceError, useWorkspace } from "@/useWorkspace"
 import { useAppUpdates } from "@/useAppUpdates"
 import { ConnectionsView, LogsView, ProfilesView, ProxiesView, RulesView, SettingsView } from "@/views"
 
@@ -154,7 +154,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
       await work
       return true
     } catch (error) {
-      toast.error(t("操作失败", "Something went wrong"), { description: messageOf(error) })
+      const title = error instanceof TunServiceError ? t("未能启用 TUN", "TUN was not enabled") : t("操作失败", "Something went wrong")
+      toast.error(title, { description: messageOf(error) })
       return false
     }
   }

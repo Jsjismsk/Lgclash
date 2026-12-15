@@ -10,6 +10,8 @@ macOS 和 Android 均嵌入 [MetaCubeX/Mihomo v1.19.35](https://github.com/MetaC
 
 macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjismsk/Lgclash/releases?q=macos-v)，支持 Apple 芯片和 Intel。打开 DMG，将 Lgclash 拖到「应用程序」。此版本使用本地签名，未经 Apple 公证。发布页附有 SHA-256 校验文件。
 
+从浏览器下载的测试版可能在首次打开时收到 macOS 的「无法验证开发者」提示。请先确认来源并核对校验和，参见 [Apple 的应用安全说明](https://support.apple.com/zh-cn/102445)。系统对应用的验证和安装 TUN 服务时的管理员授权是两次独立检查。
+
 在「设置 → 应用更新」或菜单栏「Lgclash → 检查更新」手动检查。默认开启「自动检查并下载更新」，应用在前台时每 6 小时检查一次。关闭后仍可手动检查和下载。更新器只接受 `macos-v` 标签的正式版和对应的通用 DMG，跳过 Android、草稿和预发布版本。
 
 有新版本时，应用下载并核对文件大小和 GitHub 提供的 SHA-256。点通知或设置中的「打开安装包」时会再次校验。退出旧版，再把新版拖到「应用程序」中替换。应用不会静默安装。
@@ -51,11 +53,13 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 
 ## macOS TUN 服务
 
-首次使用 TUN 时，按系统提示授权安装服务。也可以在「设置 → 网络 → TUN 服务」提前安装。服务使用 [launchd 的按需启动机制](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)，不保存密码。同一版本再次连接时无需重复安装。启用系统代理可能单独触发 macOS 的网络设置授权。
+首次启用 TUN 时，按系统提示授权安装服务。也可以在「设置 → 网络 → TUN 服务」提前安装。服务使用 [launchd 的按需启动机制](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)，不保存密码。服务空闲时退出，下次连接时按需唤起。启用系统代理可能单独触发 macOS 的网络设置授权。
+
+如果 v0.9.0 在授权后仍提示安装失败，请升级至 v0.9.1 或更高版本，重新启用 TUN，或前往「设置 → 网络 → TUN 服务」点「修复」。新版先校验模板，再为当前用户生成启动配置，并确认监听进程和专用套接字就绪。若系统确实要求后台权限，点击应用中的「打开系统设置」按提示允许后台运行。取消授权会保留当前连接和设置。
 
 若其他代理已使用相同的虚拟网卡地址段，请先关闭它的 TUN。只开本地端口或系统代理时，检测到其他虚拟网卡占用 Fake-IP 地址段会临时使用 redir-host，保留订阅里的 DNS 上游和规则。
 
-安装的程序在 `/Library/PrivilegedHelperTools/com.liquidglassproxy.apple.tun`，启动配置在 `/Library/LaunchDaemons/com.liquidglassproxy.apple.tun.plist`。服务验证登录用户和适配器签名，按需创建虚拟网卡并将文件描述符传给普通用户权限的 Mihomo。订阅内容、节点密钥和代理控制器都在用户进程中处理。连接断开后释放网卡与临时 DNS。由旧版 Concord 服务升级时须先点击一次「修复」，由 macOS 确认管理员权限。更换内核或适配程序后若显示版本不匹配，请断开 TUN 并点击「修复」。删除应用前，可在同一处卸载服务。
+安装的程序在 `/Library/PrivilegedHelperTools/com.liquidglassproxy.apple.tun`，启动配置在 `/Library/LaunchDaemons/com.liquidglassproxy.apple.tun.plist`。服务验证登录用户和适配器签名，按需创建虚拟网卡并将文件描述符传给普通用户权限的 Mihomo。订阅内容、节点密钥和代理控制器都在用户进程中处理。连接断开后释放网卡与临时 DNS。从旧版 Concord 服务升级或更换辅助程序后，启用 TUN 时会提示管理员授权修复。删除应用前，可在同一处卸载服务。
 
 ## macOS 安装包
 
@@ -74,7 +78,7 @@ pnpm --dir apple/web install --frozen-lockfile
 
 打开 DMG，将 `Lgclash.app` 拖入「应用程序」。导入配置后可启动本地代理。在「设置」中启用系统代理时，macOS 会要求授权。内置 GeoIP、GeoSite 和 Country 数据随应用安装。
 
-默认构建使用本地临时签名。对外分发时，可通过 `APPLE_SIGN_IDENTITY` 指定 Developer ID Application 证书，再通过 `APPLE_NOTARY_PROFILE` 指定 `notarytool` 的钥匙串配置来公证并装订 DMG。仅需本机架构时，设置 `MAC_ARCHS=arm64` 或 `MAC_ARCHS=x86_64`。 [Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+默认构建使用本地临时签名。仅需本机架构时，设置 `MAC_ARCHS=arm64` 或 `MAC_ARCHS=x86_64`。要生成经过 Apple 公证的通用安装包，通过 `APPLE_SIGN_IDENTITY` 指定 Developer ID Application 证书，通过 `APPLE_NOTARY_PROFILE` 指定 `notarytool` 钥匙串配置，再运行 `./apple/scripts/build-mac.sh --distribution`。该模式会验证签名团队、公证结果和装订票据，并执行 Gatekeeper 评估。[Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 
 Android 和 macOS 的标签、签名及发布隔离见 [双平台发布管理](../docs/releases.md)。
 
