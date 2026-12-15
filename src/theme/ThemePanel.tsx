@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from "react";
 import { ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
 import { DetailHeader } from "@/Detail";
 import { HeaderButton } from "@/Toolbar";
-import { Toggle } from "@/SettingControls";
+import { Choices, Toggle } from "@/SettingControls";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { FieldDescription, FieldGroup } from "@/components/ui/field";
@@ -24,7 +24,7 @@ const modes = [
 ] as const;
 
 export function ThemePanel({ back }: { back: () => void }) {
-  const { prefs, update, dark, reset, pending, error, photo, setWallpaper, reduceMotion } = useAppearance();
+  const { prefs, update, dark, reset, pending, error, photo, setWallpaper, reduceMotion, graphics, accelerated, support } = useAppearance();
   const [index, select] = useState(0);
   const [editor, setEditor] = useState<"font" | "color" | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -61,6 +61,25 @@ export function ThemePanel({ back }: { back: () => void }) {
             "Adjust the transparency of navigation, tabs, cards and menus.")}</FieldDescription>
         </CardFooter>
       </Card>
+      <section className="theme-section" aria-label={t("硬件加速", "Hardware acceleration")}>
+        <div className="theme-heading">
+          <h2>{t("硬件加速", "Hardware acceleration")}</h2>
+          {accelerated !== undefined && <span className="text-xs text-muted">
+            {accelerated ? t("窗口已加速", "Window accelerated") : t("窗口未加速", "Window not accelerated")}
+          </span>}
+        </div>
+        <Choices label={t("图形渲染", "Graphics rendering")} value={prefs.graphicsAcceleration}
+          choices={[["auto", t("自动", "Auto")], ["on", t("开启", "On")], ["off", t("关闭", "Off")]] as const}
+          onChange={graphicsAcceleration => update({ graphicsAcceleration })} />
+        <p className="hint">{prefs.graphicsAcceleration === "off"
+          ? t("静态显示背景、预览和光球。", "Use still backgrounds, previews and orb.")
+          : graphics === "static"
+            ? t("当前图形加速不可用或性能受限，已使用静态画面。", "Graphics acceleration is unavailable or limited. Using still images.")
+            : graphics === "balanced"
+              ? t("WebGL 2 可用。自动控制渲染分辨率，仅播放选中的预览。", "WebGL 2 available. Limit resolution and animate only the selected preview.")
+              : support === "limited" ? t("WebGL 2 性能受限，建议使用自动模式。", "WebGL 2 is limited. Auto is recommended.")
+              : t("WebGL 2 可用。按原画质绘制动态效果。", "WebGL 2 available. Render effects at full quality.")}</p>
+      </section>
       <section className="theme-section" aria-label={t("背景", "Background")} data-stagger="">
         <div className="theme-heading">
           <h2>{t("背景", "Background")}</h2>
@@ -72,8 +91,8 @@ export function ThemePanel({ back }: { back: () => void }) {
               onChange={intensity => update({ intensity })} />
             {selected !== "photo" && <>
               <Separator />
-              <Toggle label={t("背景动效", "Animate background")} checked={prefs.motion && !reduceMotion}
-                set={motion => update({ motion })} disabled={reduceMotion}
+              <Toggle label={t("背景动效", "Animate background")} checked={prefs.motion && !reduceMotion && graphics !== "static"}
+                set={motion => update({ motion })} disabled={reduceMotion || graphics === "static"}
                 description={reduceMotion ? t("系统已开启减少动态效果", "Reduce motion is on in system settings") : undefined} />
             </>}
           </FieldGroup>
@@ -95,7 +114,7 @@ export function ThemePanel({ back }: { back: () => void }) {
           </div>
         )}
         <BackgroundGallery selected={selected} dark={dark} colors={prefs.colors} full={prefs.intensity === 100}
-          animate={prefs.motion && !reduceMotion} pending={pending} photo={photo} onChoose={choose} />
+          graphics={graphics} animate={prefs.motion && !reduceMotion && graphics !== "static"} pending={pending} photo={photo} onChoose={choose} />
       </section>
     </section>
   );

@@ -10,6 +10,7 @@ import { useI18n } from "@/i18n"
 import { messageOf, type Preferences } from "@/runtime"
 import { PaletteEditor } from "./palette/PaletteEditor"
 import { BackgroundPicker } from "./backgrounds"
+import { useVisualEffects } from "./library/preferences"
 import { cursorOptions, type CursorEffect } from "./cursors/catalog"
 import "./appearance.css"
 
@@ -25,6 +26,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
   onChange: (change: Partial<VisualPreferences>) => Promise<void>
 }) {
   const { t } = useI18n()
+  const { liveGlass } = useVisualEffects()
   const cursorId = useId()
   const [error, setError] = useState("")
   const cursor = cursorOptions.find(({ value }) => value === preferences.cursor)
@@ -68,7 +70,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
             </div>
             <Select value={preferences.cursor} disabled={busy} onValueChange={(cursor) => void commit({ cursor: cursor as CursorEffect })}>
               <SelectTrigger id={cursorId} className="cursor-select" data-glass-host="">
-                <GlassLayer material="clear" tint={0.22} blur={12} live swell={false} pull={false} />
+                <GlassLayer material="clear" tint={0.22} blur={12} live={liveGlass} swell={false} pull={false} />
                 <SelectValue placeholder={t("液态玻璃", "Liquid glass")} />
               </SelectTrigger>
               <SelectContent align="end">

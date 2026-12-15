@@ -317,7 +317,7 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
         withHost(invoke) { host ->
             try {
                 val dark = host.setAppearance(mode)
-                invoke.resolve(JSObject().put("dark", dark))
+                invoke.resolve(JSObject().put("dark", dark).put("hardwareAccelerated", host.graphicsAccelerated))
             } catch (_: Exception) {
                 invoke.reject("无法调整系统栏颜色。")
             }

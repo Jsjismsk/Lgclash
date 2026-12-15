@@ -41,7 +41,8 @@ stage_dir="$build_dir/stage"
 application="$stage_dir/Lgclash.app"
 contents="$application/Contents"
 resources="$contents/Resources"
-app_version="$(node -p 'require(process.argv[1]).version' "$apple_dir/web/package.json")"
+build_number="$(node "$repo_dir/scripts/version.mjs" --build-number)"
+app_version="$(node -p 'require(process.argv[1]).version' "$repo_dir/package.json")"
 native_binaries=()
 core_binaries=()
 device_binaries=()
@@ -154,7 +155,7 @@ cat > "$contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>Lgclash</string>
   <key>CFBundleIconFile</key><string>Lgclash.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>$app_version</string>
+  <key>CFBundleVersion</key><string>$build_number</string>
   <key>CFBundleShortVersionString</key><string>$app_version</string>
   <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>

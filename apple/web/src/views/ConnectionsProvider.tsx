@@ -1,12 +1,18 @@
-import { createContext, useContext, type ReactNode } from "react";
-import { runtime, type ConnectionSnapshot, type RuntimeStatus } from "@/runtime";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { runtime, type RuntimeStatus } from "@/runtime";
+import { createConnectionReader } from "./connectionTraffic";
 import { useRuntimeResource } from "./useRuntimeResource";
 
-const Connections = createContext<ReturnType<typeof useRuntimeResource<ConnectionSnapshot>> | null>(null);
+const Connections = createContext<ReturnType<typeof useConnectionSnapshot> | null>(null);
 
 // The traffic chart and the connections list share one native snapshot per tick.
+function useConnectionSnapshot(status: RuntimeStatus) {
+  const read = useMemo(() => createConnectionReader(runtime.connections), [status.running, status.startedAt]);
+  return useRuntimeResource(read, status.running, 1000, String(status.startedAt ?? ""));
+}
+
 export function ConnectionsProvider({ status, children }: { status: RuntimeStatus; children: ReactNode }) {
-  const snapshot = useRuntimeResource(runtime.connections, status.running, 1000, String(status.startedAt ?? ""));
+  const snapshot = useConnectionSnapshot(status);
   return <Connections.Provider value={snapshot}>{children}</Connections.Provider>;
 }
 

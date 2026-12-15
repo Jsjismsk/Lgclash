@@ -20,7 +20,7 @@ import (
 
 // Use Mihomo's in-process API. Expose only operations the native client needs,
 // never the standalone controller's config, filesystem or upgrade endpoints.
-func startController(secret string) (int, func(), error) {
+func startController(secret string, selectors *selectorSet) (int, func(), error) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return 0, nil, err
@@ -31,6 +31,17 @@ func startController(secret string) (int, func(), error) {
 	})
 	mux.HandleFunc("GET /proxies", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, map[string]any{"proxies": liveProxies()})
+	})
+	mux.HandleFunc("PUT /failover", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{ Group *string }
+		if selectors == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil ||
+			body.Group == nil || !selectors.configure(*body.Group) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"message": "该策略组不支持故障切换，请重新选择。"})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("PUT /proxies/{group}", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Name string }
@@ -171,15 +182,34 @@ func (p routePlan) shouldProbe(mode string) bool {
 	return p.autoGroup != "" && len(p.candidates) > 0 && (mode == "rule" || mode == "global" && p.picks["GLOBAL"] == p.autoGroup)
 }
 
-func selectReachable(ctx context.Context, plan routePlan, url string) bool {
+func selectReachable(ctx context.Context, plan routePlan, proxies map[string]C.Proxy, url string) bool {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+	// Try the next three if the first batch fails. Keep the original
+	// three-second startup budget and never fan out across a whole feed.
+	for start := 0; start < len(plan.candidates) && ctx.Err() == nil; start += 3 {
+		end := min(start+3, len(plan.candidates))
+		budget := 3 * time.Second
+		if end < len(plan.candidates) {
+			budget /= 2
+		}
+		batch, stop := context.WithTimeout(ctx, budget)
+		ok := probeBatch(batch, proxies, plan.autoGroup, plan.candidates[start:end], url)
+		stop()
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+func probeBatch(ctx context.Context, proxies map[string]C.Proxy, group string, candidates []string, url string) bool {
 	expected, _ := utils.NewUnsignedRanges[uint16]("204")
-	responses := make(chan string, len(plan.candidates))
-	for _, name := range plan.candidates {
+	responses := make(chan string, len(candidates))
+	for _, name := range candidates {
 		go func() {
-			proxy := tunnel.Proxies()[name]
-			if proxy != nil {
+			proxy := proxies[name]
+			if isEndpoint(proxy) {
 				delay, err := proxy.URLTest(ctx, url, expected)
 				if err == nil && delay > 0 && proxy.AliveForTestUrl(url) {
 					responses <- name
@@ -189,12 +219,12 @@ func selectReachable(ctx context.Context, plan routePlan, url string) bool {
 			responses <- ""
 		}()
 	}
-	for range plan.candidates {
+	for range candidates {
 		select {
 		case <-ctx.Done():
 			return false
 		case name := <-responses:
-			if name != "" && selectProxy(plan.autoGroup, name) {
+			if name != "" && setSelection(proxies[group], name) {
 				return true
 			}
 		}

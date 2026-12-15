@@ -15,7 +15,9 @@ import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
 import { useAppFont } from "@/fonts"
 import { AppearanceView } from "@/effects/AppearanceView"
-import { VisualEffectsProvider } from "@/effects/library/preferences"
+import { useGraphics, VisualEffectsProvider } from "@/effects/library/preferences"
+import { useReducedMotion } from "@/effects/backgrounds/scene"
+import { warmActionSweep } from "@/effects/actionSweep"
 import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro"
 import {
   BreadcrumbLabel, CompactTools, ConnectionCheck, ConnectionFlap, ProfileCount,
@@ -78,6 +80,11 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const updates = useAppUpdates(ready && status.platform === "macos", preferences.automaticUpdates)
   const routingProfile = activeProfile ? { ...activeProfile, content: effectiveContent(activeProfile) } : undefined
   const glassTransparency = glassDraft ?? preferences.glassTransparency
+  const { graphics, support } = useGraphics(status.platform === "ios" ? "on" : preferences.graphicsAcceleration, ready)
+  const reduced = useReducedMotion()
+  const animate = graphics !== "static" && !reduced
+  const liveGlass = graphics === "full" && !reduced && preferences.background !== "solid" && glassTransparency < 100
+  useEffect(() => animate ? warmActionSweep() : undefined, [animate])
   const { savePreferences } = workspace
   const dark = preferences.appearance === "dark" || (preferences.appearance === "system" && systemDark)
   const pageItem = [...mainPages, ...toolPages].find(({ key }) => key === page)!
@@ -139,7 +146,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     return (
       <a key={key} className="shell-nav-link" href={`#${key}`} aria-current={selected ? "page" : undefined}
         data-glass-host={selected ? "" : undefined} onClick={() => setMore(false)}>
-        {selected && <GlassLayer material="clear" tint={0.22} blur={10} live swell={false} />}
+        {selected && <GlassLayer material="clear" tint={0.22} blur={10} live={liveGlass} swell={false} />}
         <span className="shell-nav-copy">
           <Icon size={19} aria-hidden="true" />
           <span>{selected ? <AnimatedTitle text={t(label, english)} effect="decrypted-text" colors={preferences.colors} /> : t(label, english)}</span>
@@ -195,7 +202,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         onPreviewOverrides={status.platform === "macos" ? workspace.previewOverrides : undefined}
       />
     ),
-    proxies: <ProxiesView status={status} profile={routingProfile} mode={preferences.mode} />,
+    proxies: <ProxiesView status={status} profile={routingProfile} mode={preferences.mode}
+      busy={!!pending} onFailover={workspace.setFailoverGroup} />,
     connections: <ConnectionsView status={status} />,
     logs: <LogsView status={status} />,
     rules: <RulesView status={status} profile={routingProfile} />,
@@ -207,8 +215,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   }
 
   return (
-    <VisualEffectsProvider colors={preferences.colors} dark={dark}>
-    <div className="app-shell" data-platform={status.platform} data-cursor={preferences.cursor}>
+    <VisualEffectsProvider colors={preferences.colors} dark={dark} graphics={graphics} support={support} liveGlass={liveGlass}>
+    <div className="app-shell" data-platform={status.platform} data-cursor={preferences.cursor} data-graphics={graphics}>
       <AnimatedBackground value={preferences.background} dark={dark} colors={preferences.colors} />
       <aside className="desktop-sidebar">
         <a className="brand" href="#overview" aria-label={t("Lgclash 概览", "Lgclash Overview")}>
@@ -235,7 +243,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
           <div className="header-controls">
             <MicroEffect effect={feedbackStatus === "done" ? "none" : "status-mark"} status={feedbackStatus}>
               <span className={cn("state-pill", status.running && "state-online")} role="status" data-glass-host="">
-                <GlassLayer material="clear" tint={0.24} blur={10} live swell={false} pull={false} />
+                <GlassLayer material="clear" tint={0.24} blur={10} live={liveGlass} swell={false} pull={false} />
                 {feedbackStatus === "done" && <ConnectionCheck />}
                 <ConnectionFlap text={connectionLabel} />
               </span>
@@ -277,7 +285,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         {more && (
           <div id="tools-nav" ref={mobileTools} className="mobile-tools shell-mobile-tools" data-glass-host=""
             onKeyDown={(event) => { if (event.key === "Escape") closeTools() }}>
-            <GlassLayer material="clear" tint={0.31} blur={14} live swell={false} pull={false} />
+            <GlassLayer material="clear" tint={0.31} blur={14} live={liveGlass} swell={false} pull={false} />
             <CompactTools label={t("代理工具", "Proxy tools")} active={page} onSelect={closeTools}
               tools={toolPages.map(({ key, label, english, icon: Icon }) => ({
                 value: key,
@@ -288,7 +296,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
           </div>
         )}
         <nav className="mobile-nav" aria-label={t("主导航", "Main navigation")} data-glass-host="">
-          <GlassLayer material="clear" tint={0.31} blur={14} live swell={false} pull={false} />
+          <GlassLayer material="clear" tint={0.31} blur={14} live={liveGlass} swell={false} pull={false} />
           {mainPages.map((item) => link(item))}
           <button ref={moreButton} type="button" aria-expanded={more} aria-controls={more ? "tools-nav" : undefined}
             className={cn(toolPages.some(({ key }) => key === page) && "is-current")}

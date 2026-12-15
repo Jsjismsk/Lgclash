@@ -6,6 +6,7 @@ import { EffectScene } from "../../../../../src/theme/effects"
 import type { Effect } from "../../../../../src/theme/backgroundCatalog"
 import type { PreviewRenderer } from "../../../../../src/theme/previewRenderer"
 import LatticeLoader from "./LatticeLoader"
+import { StillScene as WallpaperStill } from "./scene"
 import type { PreviewQueue } from "./PreviewQueue"
 
 export type PreviewTheme = { key: string; dark: boolean; colors: string[]; reduced: boolean }
@@ -13,8 +14,13 @@ type Scene = { name: Effect; theme: PreviewTheme; renderer: PreviewRenderer }
 type PreviewJob = { theme: PreviewTheme; finish: (painted: boolean) => void }
 type FrameReader = (scene: HTMLDivElement) => void
 
-// Three and OGL use features that the shared preview renderer does not virtualize.
-const independentGraphics = new Set<Effect>(["ColorBends", "Hyperspeed", "EvilEye", "MicroSlats", "PatternWaves"])
+// Three/OGL and scenes with deferred shader cleanup need native contexts.
+// A virtual context can't service a final program deletion after disposal.
+const independentGraphics = new Set<Effect>([
+  "ColorBends", "Hyperspeed", "EvilEye", "MicroSlats", "PatternWaves",
+  "Antigravity", "FloatingLines", "GradientASCII", "HoloMosaic", "LineSpiral",
+  "MagicRings", "MagnetLines", "NeonGlyphs", "Topography", "Ballpit", "Prism",
+])
 const previewTimeout = 8000
 
 class PreviewBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
@@ -98,8 +104,9 @@ function LiveScene({ name, theme, renderer, onFrame, onError }: Scene & {
 
   useEffect(() => {
     const detach = release.current
-    // Program deletion occurs during the scene's passive cleanup.
-    return () => { if (detach) setTimeout(detach, 0) }
+    // Let the child finish deleting programs and ignore a Strict Mode
+    // cleanup if the same canvas has since been attached again.
+    return () => { if (detach) setTimeout(() => { if (release.current === detach) detach() }, 0) }
   }, [renderer, name])
 
   useEffect(() => {
@@ -114,7 +121,7 @@ function LiveScene({ name, theme, renderer, onFrame, onError }: Scene & {
   </div>
 }
 
-// Preserve the actual composited frame in reduced-motion mode.
+// Keep one composited frame in the current palette without retaining a live scene.
 function StillScene({ onFrame, onError, ...scene }: Scene & {
   onFrame: FrameReader
   onError: () => void
@@ -152,13 +159,15 @@ function StillScene({ onFrame, onError, ...scene }: Scene & {
   </>
 }
 
-export const WallpaperThumbnail = memo(function WallpaperThumbnail({ name, theme, renderer, queue, order }: Scene & {
+export const WallpaperThumbnail = memo(function WallpaperThumbnail({ name, theme, renderer, queue, order, play }: Scene & {
   queue: PreviewQueue
   order: number
+  play: boolean
 }) {
   const { t } = useI18n()
   const outer = useRef<HTMLDivElement>(null)
   const [visible, setVisible] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const [completed, setCompleted] = useState<PreviewTheme>()
   const [pending, setPending] = useState<PreviewJob>()
   const [failure, setFailure] = useState<string>()
@@ -200,19 +209,29 @@ export const WallpaperThumbnail = memo(function WallpaperThumbnail({ name, theme
   const fail = useCallback(() => inFlight.current?.finish(false), [])
   const requestedTheme = pending?.theme ?? completed
   const status = completed?.key === theme.key ? "ready" : failure === theme.key ? "error" : "loading"
+  // Don't compile new programs as the pointer sweeps across the grid. The
+  // large preview and at most one hovered/focused tile can keep animating.
+  const animate = visible && play && !theme.reduced && status === "ready"
+  useEffect(() => {
+    if (!animate) {
+      setPlaying(false)
+      return
+    }
+    const timer = window.setTimeout(() => setPlaying(true), 140)
+    return () => window.clearTimeout(timer)
+  }, [animate])
 
   return <div ref={outer} className="wallpaper-thumbnail" data-preview-status={status} data-preview-rendering={pending ? "" : undefined}
     aria-hidden="true" data-glass-skip="">
-    {requestedTheme && <Suspense fallback={null}>
+    {status === "error" ? <WallpaperStill name={name} dark={theme.dark} /> : requestedTheme && <Suspense fallback={null}>
       <PreviewBoundary key={name} onError={fail}>
-        {requestedTheme.reduced
-          ? <StillScene key={requestedTheme.key} name={name} theme={requestedTheme} renderer={renderer} onFrame={readFrame} onError={fail} />
-          : <LiveScene name={name} theme={requestedTheme} renderer={renderer} onFrame={pending && readFrame} onError={fail} />}
+        <StillScene key={requestedTheme.key} name={name} theme={requestedTheme} renderer={renderer} onFrame={readFrame} onError={fail} />
+        {playing && animate && <LiveScene name={name} theme={theme} renderer={renderer} onError={fail} />}
       </PreviewBoundary>
     </Suspense>}
-    {visible && status !== "ready" && <div className="wallpaper-wait" data-glass-skip="">
+    {visible && status === "loading" && <div className="wallpaper-wait" data-glass-skip="">
       <LatticeLoader
-        status={status === "error" ? "error" : "working"}
+        status="working"
         label={pending ? t("渲染中", "Rendering") : t("等待渲染", "Queued")}
         errorLabel={t("预览不可用", "Preview unavailable")}
         pattern="orbit" cellSize={4} gap={2} fontSize={10}

@@ -13,6 +13,7 @@ const style = {
 const reduced = matchMedia("(prefers-reduced-motion: reduce)")
 let wave: { canvas: HTMLCanvasElement; renderer: WaveRenderer } | undefined
 let stop: (() => void) | undefined
+let enabled = false
 
 function prepare() {
   if (wave && !wave.renderer.lost) return wave
@@ -34,13 +35,18 @@ function prepare() {
 
 // Compile once while idle. WebKit compiles the wave programs synchronously.
 export function warmActionSweep() {
+  enabled = true
   const warm = () => { if (!document.hidden && !reduced.matches) prepare() }
-  if (typeof requestIdleCallback === "function") {
-    const idle = requestIdleCallback(warm)
-    return () => cancelIdleCallback(idle)
+  const idle = typeof requestIdleCallback === "function"
+  const task = idle ? requestIdleCallback(warm) : window.setTimeout(warm, 1200)
+  return () => {
+    enabled = false
+    if (idle) cancelIdleCallback(task)
+    else window.clearTimeout(task)
+    stop?.()
+    wave?.renderer.dispose()
+    wave = undefined
   }
-  const timer = window.setTimeout(warm, 1200)
-  return () => window.clearTimeout(timer)
 }
 
 // Keep the actual page interactive and at native resolution. Only the strip
@@ -132,7 +138,7 @@ export async function sweepAction<T>(button: Element | null, work: Promise<T>, c
   const box = button?.getBoundingClientRect()
   const value = await work
   const visible = button?.isConnected && button.getClientRects().length
-  if (!box || !visible || document.hidden || reduced.matches) {
+  if (!enabled || !box || !visible || document.hidden || reduced.matches) {
     commit(value)
     return
   }

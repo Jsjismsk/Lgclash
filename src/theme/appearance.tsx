@@ -8,6 +8,7 @@ import { effects, type Background } from "./catalog";
 import { fontScale, isFontScale, isTypeface, useTypography, type Typeface } from "./fonts";
 import { defaultGlassTransparency, isGlassTransparency } from "./glass";
 import { loadWallpaper, removeWallpaper, saveWallpaper } from "./wallpaper";
+import { graphicsSupport, normalizeGraphicsAcceleration, renderingMode, type GraphicsAcceleration } from "./graphics";
 import "./glass.css";
 
 export type Mode = "system" | "light" | "dark";
@@ -20,9 +21,11 @@ type Preference = {
   intensity: number;
   glassTransparency: number;
   motion: boolean;
+  graphicsAcceleration: GraphicsAcceleration;
 };
 
 const defaults: Preference = {
+  graphicsAcceleration: "auto",
   font: "system", fontScale: fontScale.initial,
   glassTransparency: defaultGlassTransparency,
   mode: "system", colors: defaultColors, background: "DotGrid", intensity: 70, motion: true,
@@ -42,6 +45,7 @@ function readSettings(): Preference {
       intensity: Number.isFinite(saved.intensity) ? Math.min(100, Math.max(10, saved.intensity)) : defaults.intensity,
       glassTransparency: isGlassTransparency(saved.glassTransparency) ? saved.glassTransparency : defaults.glassTransparency,
       motion: saved.motion !== false,
+      graphicsAcceleration: normalizeGraphicsAcceleration(saved.graphicsAcceleration),
     };
   } catch {
     return defaults;
@@ -51,6 +55,9 @@ function readSettings(): Preference {
 function useSettings() {
   const [prefs, setPrefs] = useState(readSettings);
   const fontFailed = useTypography(prefs.font, prefs.fontScale);
+  const [accelerated, setAccelerated] = useState<boolean>();
+  const [support] = useState(graphicsSupport);
+  const graphics = accelerated === false ? "static" : renderingMode(prefs.graphicsAcceleration, support);
   const [deviceDark, setDeviceDark] = useState(scheme.matches);
   const [reduceMotion, setReduced] = useState(reduced.matches);
   const [photo, setPhoto] = useState<string>();
@@ -92,8 +99,9 @@ function useSettings() {
     const sync = () => {
       if (document.hidden) return;
       if (!android) return setDeviceDark(scheme.matches);
-      void request<{ dark: boolean }>({ action: "setAppearance", mode: prefs.mode })
+      void request<{ dark: boolean; hardwareAccelerated?: boolean }>({ action: "setAppearance", mode: prefs.mode })
         .then(result => {
+          if (active && typeof result.hardwareAccelerated === "boolean") setAccelerated(result.hardwareAccelerated);
           if (active && prefs.mode === "system" && typeof result.dark === "boolean") setDeviceDark(result.dark);
         })
         .catch(() => { if (active) setDeviceDark(scheme.matches); });
@@ -149,7 +157,7 @@ function useSettings() {
   }
 
   return {
-    prefs, update, dark, ink, reduceMotion, fontFailed, photo, pending, setWallpaper, error,
+    prefs, update, dark, ink, reduceMotion, graphics, accelerated, support, fontFailed, photo, pending, setWallpaper, error,
     reset: () => { setPrefs(defaults); setError(""); },
   };
 }

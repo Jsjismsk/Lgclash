@@ -1,6 +1,7 @@
 import { Component, lazy, memo, Suspense } from "react";
 import { useAppearance } from "./appearance";
 import { EffectScene, preloadEffectScene } from "./effects";
+import { graphicsSupport, wallpaperRatio } from "./graphics";
 import { defaultColors } from "./palette";
 import type { Effect } from "./catalog";
 
@@ -11,7 +12,7 @@ const frames = import.meta.glob<string>("../assets/backgrounds/*.webp", {
 const preview = (name: Effect, dark: boolean) =>
   frames[`../assets/backgrounds/${name}-${dark ? "dark" : "light"}.webp`];
 
-type SceneProps = { name: Effect; dark: boolean; colors: string[]; full?: boolean; thumbnail?: boolean };
+type SceneProps = { name: Effect; dark: boolean; colors: string[]; full?: boolean; thumbnail?: boolean; maxDevicePixelRatio?: number };
 
 export function Still({ name, dark, colors }: SceneProps) {
   const custom = colors.length !== defaultColors.length || colors.some((color, i) => color !== defaultColors[i]);
@@ -26,19 +27,8 @@ let canvasModule: Promise<typeof import("./CanvasScene")> | undefined;
 const loadCanvasScene = () => canvasModule ??= import("./CanvasScene");
 const CanvasScene = lazy(loadCanvasScene);
 
-// This probe is released immediately and only runs once, even when switching rapidly.
-let webGL: boolean | undefined;
-function supportsWebGL() {
-  if (webGL === undefined) {
-    const gl = document.createElement("canvas").getContext("webgl2");
-    webGL = !!gl;
-    gl?.getExtension("WEBGL_lose_context")?.loseContext();
-  }
-  return webGL;
-}
-
 function needsStaticFallback(name: Effect) {
-  return name !== "DotGrid" && name !== "ShapeGrid" && name !== "GridMotion" && !supportsWebGL();
+  return name !== "DotGrid" && name !== "ShapeGrid" && name !== "GridMotion" && graphicsSupport() === "unavailable";
 }
 
 export function preloadAnimatedThumbnail(name: Effect) {
@@ -70,7 +60,7 @@ class SceneBoundary extends Component<SceneProps> {
     const { name, colors } = this.props;
     if (name === "AeroShards" || name === "ShapeWaves") {
       if (this.props.thumbnail || this.state.failed || !("gpu" in navigator)) {
-        const dpr = this.props.thumbnail ? 1 : this.props.full ? window.devicePixelRatio : undefined;
+        const dpr = this.props.thumbnail ? 1 : this.props.maxDevicePixelRatio ?? (this.props.full ? window.devicePixelRatio : undefined);
         return <div className="effect-scene"><CanvasScene name={name} colors={colors} dpr={dpr} /></div>;
       }
     } else if (this.state.failed || needsStaticFallback(name)) {
@@ -87,16 +77,19 @@ class SceneBoundary extends Component<SceneProps> {
 export const Animated = memo(SceneBoundary);
 
 export function Background() {
-  const { prefs, photo, dark, reduceMotion } = useAppearance();
+  const { prefs, photo, dark, reduceMotion, graphics } = useAppearance();
   const { background, colors, intensity, motion } = prefs;
   if (background === "solid") return null;
   const opacity = intensity / 100;
-  const scene = background === "photo" ? null : { name: background, dark, colors, full: intensity === 100 };
+  const scene = background === "photo" ? null : {
+    name: background, dark, colors, full: intensity === 100,
+    maxDevicePixelRatio: graphics === "balanced" ? wallpaperRatio(innerWidth, innerHeight) : undefined,
+  };
 
   return (
     <div className="app-background" data-glass-skip="lens" data-effect={background} aria-hidden="true" style={{ opacity }}>
       {!scene ? (photo && <img src={photo} alt="" />) :
-        !motion || reduceMotion ? <Still {...scene} /> :
+        !motion || reduceMotion || graphics === "static" ? <Still {...scene} /> :
         <Suspense key={background} fallback={<Still {...scene} />}>
           <Animated key={String(scene.full)} {...scene} />
         </Suspense>}

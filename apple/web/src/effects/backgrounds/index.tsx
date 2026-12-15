@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input"
 import { useI18n } from "@/i18n"
 import { backgroundLabels, effects, type Effect } from "../../../../../src/theme/backgroundCatalog"
 import { PreviewRenderer } from "../../../../../src/theme/previewRenderer"
-import { useReducedMotion, WallpaperScene } from "./scene"
+import { StillScene, useReducedMotion, WallpaperScene } from "./scene"
+import { useVisualEffects } from "../library/preferences"
 import { PreviewQueue } from "./PreviewQueue"
 import { WallpaperThumbnail } from "./Thumbnail"
 import "./wallpaper.css"
@@ -56,6 +57,8 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const labelFor = (item: BackgroundID) => item === "solid" ? t("纯色", "Solid color") : t(backgroundLabels[item], englishName(item))
   const searchId = useId()
   const [search, setSearch] = useState("")
+  const [preview, setPreview] = useState<BackgroundID>()
+  const { graphics, liveGlass } = useVisualEffects()
   const [renderer] = useState(() => new PreviewRenderer())
   const [queue] = useState(() => new PreviewQueue())
   const gallery = useRef<HTMLDivElement>(null)
@@ -76,6 +79,13 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const query = search.trim().toLowerCase()
   const hasMatches = backgrounds.some((item) => matches(query, item))
 
+  function thumbnail(item: BackgroundID, order: number) {
+    if (item === "solid") return <span className="wallpaper-solid" />
+    if (graphics === "static") return <StillScene name={item} dark={dark} />
+    return <WallpaperThumbnail key={item} name={item} theme={theme} renderer={renderer} queue={queue} order={order}
+      play={order === -1 || preview === item} />
+  }
+
   return (
     <Card className="wallpaper-picker">
       <CardHeader>
@@ -85,7 +95,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
       <CardContent ref={gallery} className="wallpaper-picker-content">
         <div className="wallpaper-preview" aria-hidden="true">
           <div className="wallpaper-preview-image">
-            {name === "solid" ? <span className="wallpaper-solid" /> : <WallpaperThumbnail key={name} name={name} theme={theme} renderer={renderer} queue={queue} order={-1} />}
+            {thumbnail(name, -1)}
           </div>
           <div className="wallpaper-preview-label">
             <span>{name === "solid" ? labelFor(name) : englishName(name)}</span>
@@ -93,7 +103,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
           </div>
         </div>
         <Field className="wallpaper-search" data-disabled={disabled} data-glass-host="">
-          <GlassLayer material="clear" tint={0.20} blur={12} live swell={false} pull={false} />
+          <GlassLayer material="clear" tint={0.20} blur={12} live={liveGlass} swell={false} pull={false} />
           <FieldLabel className="sr-only" htmlFor={searchId}>{t("搜索动态背景", "Search animated backgrounds")}</FieldLabel>
           <Search className="wallpaper-search-icon" size={16} aria-hidden="true" />
           <Input id={searchId} type="search" value={search} placeholder={t("搜索动态背景", "Search animated backgrounds")}
@@ -104,10 +114,12 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
             const active = item === name
             return (
               <button key={item} type="button" className="wallpaper-tile" data-wallpaper-id={item}
+                onPointerEnter={(event) => { if (event.pointerType !== "touch") setPreview(item) }}
+                onPointerLeave={() => setPreview(undefined)}
+                onFocus={() => setPreview(item)} onBlur={() => setPreview(undefined)}
                 aria-pressed={active} hidden={!matches(query, item)} disabled={disabled} onClick={() => onChange(item)}>
                 <span className="wallpaper-tile-image">
-                  {item === "solid" ? <span className="wallpaper-solid" /> :
-                    <WallpaperThumbnail name={item} theme={theme} renderer={renderer} queue={queue} order={index} />}
+                  {thumbnail(item, index)}
                   {active && <span className="wallpaper-tile-check"><Check size={14} aria-hidden="true" /></span>}
                 </span>
                 <span className="wallpaper-tile-name">{labelFor(item)}</span>

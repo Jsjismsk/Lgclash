@@ -5,7 +5,7 @@ import Foundation
 
 private let endpoint = "https://api.github.com/repos/Jsjismsk/Lgclash/releases?per_page=100&page="
 private let name = "Lgclash-0.10.0-macOS-universal.dmg"
-private let asset = "https://github.com/Jsjismsk/Lgclash/releases/download/macos-v0.10.0/\(name)"
+private let asset = "https://github.com/Jsjismsk/Lgclash/releases/download/v0.10.0/\(name)"
 private let image = Data(repeating: 42, count: 1024 * 1024 + 31)
 private let digest = SHA256.hash(data: image).map { String(format: "%02x", $0) }.joined()
 
@@ -39,7 +39,7 @@ private final class GitHubStub: URLProtocol {
     }
 }
 
-private func release(_ tag: String = "macos-v0.10.0", draft: Bool = false, beta: Bool = false,
+private func release(_ tag: String = "v0.10.0", draft: Bool = false, beta: Bool = false,
                      changes: [String: Any] = [:], duplicate: Bool = false) -> [String: Any] {
     var dmg: [String: Any] = ["name": name, "browser_download_url": asset, "state": "uploaded",
                               "size": image.count, "digest": "sha256:\(digest)"]
@@ -88,17 +88,19 @@ struct MacUpdatesTests {
         await mustFail("GitHub 更新信息无效。") { try await updates.checkUpdate() }
         await mustFail("无法访问 GitHub 更新，请检查网络后重试。") { try await updates.checkUpdate() }
 
-        let excluded = [release("v9.0.0"), release("macos-v2.0.0", draft: true), release("macos-v3.0.0", beta: true),
-                        release("macos-v4.0.0-rc1"), release("macos-v06.0.0"), release("macos-v1.2.3.4")]
+        var androidOnly = release("v9.0.0")
+        androidOnly["assets"] = [["name": "Lgclash-v9.0.0-android-arm64-v8a.apk"]]
+        let excluded = [androidOnly, release("macos-v0.9.1"), release("macos-v9.0.0"), release("v2.0.0", draft: true), release("v3.0.0", beta: true),
+                        release("v4.0.0-rc1"), release("v06.0.0"), release("v1.2.3.4")]
         GitHubStub.replies = [page(excluded)]
         let none = try await updates.checkUpdate()
         precondition(none["latestVersion"] as? String == "0.9.99" && none["available"] as? Bool == false && none["releaseUrl"] == nil)
-        GitHubStub.replies = [page(excluded + [release("macos-v0.9.0")], more: true),
-                              page([release(), release("macos-v0.9.100")], number: 2)]
+        GitHubStub.replies = [page(excluded + [release("v0.9.0")], more: true),
+                              page([release(), release("v0.9.100")], number: 2)]
         let latest = try await updates.checkUpdate()
         precondition(latest["latestVersion"] as? String == "0.10.0" && latest["assetSize"] as? Int == image.count)
         precondition(latest["available"] as? Bool == true && latest["ready"] as? Bool == false)
-        GitHubStub.replies = [page([release(), release("macos-v0.11.0")])]
+        GitHubStub.replies = [page([release(), release("v0.11.0")])]
         await mustFail { try await updates.downloadUpdate("0.10.0") }
 
         let invalidAssets: [[String: Any]] = [

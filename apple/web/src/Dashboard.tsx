@@ -12,6 +12,7 @@ import FadeContent from "@/effects/library/dashboard/upstream/FadeContent"
 import Magnet from "@/effects/library/dashboard/upstream/Magnet"
 import LatticeLoader from "@/effects/backgrounds/LatticeLoader"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
+import { useVisualEffects } from "@/effects/library/preferences"
 import { Illustration } from "@/effects/illustrations/Illustration"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -151,7 +152,7 @@ function TrafficMetric({ down, speed, total, share }: {
     : t(`上传占本次连接流量 ${share}%`, `Uploads: ${share}% of session traffic`)
 
   return (
-    <GlassCard className={cn("traffic-metric", down ? "metric-down" : "metric-up")} material="tinted" tint={0.67} live>
+    <GlassCard className={cn("traffic-metric", down ? "metric-down" : "metric-up")} material="tinted" tint={0.67}>
       <div className="metric-readout">
         <div className="metric-label">
           <span className="metric-icon">{down ? <ArrowDown size={15} /> : <ArrowUp size={15} />}</span>
@@ -232,6 +233,7 @@ export function Dashboard({
 }: DashboardProps) {
   const { t } = useI18n()
   const reducedMotion = useReducedMotion()
+  const { liveGlass } = useVisualEffects()
   const { running, startedAt, platform } = status
   const connectButton = useRef<HTMLButtonElement>(null)
   const interim = pending === "start" || pending === "stop"
@@ -254,7 +256,7 @@ export function Dashboard({
 
   const profileControl = (
     <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
-      <GlassLayer material="clear" tint={0.18} blur={12} live />
+      <GlassLayer material="clear" tint={0.18} blur={12} live={liveGlass} />
       <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
       <span className="profile-link-text">
         <span>{t("当前配置", "Active profile")}</span>

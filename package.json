@@ -1,11 +1,15 @@
 {
   "name": "lgclash",
   "private": true,
-  "version": "0.1.42",
+  "version": "0.1.43",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
     "dev": "vite",
+    "version:sync": "node scripts/version.mjs",
+    "version:check": "node scripts/version.mjs --check",
+    "release:build": "./scripts/build-release.sh",
+    "release:publish": "node scripts/publish-release.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri",

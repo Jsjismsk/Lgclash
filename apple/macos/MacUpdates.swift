@@ -27,7 +27,7 @@ private struct ReleaseVersion: Comparable, CustomStringConvertible {
     }
 
     var description: String { "\(major).\(minor).\(patch)" }
-    var tag: String { "macos-v\(self)" }
+    var tag: String { "v\(self)" }
     var filename: String { "Lgclash-\(self)-macOS-universal.dmg" }
 
     static func < (lhs: Self, rhs: Self) -> Bool {
@@ -50,8 +50,11 @@ private struct Release: Decodable {
     let assets: [Asset]?
 
     var version: ReleaseVersion? {
-        guard !draft, !prerelease, tag_name.hasPrefix("macos-v") else { return nil }
-        return ReleaseVersion(String(tag_name.dropFirst("macos-v".count)))
+        guard !draft, !prerelease, tag_name.hasPrefix("v") else { return nil }
+        // Older Android-only releases and the retired macos-v channel are
+        // outside the unified update stream.
+        guard assets?.contains(where: { $0.name.hasSuffix(".dmg") }) == true else { return nil }
+        return ReleaseVersion(String(tag_name.dropFirst()))
     }
 }
 

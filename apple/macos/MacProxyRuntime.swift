@@ -93,6 +93,9 @@ final class MacProxyRuntime {
         let binary = try coreBinary()
         let run = CoreProcess()
         run.selection = MacProxySelections(storage: storage, profileID: args["profileId"] as? String)
+        if let group = args["failoverGroup"] as? String, group.utf8.count <= 1024, !group.utf8.contains(0) {
+            run.failoverGroup = group
+        }
         state = "connecting"
         mixedPort = port
         mode = selectedMode
@@ -190,6 +193,16 @@ final class MacProxyRuntime {
         return result
     }
 
+    func setFailoverGroup(_ group: String) async throws -> Any {
+        let run = try connected()
+        guard group.utf8.count <= 1024, !group.utf8.contains(0) else {
+            throw MacError("该策略组不支持故障切换，请重新选择。")
+        }
+        let result = try await api("PUT", "/failover", run: run, body: ["group": group])
+        guard child === run, state == "connected" else { throw MacError("代理已断开。") }
+        return result
+    }
+
     func testProxy(name: String, profileID: String?) async throws -> Any {
         let path = "/proxies/\(try pathSegment(name))/delay"
         guard let profileID else { return try await measure(path, run: connected()) }
@@ -271,6 +284,9 @@ final class MacProxyRuntime {
                 if let version = event.version { coreVersion = "Mihomo \(version)" }
             case "error":
                 run.failure = event.message
+            case "failover":
+                run.routeWarning = nil
+                fallthrough
             case "log":
                 if let message = event.message?.prefix(2048) {
                     entries.append(["message": String(message), "level": event.level ?? "info",
@@ -389,6 +405,7 @@ private final class CoreProcess {
     let secret = UUID().uuidString + UUID().uuidString
     var controllerPort: Int?
     var selection: MacProxySelections?
+    var failoverGroup: String?
     var routeWarning: String?
     var failure: String?
     var tun = false
@@ -419,6 +436,7 @@ private final class CoreProcess {
         environment.removeValue(forKey: "SAFE_PATHS")
         environment["LGCLASH_CONTROLLER_SECRET"] = secret
         environment["LGCLASH_SELECTION_FILE"] = selection?.file.path
+        environment["LGCLASH_FAILOVER_GROUP"] = failoverGroup
         process.environment = environment
 
         let input = Pipe()

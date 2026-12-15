@@ -2,6 +2,7 @@ import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, Searc
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useI18n } from "@/i18n";
 import { messageOf, parseProfile, runtime, type Mode, type Profile, type ProxyEntry, type RuntimeStatus } from "@/runtime";
@@ -23,7 +24,7 @@ const groupLabels: Record<string, [string, string]> = {
   urltest: ["最低延迟", "Lowest latency"],
   select: ["手动选择", "Manual selection"],
 };
-const specialTypes = new Set(["direct", "reject", "rejectdrop", "compatible", "pass", "passrule"]);
+const specialTypes = new Set(["direct", "reject", "rejectdrop", "compatible", "pass", "passrule", "dns", "rematch"]);
 const readProxies = () => runtime.proxies();
 
 function typeKey(type: string) { return type.toLowerCase().replace(/-/g, ""); }
@@ -175,9 +176,12 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   );
 }
 
-export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; profile?: Profile; mode?: Mode }) {
+export function ProxiesView({ status, profile, mode, busy, onFailover }: {
+  status: RuntimeStatus; profile?: Profile; mode?: Mode; busy: boolean; onFailover: (group: string) => Promise<void>;
+}) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
+  const [changeError, setChangeError] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
   const offlineId = !status.running && status.platform === "macos" ? profile?.id : undefined;
   const latency = useMemo(() => createLatencyQueue((name) => runtime.testProxy(name, offlineId)),
@@ -206,6 +210,16 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
   const groups = Object.values(groupSource).filter((entry: CatalogEntry) =>
     entry.all && (entry.name === "GLOBAL" ? global : !entry.hidden));
   groups.sort((first, second) => (configuredOrder.get(first.name) ?? Number.MAX_SAFE_INTEGER) - (configuredOrder.get(second.name) ?? Number.MAX_SAFE_INTEGER));
+  const eligible = Object.values(groupSource).filter((group: CatalogEntry) => {
+    if (group.hidden || !["select", "selector"].includes(typeKey(group.type)) || !group.all) return false;
+    let count = 0;
+    return group.all.some((name) => {
+      const member = Object.hasOwn(groupSource, name) ? groupSource[name] : undefined;
+      return member && !member.all && !specialTypes.has(typeKey(member.type)) && ++count >= 2;
+    });
+  });
+  const chosen = profile?.failoverGroup;
+  const missing = !!chosen && !eligible.some(({ name }) => name === chosen);
   const grouped = new Set(groups.flatMap((group) => group.all ?? []));
   const liveLeaves = Object.values(liveNodes)
     .filter((node) => !node.all && !specialTypes.has(typeKey(node.type)))
@@ -231,7 +245,34 @@ export function ProxiesView({ status, profile, mode }: { status: RuntimeStatus; 
             icon={<RefreshCw className={loading ? "motion-safe:animate-spin" : undefined} />} />}
         </div>
       </div>
-      <ViewError message={error} />
+      {status.platform === "macos" && profile && (eligible.length > 0 || chosen) && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 flex-[1_1_16rem]">
+            <strong className="text-sm">{t("节点故障切换", "Node failover")}</strong>
+            <p className="apple-view-note">{missing
+              ? t("原策略组暂不可用，请选择其他组。", "The saved group is unavailable. Choose another group.")
+              : t("选定策略组后，连续连接失败时可切换到同组其他可用代理。不会切到直连。",
+                  "After repeated failures, switch to another working proxy in the selected group. Never switch to DIRECT.")}</p>
+          </div>
+          <Select disabled={busy || loading} value={chosen ? "group:" + chosen : "default"}
+            onValueChange={(value) => {
+              setChangeError("");
+              void onFailover(value === "default" ? "" : value.slice(6)).catch((err) => setChangeError(messageOf(err)));
+            }}>
+            <SelectTrigger aria-label={t("节点故障切换", "Node failover")} className="w-48 max-w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper" align="end" className="max-w-[80vw]">
+              <SelectGroup>
+                <SelectItem value="default">{t("按配置", "Profile default")}</SelectItem>
+                {missing && <SelectItem disabled value={"group:" + chosen}>{chosen}</SelectItem>}
+                {eligible.map(({ name }) => <SelectItem key={name} value={"group:" + name}>{name}</SelectItem>)}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+      <ViewError message={changeError || error} />
       {global && live && !error && <p className="apple-view-note wrap-anywhere" role="status">
         {!liveNodes.GLOBAL?.all ? t("内核未返回 GLOBAL 策略组，无法确认全局出口。", "Mihomo did not return the GLOBAL group. The global route is unknown.") : (
           <>

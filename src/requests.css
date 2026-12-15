@@ -98,7 +98,8 @@
 .request-row:focus-visible { outline-offset: -3px; }
 .request-host { font-size: var(--text-15); font-weight: 600; color: var(--color-ink); }
 .request-row time, .request-protocol { font: 450 var(--text-xs)/1.4 var(--font-display); }
-.request-row time, .request-state { text-align: right; font-variant-numeric: tabular-nums; }
+.request-metric { color: var(--color-accent); font-weight: 600; }
+.request-metric, .request-row time, .request-state { text-align: right; font-variant-numeric: tabular-nums; }
 .request-icon {
   grid-row: 1 / 4;
   display: grid;

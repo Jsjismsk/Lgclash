@@ -206,6 +206,10 @@ func run(home, assets string, port int, mode string, parent int, input []byte, t
 	for group, name := range plan.picks {
 		setSelection(cfg.Proxies[group], name)
 	}
+	var selectors *selectorSet
+	if !probeOnly {
+		selectors = watchSelectors(cfg.Proxies)
+	}
 	logs := log.Subscribe()
 	defer log.UnSubscribe(logs)
 	go func() {
@@ -248,7 +252,7 @@ func run(home, assets string, port int, mode string, parent int, input []byte, t
 	for group, name := range plan.picks {
 		selectProxy(group, name)
 	}
-	controller, closeController, err := startController(secret)
+	controller, closeController, err := startController(secret, selectors)
 	if err != nil {
 		return err
 	}
@@ -258,9 +262,10 @@ func run(home, assets string, port int, mode string, parent int, input []byte, t
 	}
 	ready := event{Kind: "ready", Port: controller, Version: C.Version, TUN: tun}
 	if !probeOnly {
-		if parent > 0 && plan.shouldProbe(mode) && !selectReachable(stop, plan, "https://www.gstatic.com/generate_204") {
+		if parent > 0 && plan.shouldProbe(mode) && !selectReachable(stop, plan, cfg.Proxies, C.DefaultTestURL) {
 			ready.Message = "候选节点均未通过连通性测试，请到代理页手动选择其他节点。"
 		}
+		selectors.activate(plan.autoGroup, os.Getenv("LGCLASH_FAILOVER_GROUP"))
 		if err := stop.Err(); err != nil {
 			return err
 		}
@@ -269,6 +274,15 @@ func run(home, assets string, port int, mode string, parent int, input []byte, t
 			return err
 		}
 		defer remove()
+		// Initializing providers and probing candidates may outlive the TUN
+		// lease. Don't publish that configuration as a working connection.
+		select {
+		case <-lost:
+			return errors.New("TUN 服务连接已断开。")
+		case <-stop.Done():
+			return stop.Err()
+		default:
+		}
 		if err := os.Rename(staged, filepath.Join(home, "config.yaml")); err != nil {
 			return err
 		}

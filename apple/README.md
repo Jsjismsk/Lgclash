@@ -8,11 +8,11 @@ macOS 和 Android 均嵌入 [MetaCubeX/Mihomo v1.19.35](https://github.com/MetaC
 
 ## 安装和更新
 
-macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjismsk/Lgclash/releases?q=macos-v)，支持 Apple 芯片和 Intel。打开 DMG，将 Lgclash 拖到「应用程序」。此版本使用本地签名，未经 Apple 公证。发布页附有 SHA-256 校验文件。
+macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjismsk/Lgclash/releases/latest)，支持 Apple 芯片和 Intel。打开 DMG，将 Lgclash 拖到「应用程序」。此版本使用本地签名，未经 Apple 公证。发布页附有 SHA-256 校验文件。
 
 从浏览器下载的测试版可能在首次打开时收到 macOS 的「无法验证开发者」提示。请先确认来源并核对校验和，参见 [Apple 的应用安全说明](https://support.apple.com/zh-cn/102445)。系统对应用的验证和安装 TUN 服务时的管理员授权是两次独立检查。
 
-在「设置 → 应用更新」或菜单栏「Lgclash → 检查更新」手动检查。默认开启「自动检查并下载更新」，应用在前台时每 6 小时检查一次。关闭后仍可手动检查和下载。更新器只接受 `macos-v` 标签的正式版和对应的通用 DMG，跳过 Android、草稿和预发布版本。
+在「设置 → 应用更新」或菜单栏「Lgclash → 检查更新」手动检查。默认开启「自动检查并下载更新」，应用在前台时每 6 小时检查一次。关闭后仍可手动检查和下载。自 v0.1.43 起，Android 和 macOS 统一使用 `vX.Y.Z` 标签，Mac 更新器只下载通用 DMG。旧的 v0.9.1 及更早版本需要从发布页手动安装一次统一版，之后可以正常自动更新。
 
 有新版本时，应用下载并核对文件大小和 GitHub 提供的 SHA-256。点通知或设置中的「打开安装包」时会再次校验。退出旧版，再把新版拖到「应用程序」中替换。应用不会静默安装。
 
@@ -22,6 +22,10 @@ macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjisms
 
 动态背景收录 67 款可无素材运行的 React Bits 效果。可见预览使用当前配色实时绘制，最多同时准备两张，等待时显示 Lattice Loader。已绘制的缩略图在当前外观页保留，滚动或筛选后可以继续使用。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
 
+在「设置 → 外观 → 硬件加速」切换渲染模式。「自动」检测 WebGL 2，按窗口大小限制背景绘制量，悬停时播放预览。「开启」优先高分辨率和实时玻璃折射。「关闭」将背景、光球和反射改为静态效果。系统仍由 WebKit 负责图形合成。
+
+拖动色块时，相邻色块实时让位，松开后保存。拖动时按 Esc 可取消，聚焦色块后按 Alt 加左右方向键可逐格调整。
+
 光标可切换玻璃指针、Glow Cursor、Ribbons、Target Cursor 和 Crosshair。Ribbons 只显示光带拖尾。Target Cursor 和 Crosshair 在悬停时用四角框标出控件、独立图标和标题，也适用于应用内的弹窗和菜单。原生文件选择器由 macOS 管理。
 
 ## 界面动效
@@ -29,6 +33,8 @@ macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjisms
 React Bits 动效会随界面和操作直接触发。导航文字、配置详情、连接状态、速率、通知及各页内容使用各自的效果。左上角应用标志使用 Metallic Paint，右上角的外观按钮使用静态图标。 [React Bits 组件](https://reactbits.dev/c/components) · [动画](https://reactbits.dev/c/animations) · [微交互](https://reactbits.dev/c/micro) · [文字动效](https://reactbits.dev/c/text-animations)
 
 首页的网络设置、代理模式、下载速率和上传速率四张卡片随指针轻微倾斜。连接期间切换页面，流量图会继续采样，保留最近 36 个数据点。透明度为 100% 时，配置卡片关闭反射和倾斜，保留细边框。
+
+「连接」页支持按开始时间、总流量、上传量、下载量或上下行速率升降序排列。实时速率按同一条连接的两次采样差计算，新连接暂时显示「—」。搜索和分页使用排序后的结果。
 
 主页连接和断开按钮只使用玻璃材质。导入新配置或从首页启动代理成功时，蓝色波纹从操作按钮向全屏展开。点击、滚动或按键可立即结束波纹。开启「减弱动态效果」或系统不支持该动效时，直接显示结果。
 
@@ -49,13 +55,19 @@ React Bits 动效会随界面和操作直接触发。导航文字、配置详情
 - 连接后点击节点行即可选用该节点，当前节点显示主题色勾选标记。
 - 在配置页打开「查看配置」可检查订阅或生效 YAML。打开「配置覆写」可设置 DNS、IPv6、TCP 并发、嗅探、TUN MTU、前置规则及高级 YAML。覆写以订阅为底稿，显式字段在高级 YAML 之后应用，前置规则放在最前。保存和更新订阅时会校验覆写后的配置。
 - 如果系统代理和 TUN 都未启用，首次连接会让你选择接管方式。仅开放本地端口时，需在其他应用中手动填写首页显示的 HTTP 或 SOCKS 地址。
-- 每份配置单独保存手选节点，包括明确选择的直连。全局模式在代理页优先展示 GLOBAL 及当前出口。对于只有一个未筛选的手动组、只列出 DIRECT 并用 `include-all` 或 `include-all-proxies` 引入全部节点的兜底规则，未手选时会在连接时并行抽测前 3 个候选节点。测试使用 `https://www.gstatic.com/generate_204`，先返回 204 的节点优先。全部失败时可在代理页手动切换。
+- 每份配置单独记住手选节点。对于从节点列表生成的策略组和兼容的单组兜底配置，未手选时启动会在 3 秒内分两批测试最多 6 个候选节点，优先使用能成功响应的节点。
+
+### 节点频繁超时
+
+不同网站都在连接同一个代理服务器时超时，可以在「代理」页测速换线。若希望手动选择组也能恢复，在「节点故障切换」里选择一个有至少两个普通代理节点的手动组，例如 `PROXY`。每份配置可以指定一组，选择「按配置」恢复默认策略。Mihomo 的自动测速、故障转移和负载均衡组继续按原规则运行。
+
+20 秒内两个独立 TCP 连接连续出现超时、连接被拒绝、复位或不可达时，下一次拨号尝试同组其他可用代理。成功后仅切换本次会话，30 秒内避免再次切换。不会将故障流量切到直连，不会改写手选记录，也不会迁移已经建立的连接。若所有节点都不可达，请检查本地网络和服务商状态。
 
 ## macOS TUN 服务
 
 首次启用 TUN 时，按系统提示授权安装服务。也可以在「设置 → 网络 → TUN 服务」提前安装。服务使用 [launchd 的按需启动机制](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)，不保存密码。服务空闲时退出，下次连接时按需唤起。启用系统代理可能单独触发 macOS 的网络设置授权。
 
-如果 v0.9.0 在授权后仍提示安装失败，请升级至 v0.9.1 或更高版本，重新启用 TUN，或前往「设置 → 网络 → TUN 服务」点「修复」。新版先校验模板，再为当前用户生成启动配置，并确认监听进程和专用套接字就绪。若系统确实要求后台权限，点击应用中的「打开系统设置」按提示允许后台运行。取消授权会保留当前连接和设置。
+如果旧版在授权后仍提示安装失败，请安装最新统一版，重新启用 TUN，或前往「设置 → 网络 → TUN 服务」点「修复」。新版先校验模板，再为当前用户生成启动配置，并确认监听进程和专用套接字就绪。若系统确实要求后台权限，点击应用中的「打开系统设置」按提示允许后台运行。取消授权会保留当前连接和设置。
 
 若其他代理已使用相同的虚拟网卡地址段，请先关闭它的 TUN。只开本地端口或系统代理时，检测到其他虚拟网卡占用 Fake-IP 地址段会临时使用 redir-host，保留订阅里的 DNS 上游和规则。
 
@@ -80,7 +92,7 @@ pnpm --dir apple/web install --frozen-lockfile
 
 默认构建使用本地临时签名。仅需本机架构时，设置 `MAC_ARCHS=arm64` 或 `MAC_ARCHS=x86_64`。要生成经过 Apple 公证的通用安装包，通过 `APPLE_SIGN_IDENTITY` 指定 Developer ID Application 证书，通过 `APPLE_NOTARY_PROFILE` 指定 `notarytool` 钥匙串配置，再运行 `./apple/scripts/build-mac.sh --distribution`。该模式会验证签名团队、公证结果和装订票据，并执行 Gatekeeper 评估。[Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
 
-Android 和 macOS 的标签、签名及发布隔离见 [双平台发布管理](../docs/releases.md)。
+两个平台的版本同步、签名和打包见 [统一发布说明](../docs/releases.md)。
 
 ## iOS 构建
 

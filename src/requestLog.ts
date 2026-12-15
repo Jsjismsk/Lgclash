@@ -1,3 +1,4 @@
+import { measure, type Sample } from "@/connectionRates";
 import { t } from "@/locale";
 import { useEffect, useMemo, useState } from "react";
 import { android, request, type RequestKind } from "@/proxy";
@@ -20,6 +21,7 @@ export type RequestEntry = {
   ruleDetail?: string;
   ruleIndex?: number;
   chains?: string[];
+  sample?: Sample;
   upload?: number;
   download?: number;
   duration?: number;
@@ -153,6 +155,8 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
     let disposed = false;
     let pending = false;
     let revision = 0;
+    let activeRows: RequestEntry[] = [];
+    let samples = new Map<string, Sample>();
     let timer: number;
 
     async function poll() {
@@ -164,12 +168,32 @@ export function useRequestLog(kind: RequestKind, held: boolean) {
         if (disposed) return;
         if (next.running && !revision && !next.items) throw new Error();
         revision = next.revision;
+        // Native snapshots omit unchanged rows. Still sample active counters
+        // on an idle tick so an old nonzero transfer rate decays to zero.
+        if (!next.running || held || kind !== "normal") activeRows = [];
+        else if (next.items) activeRows = next.items.filter(item => item.status === "active");
+        const rates = new Map<string, Sample>();
+        const now = performance.now();
+        let rateChanged = false;
+        for (const row of activeRows) {
+          const prior = samples.get(row.id);
+          const sample = measure(now, row.download ?? 0, row.upload ?? 0, prior, String(row.time));
+          rates.set(row.id, sample);
+          if (sample.downloadRate !== prior?.downloadRate || sample.uploadRate !== prior?.uploadRate) rateChanged = true;
+        }
+        samples = rates;
         setSnapshot(old => {
           if (held && old?.kind === kind && next.running) {
             return next.items ? finishPending(old, next.items) : old;
           }
-          if (old?.kind === kind && old.revision === next.revision && old.running === next.running) return old;
-          const items = next.items ?? (old?.kind === kind ? old.items : []);
+          if (!rateChanged && old?.kind === kind && old.revision === next.revision && old.running === next.running) return old;
+          let items = next.items ?? (old?.kind === kind ? old.items : []);
+          if (rates.size) {
+            items = items.map(item => {
+              const sample = rates.get(item.id);
+              return sample ? { ...item, sample } : item;
+            });
+          }
           return { ...next, kind, items: next.running ? items : [] };
         });
         setProblem("");

@@ -10,6 +10,7 @@ import { runtime, type LogEntry, type RuntimeStatus } from "@/runtime";
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { MotionReadout } from "./BusinessEffects";
 import { ViewEffect } from "./ViewEffect";
+import { repeatedNodeTimeouts } from "./nodeTimeouts";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const readLogs = () => runtime.logs();
@@ -75,6 +76,15 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
         </div>
       </ViewEffect>
       <ViewError message={paused ? undefined : error} />
+      {status.platform === "macos" && status.running && !paused && !query && (level === "all" || level === "warning") &&
+        repeatedNodeTimeouts(logs) && (
+          <p role="status" className="apple-view-note">
+            {t("同一代理节点连续超时。", "Multiple connections to the same proxy timed out. ")}
+            <a className="text-primary underline underline-offset-2" href="#proxies">
+              {t("前往代理页测速或设置故障切换", "Test latency or configure failover in Proxies")}
+            </a>
+          </p>
+        )}
       {!filtered.length ? (
         <ViewEmpty icon={logs.length ? SearchX : ScrollText} title={logs.length ? t("没有匹配的日志", "No matching logs") : loading ? t("正在读取日志", "Loading logs") : t("暂无核心日志", "No core logs yet")}>
           {logs.length ? t("试试其他关键词或日志级别。", "Try a different keyword or log level.") : t("代理核心写入的运行与诊断信息会显示在这里。", "Runtime messages and diagnostics from the proxy core appear here.")}

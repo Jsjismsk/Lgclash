@@ -4,6 +4,8 @@ import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { AnimatedTitle } from "@/effects/library/text-micro";
+import { useVisualEffects } from "@/effects/library/preferences";
+import { useReducedMotion } from "@/effects/backgrounds/scene";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
@@ -26,6 +28,27 @@ const modes = [
 const languages = [
   { value: "zh-CN", label: "简体中文" }, { value: "en", label: "English" },
 ] satisfies { value: Language; label: string }[];
+
+const acceleration = [
+  { value: "auto", label: "自动", english: "Auto" },
+  { value: "on", label: "开启", english: "On" },
+  { value: "off", label: "关闭", english: "Off" },
+] as const;
+
+function GraphicsStatus({ setting }: { setting: Preferences["graphicsAcceleration"] }) {
+  const { t } = useI18n();
+  const { support, graphics } = useVisualEffects();
+  const reduced = useReducedMotion();
+  if (setting === "off") return t("背景、光球和反射改用静态效果。系统合成仍由 WebKit 管理。", "Backgrounds, the orb and reflections are static. WebKit still manages compositing.");
+  if (support === "checking") return t("正在检测 WebGL 2…", "Checking WebGL 2…");
+  if (support === "unavailable") return t("WebGL 2 不可用，已切换到静态效果。", "WebGL 2 is unavailable. Using static effects.");
+  if (graphics === "static") return t("WebGL 2 性能受限，已自动切换到静态效果。", "WebGL 2 performance is limited. Using static effects.");
+  if (reduced) return t("系统已开启减弱动态效果，背景保持静止。", "Reduce Motion is enabled. The background stays still.");
+  if (support === "limited") return t("WebGL 2 性能受限，已按选择启用动态效果。", "WebGL 2 performance is limited. Animated effects are enabled.");
+  return graphics === "balanced"
+    ? t("WebGL 2 可用。自动调节背景分辨率，悬停时播放预览。", "WebGL 2 is available. Background resolution adapts to the window and previews animate on hover.")
+    : t("WebGL 2 可用。启用高分辨率背景和实时玻璃折射。", "WebGL 2 is available. Using high-resolution backgrounds and live glass refraction.");
+}
 
 export function SettingsView({ status, preferences, onSave, onManageTun, updates }: {
   status: RuntimeStatus; preferences: Preferences; onSave: (preferences: Preferences) => Promise<void>;
@@ -66,7 +89,7 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
     }
   }
 
-  async function saveImmediate(change: Partial<Pick<Preferences, "language" | "automaticUpdates">>) {
+  async function saveImmediate(change: Partial<Pick<Preferences, "language" | "automaticUpdates" | "graphicsAcceleration">>) {
     if (pending) return;
     setOperation("save");
     setError("");
@@ -195,6 +218,21 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
                   highlightClassName="bg-glass-highlight" options={languages} value={preferences.language}
                   onValueChange={(language) => { if (language !== preferences.language) void saveImmediate({ language }); }} />
               </Field>
+              {status.platform === "macos" && <>
+                <Separator className="my-3" />
+                <Field>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <FieldTitle>{t("硬件加速", "Hardware acceleration")}</FieldTitle>
+                    <GlassTabs aria-label={t("硬件加速", "Hardware acceleration")} className="apple-glass-segments"
+                      highlightClassName="bg-glass-highlight" value={preferences.graphicsAcceleration}
+                      options={acceleration.map(({ value, label, english }) => ({ value, label: t(label, english) }))}
+                      onValueChange={(graphicsAcceleration) => {
+                        if (graphicsAcceleration !== preferences.graphicsAcceleration) void saveImmediate({ graphicsAcceleration });
+                      }} />
+                  </div>
+                  <FieldDescription role="status"><GraphicsStatus setting={preferences.graphicsAcceleration} /></FieldDescription>
+                </Field>
+              </>}
             </CardContent>
           </Card>
           {status.platform === "macos" && <Card className="apple-pane apple-updates">

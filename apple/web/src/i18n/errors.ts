@@ -3,6 +3,7 @@ import { currentLanguage } from "./index"
 // The desktop bridge currently returns human-readable errors. Match the ones
 // owned by Lgclash without rewriting configuration, subscription, or log data.
 const nativeErrors: Record<string, string> = {
+  "该策略组不支持故障切换，请重新选择。": "This group does not support failover. Choose another group.",
   "配置目录不可用。": "The configuration folder is unavailable.",
   "代理提供器没有加载到可用节点。": "No usable nodes were loaded from the proxy providers.",
   "规则提供器为空或下载失败。": "The rule provider was empty or could not be downloaded.",

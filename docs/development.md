@@ -4,6 +4,8 @@
 
 ## 在 macOS 构建
 
+Android 与 macOS 的版本由仓库根目录统一维护。同步版本、生成两个安装包及发布流程见[统一发布说明](releases.md)。
+
 使用 mise 安装项目工具。Android SDK 需包含 Platform 37、Build Tools 37、Platform Tools 和 NDK 29.0.14206865。当前工作区已生成 Android 工程，原生代码位于 `src-tauri/gen/android/app/src/main`，请保留该目录。
 
 ```sh

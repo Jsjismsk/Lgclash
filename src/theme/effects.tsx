@@ -187,15 +187,18 @@ function cinematicSettings(name: Effect): Props {
   }
 }
 
-export function EffectScene({ name, dark, colors, full, thumbnail, cinematic, onError }: {
+export function EffectScene({ name, dark, colors, full, thumbnail, cinematic, maxDevicePixelRatio, onError }: {
   name: Effect; dark: boolean; colors: string[]; full?: boolean; thumbnail?: boolean;
-  cinematic?: boolean; onError?: () => void;
+  cinematic?: boolean; maxDevicePixelRatio?: number; onError?: () => void;
 }) {
   const Scene = scenes[name];
   const props = useMemo(() => {
     const base = sceneProps(name, dark, colors);
-    if (!full && !thumbnail) return base;
-    const ratio = thumbnail ? 1 : renderRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, 2);
+    if (!full && !thumbnail && maxDevicePixelRatio === undefined) return base;
+    const original = Number(base.maxDevicePixelRatio ?? base.pixelRatio ?? base.dpr ?? window.devicePixelRatio);
+    const ceiling = full ? window.devicePixelRatio : original;
+    const ratio = thumbnail ? 1 : renderRatio(window.innerWidth, window.innerHeight,
+      Math.min(ceiling, maxDevicePixelRatio ?? ceiling), 2);
     if ("maxDevicePixelRatio" in base) base.maxDevicePixelRatio = ratio;
     else if ("pixelRatio" in base) base.pixelRatio = ratio;
     else base.dpr = ratio;
@@ -210,7 +213,7 @@ export function EffectScene({ name, dark, colors, full, thumbnail, cinematic, on
       return { ...base, ...cinematicSettings(name) };
     }
     return full ? { ...base, ...sharpSettings(name) } : base;
-  }, [name, dark, colors, full, thumbnail, cinematic]);
+  }, [name, dark, colors, full, thumbnail, cinematic, maxDevicePixelRatio]);
   return name === "AeroShards" || name === "ShapeWaves" || name === "LiquidEther"
     ? <Scene {...props} onError={onError} />
     : <Scene {...props} />;

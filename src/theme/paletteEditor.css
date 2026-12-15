@@ -25,7 +25,7 @@
   background-color: transparent;
   transition: none;
   cursor: grab;
-  touch-action: pan-y;
+  touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
@@ -55,7 +55,7 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .palette .swatches:has([data-moving]) .color-swatch:not([data-moving]) {
-    transition: transform 140ms ease-out;
+    transition: transform 115ms ease-out;
   }
 }
 

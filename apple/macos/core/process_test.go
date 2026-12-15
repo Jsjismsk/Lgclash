@@ -72,7 +72,8 @@ func TestMihomoProcessForwarding(t *testing.T) {
 	secret := strings.Repeat("a", 40)
 	command := func() *exec.Cmd {
 		cmd := exec.CommandContext(ctx, bin, "-home", home, "-port", port)
-		cmd.Env = append(os.Environ(), "LGCLASH_CONTROLLER_SECRET="+secret, "LGCLASH_SELECTION_FILE="+selections)
+		cmd.Env = append(os.Environ(), "LGCLASH_CONTROLLER_SECRET="+secret, "LGCLASH_SELECTION_FILE="+selections,
+			"LGCLASH_FAILOVER_GROUP=removed-group")
 		cmd.Stdin = bytes.NewReader(profile)
 		return cmd
 	}
@@ -101,12 +102,17 @@ func TestMihomoProcessForwarding(t *testing.T) {
 	if ready.Kind != "ready" || ready.TUN || ready.Version != "v1.19.35" {
 		t.Fatalf("unexpected core handshake: %+v", ready)
 	}
+	switched := make(chan event, 1)
 	go func() {
 		for scan.Scan() {
+			var notice event
+			if json.Unmarshal(scan.Bytes(), &notice) == nil && notice.Kind == "failover" {
+				switched <- notice
+			}
 		}
 	}()
 	control := "http://127.0.0.1:" + strconv.Itoa(ready.Port)
-	api := func(method, path, body string, auth bool, want int) {
+	api := func(method, path, body string, auth bool, want int) []byte {
 		req, err := http.NewRequestWithContext(ctx, method, control+path, strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
@@ -123,6 +129,11 @@ func TestMihomoProcessForwarding(t *testing.T) {
 		if res.StatusCode != want {
 			t.Fatalf("%s %s got %d", method, path, res.StatusCode)
 		}
+		result, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
 	}
 	check := func(want string) {
 		for _, kind := range []string{"http", "socks5"} {
@@ -143,6 +154,54 @@ func TestMihomoProcessForwarding(t *testing.T) {
 	api("GET", "/rules", "", true, 200)
 	api("GET", "/connections", "", true, 200)
 	check("relay")
+	api("PUT", "/failover", `{"group":"PROXY"}`, false, 401)
+	api("PUT", "/failover", `{"group":"removed-group"}`, true, 400)
+	api("PUT", "/failover", `{"group":"PROXY"}`, true, 204)
+	api("PUT", "/proxies/PROXY", `{"name":"broken"}`, true, 204)
+	// Swift alone persists explicit selections. Runtime recovery must leave
+	// that file unchanged, including after the live selector reports success.
+	pinned := []byte(`{"PROXY":"broken"}`)
+	if err := os.WriteFile(selections, pinned, 0600); err != nil {
+		t.Fatal(err)
+	}
+	endpoint := &url.URL{Scheme: "http", Host: net.JoinHostPort("127.0.0.1", port)}
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(endpoint), DisableKeepAlives: true}, Timeout: 3 * time.Second}
+	results := make(chan string, 3)
+	for range 3 {
+		go func() {
+			resp, err := client.Get(origin.URL)
+			if err != nil {
+				results <- ""
+				return
+			}
+			defer resp.Body.Close()
+			body, _ := io.ReadAll(resp.Body)
+			results <- string(body)
+		}()
+	}
+	for range 3 {
+		if body := <-results; body != "relay" {
+			t.Fatalf("expected recovery via relay, got %q", body)
+		}
+	}
+	select {
+	case notice := <-switched:
+		if !strings.Contains(notice.Message, "working") || notice.Level != "info" {
+			t.Fatal(notice)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("no recovery event")
+	}
+	var live struct {
+		Proxies map[string]struct{ Now string }
+	}
+	if json.Unmarshal(api("GET", "/proxies", "", true, 200), &live) != nil || live.Proxies["PROXY"].Now != "working" {
+		t.Fatal("recovered selection missing from API")
+	}
+	if saved, err := os.ReadFile(selections); err != nil || !bytes.Equal(saved, pinned) {
+		t.Fatal("recovery overwrote manual choice")
+	}
+	api("PUT", "/failover", `{"group":""}`, true, 204)
 	api("PATCH", "/configs", `{"mode":"direct"}`, true, 204)
 	check("direct")
 	api("PATCH", "/configs", `{"mode":"global"}`, true, 204)

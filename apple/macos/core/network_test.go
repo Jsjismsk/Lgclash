@@ -166,7 +166,7 @@ func TestMihomoOfflineDelay(t *testing.T) {
 	setField(root, "proxy-providers", map[string]any{"remote": map[string]any{"type": "http", "url": "https://unused.invalid/nodes"}})
 	applyFixture(t, root)
 	secret := strings.Repeat("a", 32)
-	port, closeController, err := startController(secret)
+	port, closeController, err := startController(secret, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestMihomoOfflineDelay(t *testing.T) {
 func TestMihomoAutomaticSelection(t *testing.T) {
 	root := mihomoFixture(t)
 	applyFixture(t, root)
-	if !selectReachable(t.Context(), planRoutes(root, ""), "http://127.0.0.1/generate_204") {
+	if !selectReachable(t.Context(), planRoutes(root, ""), tunnel.Proxies(), "http://127.0.0.1/generate_204") {
 		t.Fatal("no available node")
 	}
 	data, err := json.Marshal(tunnel.Proxies()["Route"])

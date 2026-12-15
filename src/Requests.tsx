@@ -1,6 +1,6 @@
 import { t } from "@/locale";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, AppWindow, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
+import { Activity, ArrowDownWideNarrow, ArrowUpNarrowWide, AppWindow, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
 import { DnsCacheButton } from "@/DnsCacheButton";
 import { DetailHeader } from "@/Detail";
 import { android, type RequestKind } from "@/proxy";
@@ -17,6 +17,8 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { compareTraffic, trafficValue, type TrafficOrder } from "@/connectionRates";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ClearableInput } from "@/SettingControls";
 import { Item } from "@/components/ui/item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -222,9 +224,25 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
   );
 }
 
-const Row = memo(function Row({ item, dns, open, rowHeight }: {
+const sortOptions = {
+  start: ["开始时间", "Start time"],
+  total: ["总流量", "Total traffic"],
+  download: ["下载量", "Downloaded"],
+  upload: ["上传量", "Uploaded"],
+  downloadRate: ["下载速度", "Download speed"],
+  uploadRate: ["上传速度", "Upload speed"],
+} satisfies Record<TrafficOrder, [string, string]>;
+
+function metric(row: RequestEntry, order: TrafficOrder) {
+  return trafficValue(row, row.sample, order, row.time);
+}
+
+const Row = memo(function Row({ item, dns, open, rowHeight, order }: {
+  order: TrafficOrder;
   item: RequestEntry; dns: boolean; open: (item: RequestEntry) => void; rowHeight: number;
 }) {
+  const value = metric(item, order);
+  const speed = order === "uploadRate" || order === "downloadRate";
   const result = state(item);
   const failed = dns ? result !== "NOERROR" : result === "failed" || result === "rejected";
   const ipv6Host = item.host.includes(":");
@@ -244,7 +262,8 @@ const Row = memo(function Row({ item, dns, open, rowHeight }: {
         <span className="request-host truncate">{host}
           {!!port && <span className="text-muted font-normal">:{port}</span>}
         </span>
-        <time>{clock.format(item.time)}</time>
+        {dns || order === "start" ? <time>{clock.format(item.time)}</time> :
+          <span className="request-metric">{Number.isFinite(value) ? bytes(Math.round(value)) + (speed ? "/s" : "") : "—"}</span>}
         <span className="request-origin">
           <span className="truncate">{ownerName(item)}</span>
           <span className="request-protocol">{dns ? item.queryType : item.network}</span>
@@ -259,7 +278,8 @@ const Row = memo(function Row({ item, dns, open, rowHeight }: {
 });
 
 // Keep the toolbar still and limit updates to one viewport plus a few rows.
-function LogList({ rows, dns, open, hold }: {
+function LogList({ rows, dns, open, hold, order }: {
+  order: TrafficOrder;
   rows: RequestEntry[];
   dns: boolean;
   open: (item: RequestEntry) => void;
@@ -288,7 +308,7 @@ function LogList({ rows, dns, open, hold }: {
         setStart(Math.max(0, Math.floor(top / rowHeight) - 4));
       }}>
       <div style={{ paddingTop: start * rowHeight, paddingBottom: (rows.length - end) * rowHeight }}>
-        {rows.slice(start, end).map(item => <Row key={item.id} item={item} dns={dns} open={open} rowHeight={rowHeight} />)}
+        {rows.slice(start, end).map(item => <Row key={item.id} item={item} dns={dns} order={order} open={open} rowHeight={rowHeight} />)}
       </div>
     </div>
   );
@@ -297,6 +317,9 @@ function LogList({ rows, dns, open, hold }: {
 export function Requests({ back }: { back: () => void }) {
   const [kind, setKind] = useState<RequestKind>("normal");
   const [query, setQuery] = useState("");
+  const [order, setOrder] = useState<TrafficOrder>("start");
+  const [descending, setDescending] = useState(true);
+  const [sorting, setSorting] = useState(false);
   const [paused, setPaused] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [position, setPosition] = useState(0);
@@ -322,7 +345,11 @@ export function Requests({ back }: { back: () => void }) {
     }
   }, [snapshot?.running, items, detail]);
   const search = query.trim().toLowerCase();
-  const rows = useMemo(() => search ? items.filter(row => matches(row, search)) : items, [items, search]);
+  const rows = useMemo(() => {
+    const filtered = search ? items.filter(row => matches(row, search)) : items;
+    if (dns || (order === "start" && descending)) return filtered;
+    return [...filtered].sort((a, b) => compareTraffic(metric(a, order), metric(b, order), descending));
+  }, [items, search, dns, order, descending]);
   const dismiss = useCallback(() => {
     setConfirm(false);
     setDetail(undefined);
@@ -367,7 +394,7 @@ export function Requests({ back }: { back: () => void }) {
 
   return (
     <section className="page requests settings-ui" data-stagger="">
-      <DetailHeader title={t("请求", "Requests")} back={detail || confirm ? dismiss : back}>
+      <DetailHeader title={t("请求", "Requests")} back={sorting ? () => setSorting(false) : detail || confirm ? dismiss : back}>
         <HeaderButtonGroup aria-label={t("记录操作", "Log actions")}>
           <GlassButtonGroupItem aria-label={action} disabled={!snapshot?.running || clearing}
             onClick={() => paused ? follow() : setPaused(true)}>
@@ -405,10 +432,27 @@ export function Requests({ back }: { back: () => void }) {
                 </Button>
                   : <span>{search ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
               </div>
+              {!dns && <div className="flex items-center gap-1">
+                <Select open={sorting} onOpenChange={setSorting} value={order} onValueChange={value => {
+                  if (Object.prototype.hasOwnProperty.call(sortOptions, value)) { setOrder(value as TrafficOrder); top(); }
+                }}>
+                  <SelectTrigger size="sm" aria-label={t("连接排序", "Sort connections")}><SelectValue /></SelectTrigger>
+                  <SelectContent className="settings-popup" position="popper" align="end" collisionPadding={12}>
+                    <SelectGroup>
+                      {Object.entries(sortOptions).map(([key, label]) =>
+                        <SelectItem key={key} value={key}>{t(...label)}</SelectItem>)}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+                <Button type="button" size="icon" variant="ghost" onClick={() => { setDescending(!descending); top(); }}
+                  aria-label={descending ? t("切换到升序", "Sort ascending") : t("切换到降序", "Sort descending")}>
+                  {descending ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
+                </Button>
+              </div>}
               {dns && <DnsCacheButton compact disabled={!ready || !snapshot?.running || clearing} />}
             </div>
             {rows.length ? (
-              <LogList key={position} rows={rows} dns={dns} open={setDetail} hold={setBrowsing} />
+              <LogList key={position} order={order} rows={rows} dns={dns} open={setDetail} hold={setBrowsing} />
             ) : (
               <Empty className="request-empty">
                 <EmptyHeader>

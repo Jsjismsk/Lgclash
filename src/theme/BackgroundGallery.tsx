@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/locale";
 import { Animated, preloadAnimatedThumbnail, Still } from "./Background";
 import { backgroundName, effects, type Background, type Effect } from "./catalog";
+import type { RenderingMode } from "./graphics";
 import { PreviewRenderer } from "./previewRenderer";
 
 const tiles: Background[] = ["photo", "solid", ...effects];
@@ -200,14 +201,15 @@ const Thumbnail = memo(function Thumbnail({ name, renderer, theme }: { name: Eff
 
 // Moving a slider or opening a picker should not rerender all 69 buttons.
 export const BackgroundGallery = memo(function BackgroundGallery({
-  selected, colors, dark, full, animate, photo, pending, onChoose,
+  selected, colors, dark, full, animate, graphics, photo, pending, onChoose,
 }: Omit<Theme, "key"> & {
-  selected: Background; photo?: string; pending: boolean; onChoose: (name: Background) => void;
+  graphics: RenderingMode; selected: Background; photo?: string; pending: boolean; onChoose: (name: Background) => void;
 }) {
   const [renderer] = useState(() => new PreviewRenderer());
   const theme = useMemo(() => ({
     colors, dark, full, animate, key: JSON.stringify([colors, dark, full, animate]),
   }), [colors, dark, full, animate]);
+  const stillTheme = useMemo(() => ({ ...theme, key: theme.key + ":still", animate: false }), [theme]);
   const gallery = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = gallery.current;
@@ -231,7 +233,9 @@ export const BackgroundGallery = memo(function BackgroundGallery({
           aria-label={label} onClick={() => onChoose(name)}>
           {name === "photo"
             ? photo ? <div className="wallpaper-art"><img src={photo} alt="" /></div> : <ImagePlus size={22} aria-hidden />
-            : name !== "solid" && <Thumbnail name={name} theme={theme} renderer={renderer} />}
+            : name !== "solid" && (graphics === "static"
+              ? <div className="wallpaper-art" aria-hidden data-glass-skip=""><Still name={name} colors={colors} dark={dark} /></div>
+              : <Thumbnail name={name} theme={graphics === "balanced" && name !== selected ? stillTheme : theme} renderer={renderer} />)}
           <Badge variant="outline" className="tile-caption" aria-hidden>
             {animate ? <>
               <span className="invisible">{label}</span>

@@ -1,24 +1,41 @@
-# Android 和 macOS 的发布管理
+# Lgclash 统一发布
 
-建议继续使用 [Jsjismsk/Lgclash](https://github.com/Jsjismsk/Lgclash) 的一个仓库和一个 `main`。Android 与 macOS 各自升级版本、构建、签名和发布。双方继续共用 Mihomo 模块版本、配置处理代码、地理数据、图标和主题素材。
+自 v0.1.43 起，[Jsjismsk/Lgclash](https://github.com/Jsjismsk/Lgclash) 在同一个仓库、同一个 `main` 分支管理各平台代码。沿用 Android 的 `vX.Y.Z` 版本序列，每个版本只有一个 Git 标签和一个 GitHub Release。Android ARM64 与 macOS 通用版同时上线，使用各自的签名。iOS 工程同步版本号，真机发布仍需要独立的 Apple 签名和 Network Extension 配置。
 
-| 平台 | 代码与构建入口 | Git 标签 | GitHub Release 产物 |
-| --- | --- | --- | --- |
-| Android | 根目录的 `src/`、`src-tauri/`，执行 `pnpm android:release` | 沿用 `v0.1.x` | `Lgclash-v0.1.x-android-arm64-v8a.apk`、SHA-256 和声明文件 |
-| macOS | `apple/web/`、`apple/macos/`，执行 `./apple/scripts/build-mac.sh` | `macos-vX.Y.Z`，例如 `macos-v0.8.0` | `Lgclash-0.8.0-macOS-universal.dmg`、SHA-256 |
+## 版本与构建
 
-Android 版本号在根目录的 `package.json` 和相应的 Tauri 配置中维护。macOS 包版本取自 `apple/web/package.json`。两端可使用短期任务分支，通过 PR 合入同一条 `main`。平台标签打在实际构建安装包的提交上。发布页标题带上平台名，README 可为 Android 和 macOS 各放一个下载入口。
+在仓库根目录执行。版本以根目录 `package.json` 为准。以下以已经发布的版本为例，下一次请使用新的版本号。
 
-## 保护 Android 自动更新
+```sh
+pnpm version:sync 0.1.43
+pnpm version:check
+```
 
-现有 Android 客户端读取 [GitHub 的 Latest Release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)。客户端按 `v<版本>` 解析标签，并寻找固定命名的 APK。让只带 DMG 的发布成为 Latest 会中断这些客户端的自动更新。 [Android 更新器](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/AndroidUpdates.kt)
+同步脚本同时更新 Tauri、Cargo、Apple Web 和 iOS 工程。Apple 的构建号沿用 Android 的整数版本码，计算规则是主版本号乘 1000000 加次版本号乘 1000 再加补丁号。v0.1.43 对应 1043。macOS 的显示版本和更新比较使用三段版本号。
 
-从 macOS v0.8.0 起，[Mac 更新器](../apple/macos/MacUpdates.swift) 分页读取 GitHub Releases，按主、次、补丁版本号选择最高的 `macos-vX.Y.Z` 正式版。安装包必须使用表中的通用版命名，且 GitHub 资产需要提供文件大小与 `sha256:` 摘要。草稿和预发布版本不会触发自动下载。
+按 [Android 构建说明](development.md) 和 [Apple 构建说明](../apple/README.md) 准备工具、依赖和签名。在完成测试并提交源码后，从干净的工作目录构建。
 
-发布 macOS 正式版时显式使用 `gh release create --latest=false`。发布后检查 `/releases/latest` 仍返回带 APK 的 Android 版本，再核对 macOS 资产的 SHA-256 与本地 DMG 一致。 [GitHub CLI release create](https://cli.github.com/manual/gh_release_create)
+```sh
+pnpm test:core
+./apple/scripts/test-mac.sh
+pnpm release:build
+```
 
-## 自动化与签名
+默认 macOS 包使用本地签名，发布说明需标明未公证。配置好 `APPLE_SIGN_IDENTITY` 与 `APPLE_NOTARY_PROFILE` 后可用 `pnpm release:build --distribution` 验证 Developer ID 签名和 Apple 公证。Android 沿用原发布密钥。
 
-需要自动化时，可拆成 Android 和 macOS 两套工作流。PR 检查按平台目录及各自使用的共享目录触发。正式构建按标签 `v*` 和 `macos-v*` 分别触发。GitHub Actions 对标签推送不评估路径过滤。每条工作流使用各平台的构建工具、签名凭据和发布产物。 [GitHub Actions 触发规则](https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#onpushpull_requestpull_request_targetpathspaths-ignore)
+两个平台构建成功后，产物集中到 `artifacts/vX.Y.Z/`。目录包含 APK、DMG、各自的 SHA-256 文件及两份第三方声明。不要提交安装包、签名密钥或构建缓存。
 
-测试版使用本地临时签名时，在发布说明中明确标注未经 Apple 公证。使用 Developer ID 分发时，设置 `APPLE_SIGN_IDENTITY` 和 `APPLE_NOTARY_PROFILE` 后运行 `./apple/scripts/build-mac.sh --distribution`。只有签名、公证、装订和 Gatekeeper 评估全部通过后才导出新 DMG。请核对本次构建的版本和 SHA-256，再上传对应产物。[Apple 的 macOS 分发说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
+## 发布
+
+确认测试通过，将对应提交推送至 main，并在该提交上创建和推送唯一标签。下列命令使用已经准备好的发布说明文件。
+
+```sh
+tag="v$(node -p 'require("./package.json").version')"
+git tag -a "$tag" -m "Lgclash $tag · Android & macOS"
+git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
+pnpm release:publish /path/to/release-notes.md
+```
+
+发布命令先核对构建提交、远端标签和两个安装包的校验和，上传至同一草稿，核对全部资产的 GitHub 摘要后再发布为 Latest。上传中断时先检查 GitHub 草稿，不要再单独创建平台发布。
+
+[Android 更新器](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/AndroidUpdates.kt) 从 Latest 选取 `Lgclash-vX.Y.Z-android-arm64-v8a.apk`。[Mac 更新器](../apple/macos/MacUpdates.swift) 从统一标签中选取 `Lgclash-X.Y.Z-macOS-universal.dmg`。请保留文件名格式。macOS v0.9.1 和更早版本只识别旧的 `macos-v` 标签，用户需手动安装一次统一版。历史标签及发布保留。

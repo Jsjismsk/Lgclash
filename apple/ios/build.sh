@@ -20,6 +20,7 @@ if [[ "$mode" == archive && -z "${DEVELOPMENT_TEAM:-}" ]]; then
   exit 1
 fi
 
+node "$root/scripts/version.mjs" --check
 pnpm --dir "$root/apple/web" install --frozen-lockfile
 pnpm --dir "$root/apple/web" build
 "$project/build-core.sh"
@@ -49,7 +50,7 @@ if [[ "$mode" == project ]]; then
   printf 'Xcode project: %s/LGClash.xcodeproj\n' "$project"
   exit 0
 fi
-version="$(node -p 'require("../web/package.json").version')"
+version="$(node -p 'require("../../package.json").version')"
 bundle_id="${IOS_BUNDLE_ID:-com.liquidglassproxy.apple.ios}"
 app_group="${IOS_APP_GROUP:-group.$bundle_id}"
 arguments=(-project LGClash.xcodeproj -scheme Lgclash -derivedDataPath "$output/DerivedData"

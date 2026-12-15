@@ -39,6 +39,10 @@ class MainActivity : TauriActivity() {
     else -> systemDark(config)
   }
 
+  // An attached WebView reports its real window state, unlike a manifest flag.
+  internal val graphicsAccelerated: Boolean?
+    get() = appView?.takeIf { it.isAttachedToWindow }?.isHardwareAccelerated
+
   // Keep Android's configuration tied to the device. A local preference only
   // repaints the existing window and must not recreate the Tauri activity.
   internal fun setAppearance(mode: String): Boolean {

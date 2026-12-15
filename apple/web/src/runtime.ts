@@ -1,7 +1,8 @@
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
-import appPackage from "../package.json"
+import appPackage from "../../../package.json"
 import { profileValues } from "@/subscription"
 import type { BackgroundID } from "@/effects/backgrounds"
+import type { GraphicsAcceleration } from "@/effects/graphics"
 import { translateCurrent, type Language } from "@/i18n"
 import { localizeError } from "@/i18n/errors"
 import { defaultCursorEffect, type CursorEffect } from "@/effects/cursors/catalog"
@@ -29,6 +30,7 @@ export interface RuntimeStatus {
 }
 
 export interface Profile {
+  failoverGroup?: string
   id: string
   name: string
   source?: string
@@ -56,6 +58,7 @@ export interface Preferences {
   tun: boolean
   localOnlyConfirmed?: boolean
   appearance: "system" | "light" | "dark"
+  graphicsAcceleration: GraphicsAcceleration
   language: Language
   font: AppFont
   background: BackgroundID
@@ -129,6 +132,7 @@ export const defaultPreferences: Preferences = {
   systemProxy: false,
   tun: false,
   appearance: "system",
+  graphicsAcceleration: "auto",
   language: "zh-CN",
   font: "system",
   background: "SoftAurora",
@@ -299,10 +303,11 @@ export const runtime = {
   manageTunService: (remove: boolean): Promise<RuntimeStatus> =>
     invoke(remove ? "removeTunService" : "installTunService"),
   openTunSettings: (): Promise<void> => invoke("openTunSettings"),
-  start: (config: string, preferences: Preferences, profileId: string): Promise<RuntimeStatus> =>
+  start: (config: string, preferences: Preferences, profileId: string, failoverGroup?: string): Promise<RuntimeStatus> =>
     invoke("start", {
       config,
       profileId,
+      ...(failoverGroup ? { failoverGroup } : {}),
       mode: preferences.mode,
       mixedPort: preferences.mixedPort,
       systemProxy: preferences.systemProxy,
@@ -312,6 +317,7 @@ export const runtime = {
   setMode: (mode: Mode): Promise<void> => invoke("setMode", { mode }),
   setSystemProxy: (enabled: boolean): Promise<void> => invoke("setSystemProxy", { enabled }),
   proxies: (): Promise<{ proxies: Record<string, ProxyEntry> }> => invoke("proxies"),
+  setFailoverGroup: (group: string): Promise<void> => invoke("setFailoverGroup", { group }),
   selectProxy: (group: string, name: string): Promise<void> => invoke("selectProxy", { group, name }),
   testProxy: (name: string, profileId?: string): Promise<{ delay: number }> =>
     invoke("testProxy", profileId ? { name, profileId } : { name }),

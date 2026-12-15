@@ -2,6 +2,7 @@ import { Component, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { bindPersistentLayer } from "@ui-sdk/core"
 import { normalizeCursorEffect } from "./catalog"
+import { useVisualEffects } from "../library/preferences"
 import Crosshair from "./vendor/Crosshair"
 import GlowCursor from "./vendor/GlowCursor"
 import Ribbons from "./vendor/Ribbons"
@@ -54,8 +55,37 @@ class CursorBoundary extends Component {
   }
 }
 
+// Ribbons deliberately hides the native pointer. Keep a short, event-driven
+// trail when the full-screen WebGL surface is disabled or unavailable.
+function SimpleTrail({ color }) {
+  const path = useRef(null)
+  useEffect(() => {
+    let points = []
+    let frame = 0
+    function paint(now) {
+      points = points.filter((point) => now - point.time < 100)
+      path.current?.setAttribute("points", points.map((point) => point.xy).join(" "))
+      frame = points.length ? requestAnimationFrame(paint) : 0
+    }
+    function move(event) {
+      points.push({ xy: `${event.clientX},${event.clientY}`, time: performance.now() })
+      if (!frame) frame = requestAnimationFrame(paint)
+    }
+    window.addEventListener("pointermove", move, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener("pointermove", move)
+    }
+  }, [])
+  return <svg width="100%" height="100%">
+    <polyline ref={path} stroke={color} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+  </svg>
+}
+
 export function CursorLayer({ effect, dark, colors }) {
   const selected = normalizeCursorEffect(effect)
+  const { graphics } = useVisualEffects()
+  const idleGlow = selected === "glow" && graphics === "static"
   const layer = useRef(null)
   const [primary, , , light, cool, , deep] = paletteRoles(colors)
   const tint = blendColor(primary, light, 0.28)
@@ -73,7 +103,7 @@ export function CursorLayer({ effect, dark, colors }) {
       if (node.isConnected) node.hidePopover?.()
       release()
     }
-  }, [selected, hasPointer, reduced])
+  }, [selected, hasPointer, reduced, idleGlow])
 
   useLayoutEffect(() => {
     // A custom CSS cursor stays above popovers and retains an exact hotspot.
@@ -108,13 +138,14 @@ export function CursorLayer({ effect, dark, colors }) {
     }
   }, [])
 
-  if (!hasPointer || selected === "glass" || (reduced && selected === "glow")) return null
+  if (!hasPointer || selected === "glass" || idleGlow || (reduced && selected === "glow")) return null
 
   const lilac = readableColor(primary, dark)
   const aqua = readableColor(cool, dark)
   const effects = {
     glow: <GlowCursor color={lilac} secondaryColor={aqua} glow={0.78} trailWidth={2} intensity={0.85} clickBurst={false} theme={dark ? "dark" : "light"} />,
-    ribbons: <Ribbons colors={[lilac, aqua]} thickness={9} length={reduced ? 0.45 : 0.8} softness={0.22}
+    ribbons: graphics === "static" ? <SimpleTrail color={lilac} /> : <Ribbons dpr={graphics === "balanced" ? 1 : undefined}
+      colors={[lilac, aqua]} thickness={9} length={reduced ? 0.45 : 0.8} softness={0.22}
       stiffness={0.92} bounce={0} spread={reduced ? 0 : 5} opacity={0.88} fade />,
     target: <TargetCursor portalContainer={layer} cursorColor={lilac} cursorColorOnTarget={aqua} targetSelector={hoverTargets} blendMode="normal"
       dotSize={0} cornerSize={11} padding={5} size={25} spinDuration={0} thickness={1.7} parallaxOn={false} matchRadius={false}

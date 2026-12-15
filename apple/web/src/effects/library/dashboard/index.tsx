@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
+import { useVisualEffects } from "../preferences"
 import { isHex } from "@/effects/palette/theme"
 import { cn } from "@/lib/utils"
 import AnimatedContent from "./upstream/AnimatedContent"
@@ -158,7 +159,8 @@ function EffectSurface({ effect, color, dark, children }: Omit<DashboardEffectPr
 
 export function DashboardEffect({ effect, color, dark, className, children }: DashboardEffectProps) {
   const reduced = useReducedMotion()
-  const selected = reduced ? "none" : normalizeDashboardEffect(effect)
+  const { graphics } = useVisualEffects()
+  const selected = reduced || (graphics === "static" && effect === "electric-border") ? "none" : normalizeDashboardEffect(effect)
   if (selected === "none" && !className) return children
 
   return (

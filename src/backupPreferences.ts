@@ -2,6 +2,7 @@ import { intervals } from "@/proxy";
 import { language } from "@/locale";
 import { effects } from "@/theme/catalog";
 import { fontScale as scale, isFontScale, isTypeface } from "@/theme/fonts";
+import { normalizeGraphicsAcceleration } from "@/theme/graphics";
 import { isHex } from "@/theme/palette";
 import { defaultGlassTransparency, isGlassTransparency } from "@/theme/glass";
 
@@ -23,6 +24,7 @@ export function parsePreferences(json: string) {
   // Backups from before 0.1.21 lack typography fields.
   const { mode, colors, background, intensity, font = "system", fontScale = scale.initial } = appearance;
   const { glassTransparency = defaultGlassTransparency } = appearance;
+  const graphicsAcceleration = normalizeGraphicsAcceleration(appearance.graphicsAcceleration);
   const toggle = (value: unknown) => value === "on" || value === "off";
   if (!toggle(traffic) || !toggle(motion) || !intervals.some(item => item.value === interval)
     || !["system", "zh", "en"].includes(language) || !["system", "light", "dark"].includes(mode)
@@ -33,7 +35,7 @@ export function parsePreferences(json: string) {
     || !Number.isFinite(intensity) || intensity < 10 || intensity > 100
     || typeof appearance.motion !== "boolean") throw new Error("invalid backup settings");
   return {
-    appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, motion: appearance.motion }),
+    appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
     traffic, interval, language, motion,
   } satisfies Record<string, string>;
 }

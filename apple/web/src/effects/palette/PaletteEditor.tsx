@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Minus, Paintbrush, Plus, RotateCcw } from "lucide-react"
-import { useRef, useState, type PointerEvent } from "react"
+import { useLayoutEffect, useState } from "react"
 import { ColorPicker, ColorPickerArea, ColorPickerAreaThumb, ColorPickerSlider, ColorPickerSliderThumb } from "@ui-sdk/react/color-picker"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -12,6 +12,8 @@ import { AnimatedTitle } from "@/effects/library/text-micro"
 import { useI18n } from "@/i18n"
 import { ViewGlassField } from "@/views/common"
 import { defaultColors, isHex, maxColors } from "./theme"
+import { Swatches } from "./Swatches"
+import { reorder } from "./reorder"
 import "./palette.css"
 
 function ColorEditor({ color, disabled, label, onApply }: {
@@ -56,32 +58,32 @@ function ColorEditor({ color, disabled, label, onApply }: {
   )
 }
 
-export function PaletteEditor({ colors, disabled, onChange }: {
+export function PaletteEditor({ colors: saved, disabled, onChange }: {
   colors: string[]; disabled: boolean; onChange: (colors: string[]) => void
 }) {
   const { t } = useI18n()
   const reduced = useReducedMotion()
   const [index, setIndex] = useState(0)
+  const [pendingMove, setPendingMove] = useState<{ colors: string[]; original: string[]; index: number }>()
+  const colors = disabled && pendingMove ? pendingMove.colors : saved
   const active = Math.min(index, colors.length - 1)
   const color = colors[active]
-  const dragStart = useRef<{ index: number; x: number; id: number } | undefined>(undefined)
-  const [dragTarget, setDragTarget] = useState<number>()
-  const dragged = useRef(false)
+
+  // Keep the swatches in place during the native save. Restore the previous
+  // selection if the parent rejected the new palette.
+  useLayoutEffect(() => {
+    if (!pendingMove || disabled) return
+    if (saved === pendingMove.original) setIndex(pendingMove.index)
+    setPendingMove(undefined)
+  }, [pendingMove, disabled, saved])
 
   function move(from: number, to: number) {
-    if (disabled || from === to || to < 0 || to >= colors.length) return
-    const reordered = [...colors]
-    reordered.splice(to, 0, ...reordered.splice(from, 1))
+    if (disabled) return
+    const ordered = reorder(colors, from, to)
+    if (ordered === colors) return
+    setPendingMove({ colors: ordered, original: colors, index: active })
     setIndex(to)
-    onChange(reordered)
-  }
-
-  function finishDrag(event: PointerEvent<HTMLDivElement>) {
-    const drag = dragStart.current
-    if (!drag || drag.id !== event.pointerId) return
-    if (dragged.current && dragTarget !== undefined) move(drag.index, dragTarget)
-    dragStart.current = undefined
-    setDragTarget(undefined)
+    onChange(ordered)
   }
 
   return (
@@ -95,37 +97,7 @@ export function PaletteEditor({ colors, disabled, onChange }: {
       </CardHeader>
       <CardContent className="palette-content">
         <div className="palette-swatches-row">
-          <div className="palette-swatches" role="group" aria-label={t("调色板", "Palette")}
-            onPointerMove={(event) => {
-              const drag = dragStart.current
-              if (!drag || drag.id !== event.pointerId || Math.abs(event.clientX - drag.x) < 4 && !dragged.current) return
-              dragged.current = true
-              const swatch = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-swatch-index]")
-              const target = Number(swatch?.dataset.swatchIndex)
-              if (Number.isInteger(target)) setDragTarget(target)
-            }}
-            onPointerUp={finishDrag}
-            onPointerCancel={() => { dragStart.current = undefined; setDragTarget(undefined) }}>
-            {colors.map((swatch, position) => (
-              <button type="button" className="palette-swatch" key={position} disabled={disabled} data-swatch-index={position}
-                data-drop-target={dragTarget === position || undefined} title={swatch.toUpperCase()}
-                aria-pressed={active === position}
-                aria-label={position === 0 ? t(`主色 ${swatch}`, `Primary color ${swatch}`) : t(`第 ${position + 1} 种颜色 ${swatch}`, `Color ${position + 1} ${swatch}`)}
-                style={{ "--swatch": swatch } as React.CSSProperties}
-                onPointerDown={(event) => {
-                  if (event.button !== 0) return
-                  dragStart.current = { index: position, x: event.clientX, id: event.pointerId }
-                  dragged.current = false
-                  event.currentTarget.setPointerCapture(event.pointerId)
-                }}
-                onClick={(event) => { if (event.detail === 0 || !dragged.current) setIndex(position) }}
-                onKeyDown={(event) => {
-                  if (!event.altKey || event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
-                  event.preventDefault()
-                  move(position, position + (event.key === "ArrowLeft" ? -1 : 1))
-                }} />
-            ))}
-          </div>
+          <Swatches colors={colors} active={active} disabled={disabled} select={setIndex} move={move} />
           <ClickSpark className="palette-action-effect" style={{ width: "fit-content", height: "auto" }}
             sparkColor={color} sparkRadius={16} sparkSize={7} sparkCount={7} duration={400}
             disabled={disabled || reduced}>

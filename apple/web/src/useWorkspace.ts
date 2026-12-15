@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { effectiveContent, type ProfileOverrides } from "@/profileOverrides"
-import { sweepAction, warmActionSweep } from "@/effects/actionSweep"
+import { sweepAction } from "@/effects/actionSweep"
+import { normalizeGraphicsAcceleration } from "@/effects/graphics"
 import { normalizeColors } from "@/effects/palette/theme"
 import { normalizeCursorEffect } from "@/effects/cursors/catalog"
 import { normalizeFont } from "@/fonts"
@@ -26,8 +27,6 @@ export function useWorkspace() {
   const transaction = useRef(false)
   const statusEpoch = useRef(0)
 
-  useEffect(warmActionSweep, [])
-
   useEffect(() => {
     let active = true
     let timer = 0
@@ -39,7 +38,12 @@ export function useWorkspace() {
       if (document.visibilityState === "visible" && !transaction.current) {
         try {
           const snapshot = await runtime.status()
-          if (active && call === revision && epoch === statusEpoch.current && !transaction.current) setStatus(snapshot)
+          if (active && call === revision && epoch === statusEpoch.current && !transaction.current) {
+            // An unchanged poll shouldn't wake every animation and control in the workspace.
+            const keys = Object.keys(snapshot) as (keyof RuntimeStatus)[]
+            setStatus((previous) => keys.length === Object.keys(previous).length && keys.every((key) => previous[key] === snapshot[key])
+              ? previous : snapshot)
+          }
         } catch (error) {
           if (active && call === revision && epoch === statusEpoch.current && !transaction.current) {
             setStatus((previous) => ({ ...previous, error: messageOf(error) }))
@@ -60,6 +64,7 @@ export function useWorkspace() {
             ...stored,
             preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor), colors: normalizeColors(preferences.colors), tun: preferences.tun === true,
               language: normalizeLanguage(preferences.language), font: normalizeFont(preferences.font),
+              graphicsAcceleration: normalizeGraphicsAcceleration(preferences.graphicsAcceleration),
               automaticUpdates: preferences.automaticUpdates !== false },
           })
         }
@@ -133,7 +138,7 @@ export function useWorkspace() {
   }
 
   async function connect(profile: Profile, preferences: Preferences) {
-    showConnection(await runtime.start(effectiveContent(profile), preferences, profile.id))
+    showConnection(await runtime.start(effectiveContent(profile), preferences, profile.id, profile.failoverGroup))
   }
 
   async function disconnect() {
@@ -142,7 +147,7 @@ export function useWorkspace() {
 
   async function applyProfile(next: AppData) {
     const profile = next.profiles.find(({ id }) => id === next.activeId)
-    if (!status.running || (activeProfile && profile && effectiveContent(profile) === effectiveContent(activeProfile))) {
+    if (!status.running || (activeProfile && profile && profile.id === activeProfile.id && effectiveContent(profile) === effectiveContent(activeProfile))) {
       await save(next)
       return
     }
@@ -244,6 +249,25 @@ export function useWorkspace() {
     })
   }
 
+  function setFailoverGroup(group: string) {
+    return exclusive("change", async () => {
+      if (!activeProfile || status.platform !== "macos") return
+      const previous = activeProfile.failoverGroup ?? ""
+      if (group === previous) return
+      if (status.running) await runtime.setFailoverGroup(group)
+      try {
+        await save({
+          ...data,
+          profiles: data.profiles.map((profile) => profile.id === activeProfile.id
+            ? { ...profile, failoverGroup: group || undefined } : profile),
+        })
+      } catch (error) {
+        if (status.running) await runtime.setFailoverGroup(previous)
+        throw error
+      }
+    })
+  }
+
   async function selectProfile(id: string) {
     await exclusive("change", async () => {
       if (data.activeId === id || !data.profiles.some((profile) => profile.id === id)) return
@@ -308,7 +332,7 @@ export function useWorkspace() {
       } : data.preferences
       const work = async (profile: Profile) => {
         await prepareTunnel(preferences)
-        const next = await runtime.start(effectiveContent(profile), preferences, profile.id)
+        const next = await runtime.start(effectiveContent(profile), preferences, profile.id, profile.failoverGroup)
         if (route) {
           try {
             await runtime.saveData({ ...data, preferences })
@@ -327,6 +351,6 @@ export function useWorkspace() {
     }),
     stop: () => exclusive("stop", disconnect),
     setMode: (mode: Mode) => savePreferences({ ...data.preferences, mode }),
-    savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, deleteProfile, previewOverrides, saveOverrides,
+    setFailoverGroup, savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, deleteProfile, previewOverrides, saveOverrides,
   }
 }

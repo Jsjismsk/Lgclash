@@ -6,6 +6,7 @@ import { ButtonGroup } from "@/components/ui/button-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ColorPicker, type PickerState } from "./ColorPicker";
 import { Orb } from "./Orb";
+import { reorder, swatchOffsets } from "./swatchOrder";
 import { defaultColors } from "./palette";
 import { useAppearance } from "./appearance";
 import "./paletteEditor.css";
@@ -20,7 +21,7 @@ function Swatches({ colors, index, select, move }: Selection & {
 }) {
   const pointer = useRef<{ id: number; from: number; start: number; step: number } | null>(null);
   const dragged = useRef(false);
-  const [drag, setDrag] = useState<{ from: number; to: number; offset: number }>();
+  const [drag, setDrag] = useState<ReturnType<typeof swatchOffsets>>();
   const bound = (i: number) => Math.min(colors.length - 1, Math.max(0, i));
 
   function start(event: PointerEvent<HTMLButtonElement>, from: number) {
@@ -37,13 +38,12 @@ function Swatches({ colors, index, select, move }: Selection & {
     if (!p || p.id !== event.pointerId) return;
     const dx = event.clientX - p.start;
     if (Math.abs(dx) >= 5) dragged.current = true;
-    const to = bound(p.from + Math.round(dx / p.step));
+    const preview = swatchOffsets(colors.length, p.from, p.step, dx);
     if (drop) {
       cancel();
-      if (dragged.current) move(p.from, to);
+      if (dragged.current) move(p.from, preview.to);
     } else if (dragged.current) {
-      const offset = Math.max(-p.from * p.step, Math.min(dx, (colors.length - 1 - p.from) * p.step));
-      setDrag({ from: p.from, to, offset });
+      setDrag(preview);
     }
   }
 
@@ -70,9 +70,7 @@ function Swatches({ colors, index, select, move }: Selection & {
   // Keep the real palette (and the background and orb) still until drop.
   function shift(i: number) {
     if (!drag) return;
-    if (i === drag.from) return `translateX(${drag.offset}px) translateY(-5px)`;
-    if (i > drag.from && i <= drag.to) return "translateX(-100%)";
-    if (i < drag.from && i >= drag.to) return "translateX(100%)";
+    return `translate3d(${drag.offsets[i]}px, ${i === drag.from ? -5 : 0}px, 0)`;
   }
 
   return (
@@ -111,12 +109,7 @@ export function PaletteEditor({ index, select, open, setOpen }: Selection & Pick
     select(colors.length);
   }
   function move(from: number, to: number) {
-    if (from !== to) {
-      const reordered = [...colors];
-      reordered.splice(from, 1);
-      reordered.splice(to, 0, colors[from]);
-      update({ colors: reordered });
-    }
+    if (from !== to) update({ colors: reorder(colors, from, to) });
     select(to);
   }
 

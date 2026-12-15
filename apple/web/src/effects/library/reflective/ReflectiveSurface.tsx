@@ -24,16 +24,17 @@ const glassMaterial = {
 } as CSSProperties
 
 export function ReflectiveSurface({ children }: { children: ReactNode }) {
-  const { dark, colors } = useVisualEffects()
+  const { dark, colors, graphics } = useVisualEffects()
   const reduced = useReducedMotion()
   const transparent = useSyncExternalStore(subscribeToGlass, fullyTransparent, () => false)
+  const material = !transparent && graphics !== "static"
   const tint = blendColor(colors[0], "#ffffff", 0.68)
 
   return (
     <ReflectiveCard
       videoSrc={reduced ? undefined : reflection}
       webcam={false}
-      material={!transparent}
+      material={material}
       theme={dark ? "dark" : "light"}
       tint={tint}
       metalness={1}
@@ -44,9 +45,9 @@ export function ReflectiveSurface({ children }: { children: ReactNode }) {
       width="100%"
       height="100%"
       radius={22}
-      enableTilt={!reduced && !transparent}
+      enableTilt={!reduced && material}
       tiltStrength={4}
-      intro={!reduced && !transparent}
+      intro={!reduced && material}
       className="profile-reflective"
       style={glassMaterial}
     >
