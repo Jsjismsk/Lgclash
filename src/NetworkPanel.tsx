@@ -1,5 +1,6 @@
-import { memo, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppWindow, Search } from "lucide-react";
+import LatticeLoader from "@/components/LatticeLoader";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -14,7 +15,13 @@ import { notifyFailure, withPendingFeedback } from "@/feedback";
 import { SaveButton } from "@/SaveButton";
 import { nativeMessage, t } from "@/locale";
 
-type AppEntry = { name: string; packageName: string; system: boolean; uid: number };
+type AppEntry = {
+  name: string;
+  packageName: string;
+  system: boolean;
+  uid: number;
+  proxyRecommendation?: "proxy" | "direct" | "unknown";
+};
 type Editor = { value: NetworkSettings; update: (patch: Partial<NetworkSettings>) => void };
 const trafficDefaults = {
   tunEnabled: true, systemProxy: false, proxyPort: 7890, tunStack: "gvisor", dnsHijack: false,
@@ -55,7 +62,8 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
   const valid = value && (value.systemProxy
     ? value.systemProxySupported && validPort(value.proxyPort)
     : value.tunEnabled);
-  const canSave = valid && !client.locked && !busy && JSON.stringify(saved) !== JSON.stringify(value);
+  const validAccess = !access || value?.access !== "only" || value.packages.length > 0;
+  const canSave = valid && validAccess && !client.locked && !busy && JSON.stringify(saved) !== JSON.stringify(value);
   async function save() {
     if (!value || !canSave) return false;
     setBusy(true);
@@ -81,7 +89,8 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
     </DetailHeader>
     {!android ? <Note message={t("请在 Android 应用中管理网络设置。", "Manage network settings on Android.")} />
       : message ? <Note message={message} retry={!value ? () => setRetry(n => n + 1) : undefined} />
-      : running && <Note message={t("保存后将自动重启代理。", "Saving will restart the proxy.")} />}
+      : access && !value ? <AccessLoading />
+        : running && <Note message={t("保存后将自动重启代理。", "Saving will restart the proxy.")} />}
     {value && saved && <FieldGroup className="tool-fields network-options w-auto" inert={client.locked || busy} data-stagger="">
       {access ? <Access value={value} update={update} toggle={togglePackage} />
         : <Advanced value={value} saved={saved} update={update} picker={picker} setPicker={setPicker} />}
@@ -93,14 +102,81 @@ type PackageToggle = (pkg: string, checked: boolean) => void;
 
 // Incoming batches of icons and individual picks only change the affected rows.
 const AppRow = memo(function AppRow({ app, icon, checked, toggle }: {
-  app: AppEntry; icon?: string; checked: boolean; toggle: PackageToggle;
+  app: AppEntry; icon?: string; checked?: boolean; toggle: PackageToggle;
 }) {
-  return <li><div className="settings-row access-app">
-    {icon ? <img width={36} height={36} alt="" src={icon} /> : <AppWindow aria-hidden size={36} strokeWidth={1.2} />}
-    <Toggle label={app.name || app.packageName} description={app.packageName} checked={checked}
-      set={next => toggle(app.packageName, next)} />
+  const name = app.name || app.packageName;
+  return <li data-package={app.uid > 0 ? app.packageName : undefined}><div className="settings-row access-app">
+    {icon ? <img width={36} height={36} alt="" decoding="async" src={icon} /> : <AppWindow aria-hidden size={36} strokeWidth={1.2} />}
+    {checked == null ? <div className="access-app-info">
+      <span data-slot="field-label" className="font-medium">{name}</span>
+      <FieldDescription>{app.packageName}</FieldDescription>
+    </div> : <Toggle label={name} description={app.packageName} checked={checked}
+      set={next => toggle(app.packageName, next)} />}
   </div></li>;
 });
+
+function AccessLoading() {
+  return <div className="access-loading hint" role="status">
+    <LatticeLoader />
+    <span>{t("正在读取应用…", "Loading apps…")}</span>
+  </div>;
+}
+
+function AppList({ rows, picked, editable, toggle }: {
+  rows: AppEntry[]; picked: Set<string>; editable: boolean; toggle: PackageToggle;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  const [visible, setVisible] = useState<string[]>([]);
+  const [icons, setIcons] = useState<Record<string, string>>({});
+  const [batch, setBatch] = useState<string[]>();
+  useEffect(() => {
+    const element = list.current!;
+    if (!element.childElementCount) {
+      setVisible([]);
+      return;
+    }
+    const nearby = new Set<string>();
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const pkg = (entry.target as HTMLElement).dataset.package;
+        if (!pkg) continue;
+        if (entry.isIntersecting) nearby.add(pkg);
+        else nearby.delete(pkg);
+      }
+      setVisible([...nearby]);
+    }, { root: element.closest(".network-options"), rootMargin: "160px 0px" });
+    for (const row of element.children) {
+      if (row.hasAttribute("data-package")) observer.observe(row);
+    }
+    return () => observer.disconnect();
+  }, [rows]);
+
+  // Fetch icons serially so a fast scroll cannot fill the Android app worker's queue.
+  useEffect(() => {
+    if (batch) return;
+    const missing = visible.filter(pkg => !Object.prototype.hasOwnProperty.call(icons, pkg)).slice(0, 24);
+    if (missing.length) setBatch(missing);
+  }, [batch, icons, visible]);
+  useEffect(() => {
+    if (!batch) return;
+    let active = true;
+    void request<{ icons: Record<string, string> }>({ action: "appIcons", packages: batch })
+      .then(result => result.icons)
+      .catch(() => ({} as Record<string, string>))
+      .then(next => {
+        if (active) {
+          setIcons(current => ({ ...current, ...Object.fromEntries(batch.map(pkg => [pkg, next[pkg] ?? ""])) }));
+          setBatch(undefined);
+        }
+      });
+    return () => { active = false; };
+  }, [batch]);
+
+  return <ul ref={list} className={rows.length ? "settings-list access-app-list" : "hidden"}>
+    {rows.map(app => <AppRow key={app.packageName} app={app} icon={icons[app.packageName]}
+      checked={editable ? picked.has(app.packageName) : undefined} toggle={toggle} />)}
+  </ul>;
+}
 
 function Access({ value, update, toggle }: Editor & { toggle: PackageToggle }) {
   const [query, setQuery] = useState("");
@@ -108,72 +184,87 @@ function Access({ value, update, toggle }: Editor & { toggle: PackageToggle }) {
   const [apps, setApps] = useState<AppEntry[]>();
   const [failure, setFailure] = useState(false);
   const [retry, setRetry] = useState(0);
-  const enabled = value.access !== "all";
+  const editable = value.access !== "all";
   const picked = useMemo(() => new Set(value.packages), [value.packages]);
-  const [limit, setLimit] = useState(40);
-  const [icons, setIcons] = useState<Record<string, string>>({});
   useEffect(() => {
-    if (!enabled || apps) return;
     let active = true;
     setFailure(false);
     void request<{ apps: AppEntry[] }>({ action: "installedApps" }).then(result => {
-      if (active) setApps(result.apps.sort((a, b) => a.name.localeCompare(b.name)));
+      if (active) setApps([...result.apps].sort((a, b) => a.name.localeCompare(b.name)));
     }).catch(() => { if (active) setFailure(true); });
     return () => { active = false; };
-  }, [enabled, apps, retry]);
+  }, [retry]);
   const rows = useMemo(() => {
     if (!apps) return [];
     const keys = new Set(apps.map(app => app.packageName));
-    const unknown = [...picked].filter(name => !keys.has(name)).map(packageName => ({
+    const unknown = (editable ? [...picked] : []).filter(name => !keys.has(name)).map(packageName => ({
       name: t("应用不可用", "Unavailable"), packageName, system: false, uid: -1,
     }));
+    const search = query.toLowerCase().trim();
     return [...unknown, ...apps].filter(app =>
-      (system || !app.system || picked.has(app.packageName)) &&
-      (app.name + " " + app.packageName).toLowerCase().includes(query.toLowerCase().trim()));
-  }, [apps, system, picked, query]);
-  useEffect(() => {
-    if (!enabled) return;
-    const missing = rows.slice(0, limit).map(a => a.packageName).filter(pkg => !(pkg in icons)).slice(0, 24);
-    if (!missing.length) return;
-    let active = true;
-    void request<{ icons: Record<string, string> }>({ action: "appIcons", packages: missing })
-      .then(result => {
-        if (active) setIcons(prev => ({ ...prev, ...Object.fromEntries(missing.map(pkg => [pkg, result.icons[pkg] ?? ""])) }));
-      }).catch(() => {});
-    return () => { active = false; };
-  }, [enabled, rows, icons, limit]);
+      (system || !app.system || (editable && picked.has(app.packageName))) &&
+      (app.name + " " + app.packageName).toLowerCase().includes(search));
+  }, [apps, system, editable, picked, query]);
+  const recommendations = useMemo(() => ({
+    proxy: apps?.filter(app => app.proxyRecommendation === "proxy") ?? [],
+    direct: apps?.filter(app => app.proxyRecommendation === "direct") ?? [],
+  }), [apps]);
+
+  function selectRecommended(kind: keyof typeof recommendations) {
+    const selected = recommendations[kind];
+    if (!selected.length) return;
+    update({ access: kind === "proxy" ? "only" : "except", packages: selected.map(app => app.packageName) });
+    if (selected.some(app => app.system)) setSystem(true);
+    setQuery("");
+  }
+
   return <>
     <Field className="tool-field">
       <Choices<NetworkSettings["access"]> label={t("代理范围", "VPN scope")} value={value.access}
         choices={[["all", t("全部应用", "All")], ["only", t("仅所选", "Selected")], ["except", t("排除所选", "Exclude")]]}
         onChange={access => update({ access })} />
       <FieldDescription>{value.access === "all" ? t("所选接管方式适用于本机其他所有应用。", "Apply the selected mode to all other apps on this device.")
-        : value.access === "only" ? t("仅选中的应用使用代理。", "Only selected apps use the VPN.")
+        : value.access === "only" ? picked.size
+          ? t("仅选中的应用使用代理。", "Only selected apps use the VPN.")
+          : t("至少选择一个使用代理的应用。", "Select at least one app to use the VPN.")
         : t("选中的应用绕过代理。", "Selected apps bypass the VPN.")}</FieldDescription>
       {!value.tunEnabled && <FieldDescription>{t("仅开启了系统代理。范围内的应用如果忽略代理设置，仍会直连。",
         "Only the system proxy is on. Included apps can still connect directly if they ignore it.")}</FieldDescription>}
     </Field>
-    {enabled && <>
-      <Toggle label={t("显示系统应用", "Show system apps")} checked={system} set={next => { setSystem(next); setLimit(40); }} />
+    {failure ? <Note message={t("无法加载应用。", "Could not load apps.")} retry={() => setRetry(n => n + 1)} />
+      : !apps ? <AccessLoading /> : <>
+      <Field className="tool-field">
+        <FieldLabel>{t("智能选择", "Smart selection")}</FieldLabel>
+        <div className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" className="h-auto whitespace-normal"
+            disabled={!recommendations.proxy.length} onClick={() => selectRecommended("proxy")}>
+            {t("选择代理应用", "Select proxy apps")}
+          </Button>
+          <Button type="button" variant="outline" className="h-auto whitespace-normal"
+            disabled={!recommendations.direct.length} onClick={() => selectRecommended("direct")}>
+            {t("选择直连应用", "Select direct apps")}
+          </Button>
+        </div>
+        <FieldDescription>{recommendations.proxy.length || recommendations.direct.length
+          ? t("推荐包含系统应用，可手动调整后保存。", "Suggestions include system apps. Review and adjust before saving.")
+          : t("没有可推荐的应用，可以手动选择。", "Select apps manually when no suggestions are available.")}</FieldDescription>
+      </Field>
+      <Toggle label={t("显示系统应用", "Show system apps")} checked={system} set={setSystem} />
       <ClearableInput icon={<Search aria-hidden />} clearLabel={t("清空", "Clear")}
         aria-label={t("搜索应用", "Search apps")} placeholder={t("应用名称或包名", "App name or package")}
-        autoComplete="off" value={query} onValueChange={next => { setQuery(next); setLimit(40); }} />
+        autoComplete="off" value={query} onValueChange={setQuery} />
       <div className="flex items-center justify-between gap-2">
-        <span className="hint">{t("已选", "Selected")} {picked.size}</span>
-        <Button type="button" variant="ghost" disabled={!picked.size} onClick={() => update({ packages: [] })}>
+        <span className="hint" role="status">{editable
+          ? t(`已选 ${picked.size}`, `${picked.size} selected`)
+          : t(`${rows.length} 个应用`, `${rows.length} apps`)}</span>
+        {editable && <Button type="button" variant="ghost" disabled={!picked.size} onClick={() => update({ packages: [] })}>
           {t("取消全选", "Deselect all")}
-        </Button>
+        </Button>}
       </div>
-      {failure ? <Note message={t("无法加载应用。", "Could not load apps.")} retry={() => setRetry(n => n + 1)} />
-        : !apps ? <Note message={t("正在读取应用…", "Loading apps…")} />
-        : !rows.length ? <Note message={t("没有匹配的应用。", "No matching apps.")} />
-        : <ul className="settings-list">
-          {rows.slice(0, limit).map(app =>
-            <AppRow key={app.packageName} app={app} icon={icons[app.packageName]} checked={picked.has(app.packageName)} toggle={toggle} />)}
-        </ul>}
-      {rows.length > limit && <Button type="button" variant="outline" onClick={() => setLimit(n => n + 40)}>{t("显示更多", "Show more")}</Button>}
+      <AppList rows={rows} picked={picked} editable={editable} toggle={toggle} />
+      {!rows.length && <Note message={t("没有匹配的应用。", "No matching apps.")} />}
       <p className="hint">{t("仅列出系统允许查看的应用。共享同一 UID 的应用会使用相同规则。", "Only apps visible to Android are listed. Apps with a shared UID follow the same rule.")}</p>
-    </>}
+      </>}
   </>;
 }
 

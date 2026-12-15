@@ -1,6 +1,6 @@
 import { Component, lazy, memo, Suspense } from "react";
 import { useAppearance } from "./appearance";
-import { EffectScene } from "./effects";
+import { EffectScene, preloadEffectScene } from "./effects";
 import { defaultColors } from "./palette";
 import type { Effect } from "./catalog";
 
@@ -22,7 +22,9 @@ export function Still({ name, dark, colors }: SceneProps) {
   </>;
 }
 
-const CanvasScene = lazy(() => import("./CanvasScene"));
+let canvasModule: Promise<typeof import("./CanvasScene")> | undefined;
+const loadCanvasScene = () => canvasModule ??= import("./CanvasScene");
+const CanvasScene = lazy(loadCanvasScene);
 
 // This probe is released immediately and only runs once, even when switching rapidly.
 let webGL: boolean | undefined;
@@ -33,6 +35,15 @@ function supportsWebGL() {
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
   }
   return webGL;
+}
+
+function needsStaticFallback(name: Effect) {
+  return name !== "DotGrid" && name !== "ShapeGrid" && name !== "GridMotion" && !supportsWebGL();
+}
+
+export function preloadAnimatedThumbnail(name: Effect) {
+  if (name === "AeroShards" || name === "ShapeWaves") return loadCanvasScene();
+  return needsStaticFallback(name) ? Promise.resolve() : preloadEffectScene(name);
 }
 
 // Keep graphics errors local to the wallpaper. Listen before the registry
@@ -62,8 +73,7 @@ class SceneBoundary extends Component<SceneProps> {
         const dpr = this.props.thumbnail ? 1 : this.props.full ? window.devicePixelRatio : undefined;
         return <div className="effect-scene"><CanvasScene name={name} colors={colors} dpr={dpr} /></div>;
       }
-    } else if (this.state.failed ||
-        (name !== "DotGrid" && name !== "ShapeGrid" && name !== "GridMotion" && !supportsWebGL())) {
+    } else if (this.state.failed || needsStaticFallback(name)) {
       return <Still {...this.props} />;
     }
     return (

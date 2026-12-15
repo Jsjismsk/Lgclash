@@ -147,7 +147,17 @@
   background-color: white;
   box-shadow: 0 1px 3px rgb(0 0 0 / .14);
 }
-.access-app .settings-toggle { flex: 1; min-width: 0; }
+.access-app :is(.settings-toggle, .access-app-info) { flex: 1; min-width: 0; }
+.access-app-info { display: grid; gap: 3px; }
+.access-app > :is(img, svg) { flex: none; }
+.access-app-list > li { content-visibility: auto; contain-intrinsic-block-size: auto 54px; }
+.access-loading {
+  display: flex;
+  min-height: 6rem;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
 .access-app :is([data-slot="field-label"], [data-slot="field-description"]) {
   display: block;
   width: 100%;

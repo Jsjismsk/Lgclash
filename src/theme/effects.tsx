@@ -6,9 +6,23 @@ import { effects, type Effect } from "./backgroundCatalog";
 // Every registry component (and its CSS) is a separate, local Vite chunk.
 type Props = Record<string, unknown>;
 const files = import.meta.glob<{ default: ComponentType<Props> }>("../components/backgrounds/*.jsx");
+const modules = new Map<Effect, Promise<{ default: ComponentType<Props> }>>();
+function loadScene(name: Effect) {
+  let module = modules.get(name);
+  if (!module) {
+    module = files[`../components/backgrounds/${name}.jsx`]();
+    modules.set(name, module);
+  }
+  return module;
+}
+
 const scenes = Object.fromEntries(effects.map(name => [
-  name, name === "DotGrid" ? DotGrid : lazy(files[`../components/backgrounds/${name}.jsx`]),
+  name, name === "DotGrid" ? DotGrid : lazy(() => loadScene(name)),
 ]));
+
+export function preloadEffectScene(name: Effect) {
+  return name === "DotGrid" ? Promise.resolve() : loadScene(name);
+}
 
 function mix(a: string, b: string, amount: number) {
   return "#" + [1, 3, 5].map(i => {

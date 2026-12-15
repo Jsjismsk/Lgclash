@@ -1,5 +1,6 @@
 package com.liquidglassproxy.client
 
+import android.Manifest
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -49,6 +50,9 @@ internal object AppDirectory {
     private fun ApplicationInfo.visible(context: Context): Boolean =
         enabled && packageName != context.packageName && UserHandle.getUserHandleForUid(uid) == Process.myUserHandle()
 
+    private val ApplicationInfo.system: Boolean
+        get() = flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+
     private fun ApplicationInfo.displayName(pm: PackageManager): String = try {
         loadLabel(pm).toString().lineSequence().first().trim().take(128).ifBlank { packageName }
     } catch (_: RuntimeException) {
@@ -58,12 +62,26 @@ internal object AppDirectory {
     @Suppress("DEPRECATION")
     fun installedApps(context: Context): JSObject {
         val pm = context.packageManager
+        val installed = pm.getInstalledApplications(0).filter { it.visible(context) }
+        // A bulk permission query keeps directory loading off the per-app binder path.
+        val internetPackages = try {
+            pm.getPackagesHoldingPermissions(arrayOf(Manifest.permission.INTERNET), 0)
+                .mapTo(HashSet()) { it.packageName }
+                .takeIf { context.packageName in it }
+        } catch (_: RuntimeException) {
+            null
+        }
+        // Android applies access control to UIDs. Keep suggestions consistent
+        // when multiple visible packages share the same UID.
+        val recommendations = installed.groupingBy { it.uid }.fold(ProxyRecommendation.DIRECT) { current, app ->
+            val candidate = ProxyRecommendation.forApp(app.packageName, app.system, internetPackages?.contains(app.packageName))
+            minOf(current, candidate)
+        }
         val apps = JSONArray()
-        for (info in pm.getInstalledApplications(0)) {
-            if (!info.visible(context)) continue
-            val system = info.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
-            apps.put(JSObject().put("uid", info.uid).put("packageName", info.packageName)
-                .put("name", info.displayName(pm)).put("system", system))
+        for (app in installed) {
+            apps.put(JSObject().put("uid", app.uid).put("packageName", app.packageName)
+                .put("name", app.displayName(pm)).put("system", app.system)
+                .put("proxyRecommendation", recommendations.getValue(app.uid).wireName))
         }
         return JSObject().put("apps", apps)
     }

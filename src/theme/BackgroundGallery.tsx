@@ -1,10 +1,10 @@
-import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check, ImagePlus } from "lucide-react";
 import LatticeLoader from "@/components/LatticeLoader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { t } from "@/locale";
-import { Animated } from "./Background";
+import { Animated, preloadAnimatedThumbnail, Still } from "./Background";
 import { backgroundName, effects, type Background, type Effect } from "./catalog";
 import { PreviewRenderer } from "./previewRenderer";
 
@@ -18,30 +18,81 @@ type ThumbnailProps = {
   renderer: PreviewRenderer;
 };
 
-function LivePreview({ renderer, freeze, ...scene }: ThumbnailProps & { freeze?: (host: HTMLElement) => void }) {
+const independentGraphics = new Set<Effect>(["ColorBends", "Hyperspeed", "EvilEye", "MicroSlats", "PatternWaves"]);
+const previewTimeout = 8000;
+
+function waitForFrame(renderer: PreviewRenderer, host: HTMLDivElement, ready: (host: HTMLDivElement) => void, fail: () => void) {
+  const sample = document.createElement("canvas");
+  sample.width = sample.height = 6;
+  const ctx = sample.getContext("2d", { willReadFrequently: true });
+  let frame = 0;
+  let previous = -Infinity;
+  const probe = (now: number) => {
+    if (!host.isConnected) return;
+    const canvas = host.querySelector("canvas");
+    const image = host.querySelector("img");
+    const row = host.querySelector<HTMLElement>(".grid-motion__row");
+    if (!canvas && (image ? image.complete && image.naturalWidth : row?.style.transform)) {
+      ready(host);
+      return;
+    }
+    if (canvas?.width && canvas.height && now - previous >= 40) {
+      previous = now;
+      try {
+        ctx?.clearRect(0, 0, 6, 6);
+        ctx?.drawImage(canvas, 0, 0, 6, 6);
+        if (!ctx || ctx.getImageData(0, 0, 6, 6).data.some((value, i) => i % 4 === 3 && value > 0)) {
+          ready(host);
+          return;
+        }
+      } catch {
+        fail();
+        return;
+      }
+    }
+    frame = requestAnimationFrame(probe);
+  };
+  const cancel = renderer.whenReady(host, () => probe(performance.now()));
+  return () => {
+    cancel();
+    cancelAnimationFrame(frame);
+  };
+}
+
+type FrameProps = {
+  ready: boolean;
+  onFrame?: (host: HTMLDivElement) => void;
+  onError: () => void;
+};
+
+function LivePreview({ renderer, ready, onFrame, onError, ...scene }: ThumbnailProps & FrameProps) {
   const root = useRef<HTMLDivElement>(null);
   const release = useRef<() => void>(undefined);
   useLayoutEffect(() => {
     const canvas = root.current?.querySelector("canvas");
-    if (canvas) release.current = renderer.attach(canvas);
-  }, [renderer]);
+    if (canvas) {
+      release.current = renderer.attach(canvas, {
+        shared: !independentGraphics.has(scene.name), captureFrame: true,
+      });
+    }
+  }, [renderer, scene.name]);
   // GL programs are deleted by the scene's passive cleanup, after the DOM is removed.
   useEffect(() => {
-    const cancel = renderer.whenReady(root.current!, freeze);
-    return () => {
-      cancel?.();
-      if (release.current) queueMicrotask(release.current);
-    };
-  }, [renderer, freeze]);
-  return <div ref={root} className="live-preview"><Animated {...scene} thumbnail /></div>;
+    const detach = release.current;
+    return () => { if (detach) queueMicrotask(detach); };
+  }, [renderer, scene.name]);
+  useEffect(() => {
+    if (onFrame && root.current) return waitForFrame(renderer, root.current, onFrame, onError);
+  }, [renderer, onFrame, onError]);
+  return <div ref={root} className="live-preview" data-ready={ready ? "" : undefined}><Animated {...scene} thumbnail /></div>;
 }
 
 // With motion disabled keep the first composited frame, then unmount the scene
 // to release its RAF loop and graphics resources. No thumbnail file is decoded.
-function FirstFrame(props: ThumbnailProps) {
+function FirstFrame({ ready, onFrame, onError, ...scene }: ThumbnailProps & FrameProps) {
   const output = useRef<HTMLDivElement>(null);
-  const [ready, setReady] = useState(false);
-  const freeze = useCallback((host: HTMLElement) => {
+  const [captured, setCaptured] = useState(false);
+  const freeze = useCallback((host: HTMLDivElement) => {
     const target = output.current;
     if (!target) return;
     const canvas = host.querySelector("canvas");
@@ -49,44 +100,100 @@ function FirstFrame(props: ThumbnailProps) {
       const still = document.createElement("canvas");
       const bounds = host.getBoundingClientRect();
       const rect = canvas.getBoundingClientRect();
-      still.width = Math.round(bounds.width * 2);
-      still.height = Math.round(bounds.height * 2);
+      const scale = Math.min(window.devicePixelRatio, 2);
+      still.width = Math.max(1, Math.round(bounds.width * scale));
+      still.height = Math.max(1, Math.round(bounds.height * scale));
       const ctx = still.getContext("2d");
-      if (!ctx || !canvas.width || !canvas.height) return;
-      ctx.drawImage(canvas, (rect.left - bounds.left) * 2, (rect.top - bounds.top) * 2, rect.width * 2, rect.height * 2);
+      if (!ctx) {
+        onError();
+        return;
+      }
+      ctx.drawImage(canvas, (rect.left - bounds.left) * scale, (rect.top - bounds.top) * scale, rect.width * scale, rect.height * scale);
       target.replaceChildren(still);
     } else {
       // GridMotion is a DOM scene. Preserve the settled tile transforms only.
       target.replaceChildren(...Array.from(host.children, child => child.cloneNode(true)));
     }
-    setReady(true);
-  }, []);
+    setCaptured(true);
+    onFrame?.(host);
+  }, [onError, onFrame]);
   return <>
-    <div ref={output} className="live-preview" data-ready={ready ? "" : undefined} />
-    {!ready && <LivePreview {...props} freeze={freeze} />}
+    <div ref={output} className="live-preview" data-ready={ready && captured ? "" : undefined} />
+    {!captured && <LivePreview {...scene} ready={false} onFrame={freeze} onError={onError} />}
   </>;
 }
 
-type Preview = ThumbnailProps & { animate: boolean };
+type Theme = Omit<ThumbnailProps, "name" | "renderer"> & { animate: boolean; key: string };
+type PreviewJob = { theme: Theme; finish: (result: "painted" | "failed" | "cancelled") => void };
 
-const Thumbnail = memo(function Thumbnail({ name, renderer, colors, full, dark, animate }: Preview) {
+const Thumbnail = memo(function Thumbnail({ name, renderer, theme }: { name: Effect; renderer: PreviewRenderer; theme: Theme }) {
   const host = useRef<HTMLDivElement>(null);
-  // Once loaded, keep this exact scene and its canvas. The individual effects
-  // pause offscreen. Palette changes are applied as tiles come back into view.
-  const [preview, setPreview] = useState<Preview>();
-  useEffect(() => renderer.schedule(host.current!, () => {
-    setPreview({ name, renderer, colors, full, dark, animate });
-  }), [renderer, name, colors, full, dark, animate]);
+  const [visible, setVisible] = useState(false);
+  const [completed, setCompleted] = useState<Theme>();
+  const [pending, setPending] = useState<PreviewJob>();
+  const [failed, setFailed] = useState<string>();
+
+  useEffect(() => {
+    const tile = host.current;
+    if (tile) return renderer.watch(tile, setVisible);
+  }, [renderer]);
+
+  useEffect(() => {
+    const tile = host.current;
+    if (!tile || !visible || completed?.key === theme.key || failed === theme.key) return;
+    let active: PreviewJob | undefined;
+    const cancel = renderer.schedule(tile, release => {
+      let open = true;
+      let importing = true;
+      let timeout: number | undefined;
+      const job: PreviewJob = { theme, finish: result => {
+        if (!open) return;
+        open = false;
+        clearTimeout(timeout);
+        if (result === "painted") setCompleted(theme);
+        if (result === "failed") setFailed(theme.key);
+        setPending(old => old === job ? undefined : old);
+        if (!importing) release();
+      } };
+      active = job;
+      // A dynamic import cannot be cancelled. Hold the slot until it resolves,
+      // then mount only if this tile is still waiting for the preview.
+      void preloadAnimatedThumbnail(name).then(() => {
+        importing = false;
+        if (!open) {
+          release();
+          return;
+        }
+        timeout = window.setTimeout(() => job.finish("failed"), previewTimeout);
+        setPending(job);
+      }, () => {
+        importing = false;
+        if (open) job.finish("failed");
+        else release();
+      });
+    });
+    return () => {
+      cancel();
+      active?.finish("cancelled");
+    };
+  }, [renderer, name, visible, completed?.key, failed, theme]);
+
+  const onFrame = useCallback(() => pending?.finish("painted"), [pending]);
+  const onError = useCallback(() => pending?.finish("failed"), [pending]);
+  const preview = pending?.theme ?? completed;
+  const unavailable = failed === theme.key;
+  const status = completed?.key === theme.key ? "ready" : unavailable ? "error" : pending ? "rendering" : "queued";
+  const view = preview && { name, renderer, colors: preview.colors, dark: preview.dark, full: preview.full,
+    ready: !pending, onFrame: pending && onFrame, onError };
 
   return (
-    <div className="wallpaper-art" ref={host} aria-hidden data-glass-skip="">
-      {preview &&
+    <div className="wallpaper-art" ref={host} aria-hidden data-glass-skip="" data-preview-status={status}>
+      {unavailable ? <Still name={name} colors={theme.colors} dark={theme.dark} /> : preview && view &&
         <Suspense fallback={null}>
-          {preview.animate ? <LivePreview {...preview} /> :
-            <FirstFrame key={`${preview.dark}/${preview.full}/${preview.colors.join()}`} {...preview} />}
+          {preview.animate ? <LivePreview {...view} /> : <FirstFrame key={preview.key} {...view} />}
         </Suspense>
       }
-      <LatticeLoader />
+      {visible && status !== "ready" && !unavailable && <LatticeLoader />}
     </div>
   );
 });
@@ -94,10 +201,13 @@ const Thumbnail = memo(function Thumbnail({ name, renderer, colors, full, dark, 
 // Moving a slider or opening a picker should not rerender all 69 buttons.
 export const BackgroundGallery = memo(function BackgroundGallery({
   selected, colors, dark, full, animate, photo, pending, onChoose,
-}: Omit<Preview, "renderer" | "name"> & {
+}: Omit<Theme, "key"> & {
   selected: Background; photo?: string; pending: boolean; onChoose: (name: Background) => void;
 }) {
   const [renderer] = useState(() => new PreviewRenderer());
+  const theme = useMemo(() => ({
+    colors, dark, full, animate, key: JSON.stringify([colors, dark, full, animate]),
+  }), [colors, dark, full, animate]);
   const gallery = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = gallery.current;
@@ -121,8 +231,7 @@ export const BackgroundGallery = memo(function BackgroundGallery({
           aria-label={label} onClick={() => onChoose(name)}>
           {name === "photo"
             ? photo ? <div className="wallpaper-art"><img src={photo} alt="" /></div> : <ImagePlus size={22} aria-hidden />
-            : name !== "solid" && <Thumbnail name={name} dark={dark} colors={colors} full={full}
-                animate={animate} renderer={renderer} />}
+            : name !== "solid" && <Thumbnail name={name} theme={theme} renderer={renderer} />}
           <Badge variant="outline" className="tile-caption" aria-hidden>
             {animate ? <>
               <span className="invisible">{label}</span>
