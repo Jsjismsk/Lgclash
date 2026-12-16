@@ -62,6 +62,33 @@
   padding-inline-start: 36px;
 }
 
+.apple-search-shortcut {
+  position: absolute;
+  inset-inline-end: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: none;
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--muted-foreground) 25%, transparent);
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  font: 500 11px/1.3 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.apple-view-search { container: search-field / inline-size; }
+@container search-field (min-width: 320px) {
+  [data-platform="windows"] .apple-search-shortcut::before { content: "Ctrl F"; }
+  [data-platform="macos"] .apple-search-shortcut::before { content: "⌘ F"; }
+  :is([data-platform="macos"], [data-platform="windows"]) .apple-view-search:not(:focus-within) .apple-search-shortcut {
+    display: block;
+  }
+  :is([data-platform="macos"], [data-platform="windows"]) .apple-view-search.apple-glass-field:not(:focus-within) > input:placeholder-shown {
+    padding-inline-end: 60px;
+    text-overflow: ellipsis;
+  }
+}
+
 .apple-view-empty {
   min-height: min(300px, 55vh);
   border: 0;

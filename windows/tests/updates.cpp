@@ -1,8 +1,12 @@
 #include "UpdateBridge.h"
+#include "Profiles.h"
 
 #include <QCryptographicHash>
 #include <QFile>
 #include <QJsonArray>
+#include <QNetworkProxy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -19,6 +23,30 @@ class UpdateTest : public QObject {
     }
 
 private slots:
+    void connectedUpdateRoute() {
+        Profiles profiles;
+        UpdateBridge bridge(&profiles);
+        QTcpServer proxy;
+        QVERIFY(proxy.listen(QHostAddress::LocalHost));
+        profiles.setMixedPort(proxy.serverPort());
+        bool failed = false;
+        QVERIFY(bridge.dispatch("checkUpdate", {{"port", 1}}, [&](QJsonValue, QString e) { failed = !e.isEmpty(); }));
+        QCOMPARE(bridge.network.proxy().port(), proxy.serverPort());
+        QTRY_VERIFY_WITH_TIMEOUT(proxy.hasPendingConnections(), 5000);
+        auto *client = proxy.nextPendingConnection();
+        QTRY_VERIFY_WITH_TIMEOUT(client->canReadLine(), 5000);
+        QVERIFY(client->readLine().startsWith("CONNECT api.github.com:443 "));
+        client->write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        client->disconnectFromHost();
+        QTRY_VERIFY_WITH_TIMEOUT(failed, 5000);
+        // Invalid download only checks the route. It must not contact GitHub.
+        profiles.setMixedPort(0);
+        QVERIFY(bridge.dispatch("downloadUpdate", {}, [](QJsonValue, QString) {}));
+        QCOMPARE(bridge.network.proxy().type(), QNetworkProxy::DefaultProxy);
+        QCOMPARE(bridge.network.proxy().port(), 0);
+        QVERIFY(bridge.network.proxy().hostName().isEmpty());
+    }
+
     void versions() {
         QVERIFY(UpdateBridge::newer("0.1.43-preview.10", "0.1.43-preview.2"));
         QVERIFY(UpdateBridge::newer("0.1.43", "0.1.43-preview.20"));

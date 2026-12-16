@@ -68,6 +68,27 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
+          cache: gradle
+          cache-dependency-path: |
+            src-tauri/gen/android/**/*.gradle*
+            src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
+      - name: Use Google's Maven Central mirror on the hosted runner
+        if: runner.os == 'Linux'
+        run: |
+          # Shared runners can hit Central's HTTP 429 limit, including when
+          # the Gradle plugin portal resolves Kotlin in buildSrc.
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/lgclash.gradle" <<'GRADLE'
+          def mirror = "https://maven-central.storage-download.googleapis.com/maven2/"
+          beforeSettings { s ->
+              s.pluginManagement.repositories.maven { url = mirror }
+              s.pluginManagement.repositories.gradlePluginPortal()
+          }
+          beforeProject { p ->
+              p.buildscript.repositories.maven { url = mirror }
+              p.repositories.maven { url = mirror }
+          }
+          GRADLE
       - name: Android ARM64 compile
         if: runner.os == 'Linux'
         run: |

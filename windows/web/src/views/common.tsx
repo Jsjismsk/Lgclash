@@ -1,5 +1,6 @@
 import { CircleAlert, Search, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { registerViewSearch } from "../../../../src/desktopSearch";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassLayer } from "@/components/liquid-glass/glass-layer";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -91,11 +92,20 @@ export function ViewGlassField({ children, className }: { children: ReactNode; c
 export function ViewSearch({ query, setQuery, label }: {
   query: string; setQuery: (value: string) => void; label: string;
 }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => registerViewSearch(field.current), []);
   return (
     <ViewGlassField className="apple-view-search">
       <Search aria-hidden />
-      <Input type="search" aria-label={label} placeholder={label} value={query}
-        autoComplete="off" onChange={(event) => setQuery(event.currentTarget.value)} />
+      <Input ref={field} type="search" aria-label={label} placeholder={label} value={query}
+        aria-keyshortcuts="Control+f Meta+f" autoComplete="off"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+          event.preventDefault();
+          if (query) setQuery("");
+          else event.currentTarget.blur();
+        }} onChange={(event) => setQuery(event.currentTarget.value)} />
+      {!query && <kbd aria-hidden="true" className="apple-search-shortcut" />}
     </ViewGlassField>
   );
 }

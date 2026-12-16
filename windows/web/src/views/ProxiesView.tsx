@@ -9,7 +9,7 @@ import { isDesktop, messageOf, parseProfile, runtime, type Mode, type Profile, t
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
 import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
-import { getConfiguredProxies, policyIcon, type CatalogEntry } from "./proxyCatalog";
+import { getConfiguredProxies, policyIcon, visiblePolicyGroup, type CatalogEntry } from "./proxyCatalog";
 import { GroupIcon } from "../../../../src/GroupIcon";
 import { GroupPin, useGroupPins, type PinAction } from "../../../../src/GroupPin";
 import { canTestLatency, createLatencyQueue } from "./proxyLatency";
@@ -223,8 +223,7 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
     const path = global ? globalSelection(liveNodes) : [];
     const configuredOrder = new Map(Object.values(configured.proxies).filter((proxy) => proxy.all).map((proxy, index) => [proxy.name, index]));
     path.forEach((name, index) => configuredOrder.set(name, index - path.length));
-    const groups = Object.values(groupSource).filter((entry: CatalogEntry) =>
-      entry.all && (entry.name === "GLOBAL" ? global : !entry.hidden));
+    const groups = Object.values(groupSource).filter(entry => visiblePolicyGroup(entry, configured, global));
     groups.sort((first, second) => (configuredOrder.get(first.name) ?? Number.MAX_SAFE_INTEGER) - (configuredOrder.get(second.name) ?? Number.MAX_SAFE_INTEGER));
     const eligible = Object.values(groupSource).filter((group: CatalogEntry) => {
       if (group.hidden || !["select", "selector"].includes(typeKey(group.type)) || !group.all) return false;

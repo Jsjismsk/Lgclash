@@ -159,11 +159,13 @@ void Shell::runGraphicsProbe() {
                     return self->fail("Cannot write graphics results");
                 if (qApp->arguments().contains("--monitor") && !self->pageIndex &&
                     !QJsonDocument::fromJson(json).object().contains("gpu")) return self->fail("Monitor not displayed");
-                if (qApp->arguments().contains("--soak")) {
+                const auto rounds = qApp->arguments().contains("--soak") ? 60
+                    : qApp->arguments().contains("--idle-test") ? 2 : 1;
+                if (rounds > 1) {
                     QFile series("soak.jsonl");
                     if (!series.open(QIODevice::Append) || series.write(json + '\n') != json.size() + 1)
                         return self->fail("Cannot append soak results");
-                    if (++self->pageIndex < 60) {
+                    if (++self->pageIndex < rounds) {
                         QTimer::singleShot(60000, self, &Shell::runGraphicsProbe);
                         return;
                     }

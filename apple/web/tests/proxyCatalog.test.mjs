@@ -1,8 +1,35 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getConfiguredProxies, policyIcon } from "../src/views/proxyCatalog.ts";
+import { getConfiguredProxies, policyIcon, visiblePolicyGroup } from "../src/views/proxyCatalog.ts";
 import "../../../scripts/groupIcons.test.mjs";
 import "../../../scripts/groupPins.test.mjs";
+
+test("rule mode keeps a declared GLOBAL group and its icon across connection changes", () => {
+  const icon = "https://icons.example.invalid/default.png";
+  const configured = getConfiguredProxies({
+    "proxy-groups": [{ name: "GLOBAL", type: "select", proxies: ["DIRECT", "REJECT"], icon }],
+    rules: ["MATCH,GLOBAL"],
+  });
+  const live = { name: "GLOBAL", type: "Selector", all: ["DIRECT", "REJECT"], now: "DIRECT" };
+  for (const entry of [configured.proxies.GLOBAL, live]) {
+    assert.equal(visiblePolicyGroup(entry, configured, false), true);
+    assert.equal(visiblePolicyGroup(entry, configured, true), true);
+    assert.equal(policyIcon(entry, configured), icon);
+  }
+
+  const implicit = getConfiguredProxies({ proxies: [{ name: "Node", type: "ss" }] });
+  for (const entry of [implicit.proxies.GLOBAL, live]) {
+    assert.equal(visiblePolicyGroup(entry, implicit, false), false);
+    assert.equal(visiblePolicyGroup(entry, implicit, true), true);
+  }
+  assert.equal(visiblePolicyGroup(live, getConfiguredProxies(), false), false);
+  const hidden = getConfiguredProxies({
+    "proxy-groups": [{ name: "GLOBAL", type: "select", hidden: true, proxies: ["DIRECT"] }],
+  });
+  assert.equal(visiblePolicyGroup(live, hidden, false), false);
+  assert.equal(visiblePolicyGroup(live, hidden, true), false);
+  assert.equal(visiblePolicyGroup(implicit.proxies.Node, implicit, true), false);
+});
 
 test("policy icons survive live refreshes and never follow a reordered group", () => {
   const url = "https://icons.example.invalid/route.png";

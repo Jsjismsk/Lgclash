@@ -23,6 +23,10 @@ test("decorations yield to the UI under load, while idle and in the background",
     assert.ok(sceneInterval(0, false, true, mode) > active)
     assert.equal(sceneInterval(0, true, false, mode), 1000 / 6)
   }
+  assert.equal(sceneInterval(0, false, true, "auto", true), 1000 / 8)
+  assert.equal(sceneInterval(0, false, true, "eco", true), 1000 / 4)
+  assert.equal(sceneInterval(0, false, true, "smooth", true), 1000 / 15)
+  assert.ok(sceneInterval(0, true, true, "auto", true) > sceneInterval(0, true, false))
 })
 
 test("only wallpaper modules use the shared frame clock", () => {
@@ -94,5 +98,15 @@ test("one compositor batch, one-shot callbacks, hidden suspension, cancellation 
   setMotionBudget("eco")
   const id = requestSceneFrame(() => assert.fail("canceled"))
   cancelSceneFrame(id)
+  assert.equal(raf.size + timers.size, 0)
+  setMotionBudget("auto")
+  requestSceneFrame(() => requestSceneFrame(() => paints.push("woke")))
+  tick(31000)
+  assert.equal(raf.size, 0, "idle scene should not schedule an extra compositor pass")
+  assert.equal(timers.size, 1)
+  win.dispatchEvent(new Event("pointermove"))
+  assert.equal(timers.size, 0, "mouse movement cancels the idle timer")
+  tick(31010)
+  assert.equal(paints.at(-1), "woke")
   assert.equal(raf.size + timers.size, 0)
 })

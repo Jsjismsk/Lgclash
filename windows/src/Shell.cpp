@@ -56,7 +56,7 @@ DWORD graphicsProcess(ICoreWebView2Environment8 *env) {
 
 Shell::Shell(Profiles *profiles, Engine *engine, bool test)
     : loader(QCoreApplication::applicationDirPath() + "/WebView2Loader.dll"),
-      network(engine, profiles), storage(profiles), smoke(test) {
+      network(engine, profiles), storage(profiles), updates(profiles), smoke(test) {
     setWindowTitle("Lgclash");
     setMinimumSize(820, 580);
     initFrame();
@@ -134,8 +134,13 @@ void Shell::start() {
             self->createBrowser(env);
         }));
     if (FAILED(result)) fail("请安装 Microsoft Edge WebView2 运行时后重试。");
-    const bool soak = qApp->arguments().contains("--soak") && qApp->arguments().contains("--graphics-test");
-    if (smoke) QTimer::singleShot(soak ? 90 * 60000 : 50000, this, [this] { fail("UI test timeout"); });
+    if (smoke) {
+        const auto args = qApp->arguments();
+        const bool graphics = args.contains("--graphics-test");
+        const int timeout = graphics && args.contains("--soak") ? 90 * 60000
+            : graphics && args.contains("--idle-test") ? 150000 : 50000;
+        QTimer::singleShot(timeout, this, [this] { fail("UI test timeout"); });
+    }
 }
 
 void Shell::createWindowed(ICoreWebView2Environment *env) {

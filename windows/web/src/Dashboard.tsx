@@ -255,7 +255,7 @@ function DashboardNode({ status, profile, mode, pending }: Pick<DashboardProps, 
   const read = runtime.currentNode
   const scope = JSON.stringify([profile?.id, profile?.updatedAt, status.startedAt, current])
   const { data, loading, error } = useRuntimeResource(read, enabled, 3000, scope, sameNode)
-  const text = !profile ? t("未选择配置", "No profile selected")
+  const text = !profile ? t("暂无节点", "No nodes yet")
     : pending === "start" ? t("正在连接", "Connecting")
     : pending === "stop" ? t("正在断开", "Disconnecting")
     : !status.running ? t("未连接", "Disconnected")

@@ -3,10 +3,20 @@ import { groupIconUrl } from "../../../../src/groupIcons.ts";
 
 export type CatalogEntry = ProxyEntry & {
   hidden?: boolean;
+  implicit?: boolean;
   pendingMembers?: boolean;
 };
 
 type ProfileCatalog = { proxies: Record<string, CatalogEntry>; nodes: string[] };
+
+// Mihomo reports a GLOBAL selector even when the YAML never declared one.
+// An explicit GLOBAL can be the user's only group and the target of MATCH.
+export function visiblePolicyGroup(group: CatalogEntry, configured: ProfileCatalog, globalMode: boolean) {
+  if (!group.all || group.hidden) return false;
+  const declaration = configured.proxies[group.name];
+  if (declaration?.hidden) return false;
+  return group.name !== "GLOBAL" || globalMode || (!!declaration?.all && !declaration.implicit);
+}
 
 // Live snapshots replace membership and selection, but not all Mihomo builds
 // include icon metadata. Match on group name, never list position.
@@ -139,7 +149,7 @@ export function getConfiguredProxies(config?: ParsedProfile): ProfileCatalog {
     }
     if (!proxies.GLOBAL?.all) {
       const name = "GLOBAL";
-      proxies[name] = { name, type: "Selector", all: distinct(["DIRECT", "REJECT", ...individual, ...groups
+      proxies[name] = { name, type: "Selector", implicit: true, all: distinct(["DIRECT", "REJECT", ...individual, ...groups
         .filter((group) => typeof group?.name === "string" && group.name !== name).map(({ name }) => name)]) };
     }
     return { proxies, nodes: distinct(individual.concat([...providerNodes.values()].flat())) };

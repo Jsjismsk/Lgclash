@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, useRef, type RefObject } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, type RefObject } from "react";
 import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger,
 } from "@ui-sdk/react/accordion";
@@ -57,6 +57,23 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
   const { progress } = delay;
   const testingExpanded = progress && expanded.includes(progress.group) && visible.some(group => group.name === progress.group);
 
+  // Compact stats track the default exit only. Refresh automatic groups once
+  // on entry and after an online test, never for each sample or manual pick.
+  const { reload, locked } = client;
+  const running = client.status.phase === "running";
+  const testing = !!progress;
+  const refreshGroups = useRef(true);
+  useEffect(() => {
+    if (!running || testing) {
+      refreshGroups.current = running && testing;
+      return;
+    }
+    if (locked || !refreshGroups.current) return;
+    refreshGroups.current = false;
+    // useProxy.reload discards results superseded by a command or newer read.
+    void reload();
+  }, [running, testing, locked, reload]);
+
   return (
     <section className="page proxy" data-stagger="">
       <header className="page-header">
@@ -78,7 +95,7 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
           <Accordion multiple value={expanded} onValueChange={onExpand} className="proxy-groups" data-stagger="">
             {pins.order(visible).map(group => (
               <GroupTile key={`${profile?.id}:${group.name}`} group={group} open={expanded.includes(group.name)}
-                connected={client.status.phase === "running"} pinned={pins.has(group.name)} onPin={toggle} />
+                connected={running} pinned={pins.has(group.name)} onPin={toggle} />
             ))}
           </Accordion>
         </GroupActions.Provider>

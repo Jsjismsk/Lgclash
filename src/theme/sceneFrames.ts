@@ -14,12 +14,14 @@ let blockedUntil = 0;
 let lastInput = 0;
 let background = false;
 let resizing = false;
+let painting = false;
 let listening = false;
 let paints = 0;
 export type MotionBudget = "eco" | "auto" | "smooth";
 let mode: MotionBudget = "auto";
 
-export function sceneInterval(pressure: number, inactive: boolean, idle: boolean, setting: MotionBudget = mode) {
+export function sceneInterval(pressure: number, inactive: boolean, idle: boolean, setting: MotionBudget = mode, longIdle = false) {
+  if (longIdle && setting !== "smooth") return 1000 / (setting === "eco" || inactive ? 4 : 8);
   if (inactive) return 1000 / 6;
   if (idle) return 1000 / (setting === "eco" ? 10 : 15);
   if (setting === "eco") return 1000 / 15;
@@ -46,7 +48,9 @@ export function setSceneResizing(value: boolean) {
 }
 
 function schedule() {
-  if (raf || timer || resizing || !pending.size || document.hidden) return;
+  // Recurring scenes enqueue their next draw from inside the current paint.
+  // Wait until all scenes are done so idle frames arm only one wake-up timer.
+  if (painting || raf || timer || resizing || !pending.size || document.hidden) return;
   const wait = blockedUntil - performance.now();
   if (wait > 1) {
     timer = window.setTimeout(() => {
@@ -72,10 +76,11 @@ function tick(now: number) {
   }
   if (now >= next - 1) {
     ++paints;
-    const interval = sceneInterval(budget.level, background, idle);
+    const interval = sceneInterval(budget.level, background, idle, mode, now - lastInput > 30_000);
     next = (now - next >= interval ? now : next) + interval;
     // Take a snapshot so that callbacks scheduled during this batch wait for
     // the next frame, and a callback can cancel another in the same batch.
+    painting = true;
     for (const id of Array.from(pending.keys())) {
       const paint = pending.get(id);
       if (!paint) continue;
@@ -83,6 +88,7 @@ function tick(now: number) {
       try { paint(now); }
       catch (error) { window.setTimeout(() => { throw error; }); }
     }
+    painting = false;
   }
   if (background || idle || mode === "eco") blockedUntil = Math.max(blockedUntil, next - 10);
   schedule();
@@ -112,7 +118,11 @@ function resume() {
 function listen() {
   listening = true;
   lastInput = performance.now();
-  window.addEventListener("pointermove", () => { lastInput = performance.now(); }, { passive: true });
+  window.addEventListener("pointermove", () => {
+    const now = performance.now();
+    if (!background && now - lastInput > 5000) resume();
+    else lastInput = now;
+  }, { passive: true });
   document.addEventListener("visibilitychange", resume);
   window.addEventListener("blur", () => { background = true; resume(); });
   window.addEventListener("focus", () => { background = false; resume(); });

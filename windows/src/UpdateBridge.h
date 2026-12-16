@@ -4,10 +4,12 @@
 #include <QNetworkAccessManager>
 #include <functional>
 
+class Profiles;
+
 class UpdateBridge final : public QObject {
 public:
     using Reply = std::function<void(QJsonValue, QString)>;
-    explicit UpdateBridge(QObject *parent = nullptr);
+    explicit UpdateBridge(const Profiles *profiles = nullptr, QObject *parent = nullptr);
     bool dispatch(const QString &action, const QJsonObject &args, Reply reply);
 
 private:
@@ -29,6 +31,7 @@ private:
     void check(Reply reply);
     void download(Reply reply);
     void inspectFile(bool openFolder, Reply reply);
+    const Profiles *profiles;
     QNetworkAccessManager network;
     Release selected;
     bool busy = false;

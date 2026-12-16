@@ -3,6 +3,20 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 $repo = Split-Path $PSScriptRoot
 $version = (Get-Content "$PSScriptRoot/web/package.json" -Raw | ConvertFrom-Json).version
+# A standalone repack must not pair a fresh UI with an older host or place
+# a different service binary next to the digest compiled into the host.
+$hostFile = Get-Item -LiteralPath "$BuildDir/Lgclash.exe"
+if ($hostFile.VersionInfo.ProductVersion -cne $version) {
+    throw "Lgclash.exe does not match v$version. Rebuild with windows/build.ps1."
+}
+$helperHash = (Get-FileHash -LiteralPath "$BuildDir/LgclashTunService.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+if (![Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($hostFile.FullName)).Contains($helperHash)) {
+    throw "The TUN helper does not match the host. Rebuild with windows/build.ps1."
+}
+$html = Get-Content -LiteralPath "$PSScriptRoot/web/dist/index.html" -Raw
+if (!$html.Contains("<head>") -or !$html.Contains("<meta name=""lgclash-version"" content=""$version"">")) {
+    throw "Windows UI does not match v$version. Rebuild with windows/build.ps1."
+}
 $name = "Lgclash-Windows-x64-v$version"
 $artifact = Join-Path $PSScriptRoot 'artifacts'
 $stage = Join-Path $BuildDir ("package-" + [guid]::NewGuid().ToString('N'))

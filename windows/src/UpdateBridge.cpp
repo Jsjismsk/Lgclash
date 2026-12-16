@@ -1,4 +1,5 @@
 #include "UpdateBridge.h"
+#include "Profiles.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -7,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
+#include <QNetworkProxy>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
@@ -44,7 +46,7 @@ QNetworkRequest requestFor(const QUrl &url) {
 }
 }
 
-UpdateBridge::UpdateBridge(QObject *parent) : QObject(parent) {}
+UpdateBridge::UpdateBridge(const Profiles *profiles, QObject *parent) : QObject(parent), profiles(profiles) {}
 
 QString UpdateBridge::folder() {
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/updates";
@@ -106,6 +108,15 @@ bool UpdateBridge::dispatch(const QString &action, const QJsonObject &args, Repl
     if (busy) {
         reply({}, "更新请求正在进行，请稍候。");
         return true;
+    }
+    // Check and download may occur in different sessions. Only the native
+    // engine supplies a live mixed port, never the renderer's saved settings.
+    const auto port = profiles ? profiles->mixedPort() : 0;
+    const auto proxy = port ? QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(port))
+                            : QNetworkProxy();
+    if (network.proxy() != proxy) {
+        network.clearConnectionCache();
+        network.setProxy(proxy);
     }
     busy = true;
     const auto done = [this, reply = std::move(reply)](QJsonValue value, QString error) {

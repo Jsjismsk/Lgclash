@@ -1,8 +1,14 @@
 #include "Pipe.h"
 
+#include <functional>
 #include <iostream>
 
 #define CHECK(expr) do { if (!(expr)) { std::cerr << #expr << '\n'; return 1; } } while (false)
+
+namespace LgTun {
+bool awaitServiceExit(HANDLE process, const std::function<bool()> &stopped, DWORD timeout);
+bool retryFileOperation(const std::function<BOOL()> &operation);
+}
 
 using namespace LgTun;
 
@@ -81,10 +87,42 @@ static int handshake(const Request &r)
     std::uint32_t reply = 0;
     DWORD n = 0;
     CHECK(ReadFile(client.get(), &reply, sizeof(reply), &n, nullptr) && n == sizeof(reply) && reply == ready);
+    // Simulate SCM reporting STOPPED while the process still owns its image.
+    const auto stopped = [] { return true; };
+    CHECK(!awaitServiceExit(child.get(), stopped, 0));
     CHECK(sendCode(client.get(), release));
-    CHECK(WaitForSingleObject(child.get(), 5000) == WAIT_OBJECT_0);
+    CHECK(awaitServiceExit(child.get(), stopped, 5000));
     DWORD exit = 1;
     CHECK(GetExitCodeProcess(child.get(), &exit) && exit == 0);
+    return 0;
+}
+
+static int installerWaits()
+{
+    // A missing process handle still requires the service to report STOPPED.
+    CHECK(!awaitServiceExit(nullptr, [] { return false; }, 0));
+    CHECK(awaitServiceExit(nullptr, [] { return true; }, 0));
+    int calls = 0;
+    CHECK(retryFileOperation([&] {
+        if (++calls == 3) return TRUE;
+        SetLastError(calls == 1 ? ERROR_SHARING_VIOLATION : ERROR_ACCESS_DENIED);
+        return FALSE;
+    }));
+    CHECK(calls == 3);
+    calls = 0;
+    CHECK(!retryFileOperation([&] {
+        ++calls;
+        SetLastError(ERROR_FILE_NOT_FOUND);
+        return FALSE;
+    }));
+    CHECK(calls == 1);
+    calls = 0;
+    CHECK(!retryFileOperation([&] {
+        ++calls;
+        SetLastError(ERROR_LOCK_VIOLATION);
+        return FALSE;
+    }));
+    CHECK(calls > 1 && calls <= 16);
     return 0;
 }
 
@@ -99,6 +137,7 @@ int main(int argc, char **argv)
     r.dnsPort = 10999;
     CHECK(r.valid());
     CHECK(handshake(r) == 0);
+    CHECK(installerWaits() == 0);
     const auto yaml = configuration(r);
     CHECK(yaml.find("server: 127.0.0.1, port: 7897") != std::string::npos);
     CHECK(yaml.find("127.0.0.1:10999") != std::string::npos);

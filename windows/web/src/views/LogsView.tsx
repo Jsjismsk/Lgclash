@@ -1,6 +1,6 @@
 import { useI18n } from "@/i18n";
 import { ListFilter, Pause, Play, ScrollText, SearchX } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
@@ -14,6 +14,13 @@ import { repeatedNodeTimeouts } from "./nodeTimeouts";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const readLogs = () => runtime.logs();
+const noLogs: LogEntry[] = [];
+function sameLogs(previous: LogEntry[], next: LogEntry[]) {
+  return previous.length === next.length && previous.every((entry, index) => {
+    const current = next[index];
+    return current.time === entry.time && current.level === entry.level && current.message === entry.message;
+  });
+}
 const pageSize = 80;
 const levelOptions = [
   { value: "all", label: "全部", english: "All" }, { value: "info", label: "信息", english: "Info" }, { value: "warning", label: "警告", english: "Warning" },
@@ -38,12 +45,13 @@ export function LogsView({ status }: { status: RuntimeStatus }) {
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(pageSize);
   const [paused, setPaused] = useState<LogEntry[]>();
-  const { data, error, loading, reload } = useRuntimeResource(readLogs, !paused && status.platform !== "web", 1_650, status.platform);
-  const logs = paused ?? data ?? [];
-  const query = filter.trim().toLocaleLowerCase();
-  const filtered = logs.map((entry, index) => ({ entry, index, normalized: levelKey(entry.level) }))
-    .filter(({ entry, normalized }) => (level === "all" || level === normalized) && matchesSearch(query, entry.message, entry.level))
-    .sort((first, second) => second.entry.time - first.entry.time || second.index - first.index);
+  const { data, error, loading, reload } = useRuntimeResource(readLogs, !paused && status.platform !== "web", 1_650, status.platform, sameLogs);
+  const logs = paused ?? data ?? noLogs;
+  const query = useDeferredValue(filter.trim().toLocaleLowerCase());
+  const ordered = useMemo(() => logs.map((entry, index) => ({ entry, index, normalized: levelKey(entry.level) }))
+    .sort((first, second) => second.entry.time - first.entry.time || second.index - first.index), [logs]);
+  const filtered = useMemo(() => level === "all" && !query ? ordered : ordered.filter(({ entry, normalized }) =>
+    (level === "all" || level === normalized) && matchesSearch(query, entry.message, entry.level)), [ordered, level, query]);
 
   return (
     <section className="apple-view" aria-label={t("核心日志", "Core logs")}>

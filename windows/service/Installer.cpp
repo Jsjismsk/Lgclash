@@ -4,6 +4,7 @@
 #include <sddl.h>
 #include <wincrypt.h>
 #include <array>
+#include <functional>
 #include <vector>
 
 namespace LgTun {
@@ -88,6 +89,34 @@ bool coreVerified(const std::wstring &path)
     return ok;
 }
 
+// SERVICE_STOPPED can precede the final process exit. Keep both waits under
+// the original deadline, even if teardown consumes most of it.
+bool awaitServiceExit(HANDLE process, const std::function<bool()> &stopped, DWORD timeout)
+{
+    const auto deadline = GetTickCount64() + timeout;
+    while (!stopped()) {
+        if (GetTickCount64() >= deadline) return false;
+        Sleep(100);
+    }
+    if (!process) return true;
+    const auto now = GetTickCount64();
+    return WaitForSingleObject(process, now < deadline ? DWORD(deadline - now) : 0) == WAIT_OBJECT_0;
+}
+
+// A process already stopping may have no usable PID. Windows can also hold
+// an image or a pending deletion briefly after the process has exited.
+bool retryFileOperation(const std::function<BOOL()> &operation)
+{
+    for (int retries = 0; ; ++retries) {
+        if (operation()) return true;
+        const auto error = GetLastError();
+        if (retries >= 15 || (error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION &&
+            error != ERROR_ACCESS_DENIED && error != ERROR_USER_MAPPED_FILE && error != ERROR_DIR_NOT_EMPTY))
+            return false;
+        Sleep(80);
+    }
+}
+
 namespace {
 bool createProtectedDirectory(const std::wstring &root)
 {
@@ -124,16 +153,23 @@ bool stage(const std::wstring &source, const std::wstring &target)
 
 bool stopExisting(SC_HANDLE service)
 {
+    SERVICE_STATUS_PROCESS info{};
+    DWORD size = 0;
+    if (!expectedService(service) || !QueryServiceStatusEx(service, SC_STATUS_PROCESS_INFO,
+            reinterpret_cast<BYTE *>(&info), sizeof(info), &size)) return false;
+    if (info.dwCurrentState == SERVICE_STOPPED) return true;
+    // Capture the running process before requesting a stop. Never look up a
+    // potentially reused PID from a STOP_PENDING or STOPPED status.
+    Handle process;
+    if (info.dwCurrentState == SERVICE_RUNNING && info.dwProcessId)
+        process.reset(OpenProcess(SYNCHRONIZE, FALSE, info.dwProcessId));
     SERVICE_STATUS status{};
-    if (!expectedService(service) || !QueryServiceStatus(service, &status)) return false;
-    if (status.dwCurrentState == SERVICE_STOPPED) return true;
-    if (status.dwCurrentState != SERVICE_STOP_PENDING &&
-        !ControlService(service, SERVICE_CONTROL_STOP, &status)) return false;
-    for (int i = 0; i < 120; ++i) {
-        if (QueryServiceStatus(service, &status) && status.dwCurrentState == SERVICE_STOPPED) return true;
-        Sleep(100);
-    }
-    return false;
+    if (info.dwCurrentState != SERVICE_STOP_PENDING &&
+        !ControlService(service, SERVICE_CONTROL_STOP, &status) && GetLastError() != ERROR_SERVICE_NOT_ACTIVE)
+        return false;
+    return awaitServiceExit(process.get(), [&] {
+        return QueryServiceStatus(service, &status) && status.dwCurrentState == SERVICE_STOPPED;
+    }, 12000);
 }
 }
 
@@ -152,9 +188,11 @@ int manage(bool remove)
         if (GetFileAttributesW(root.c_str()) == INVALID_FILE_ATTRIBUTES) return 0;
         if (!protectedDirectory(root)) return 6;
         for (auto name : {helperName, L"mihomo.exe", L"owner.sid", L"service.yaml", L"cache.db",
-                          L"mihomo.new", L"helper.new", L"owner.new"})
-            DeleteFileW((root + L"\\" + name).c_str());
-        return RemoveDirectoryW(root.c_str()) ? 0 : 7;
+                          L"mihomo.new", L"helper.new", L"owner.new"}) {
+            const auto path = root + L"\\" + name;
+            retryFileOperation([&] { return DeleteFileW(path.c_str()); });
+        }
+        return retryFileOperation([&] { return RemoveDirectoryW(root.c_str()); }) ? 0 : 7;
     }
     // The interactive shell still belongs to the ordinary user when UAC
     // authorises installation with a different administrator's credentials.
@@ -175,8 +213,11 @@ int manage(bool remove)
     file.reset();
     if (svc && !stopExisting(svc.get())) return 12;
     auto publish = [&](const wchar_t *from, const wchar_t *to) {
-        return MoveFileExW((root + L"\\" + from).c_str(), (root + L"\\" + to).c_str(),
-                           MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        const auto staged = root + L"\\" + from;
+        const auto target = root + L"\\" + to;
+        return retryFileOperation([&] {
+            return MoveFileExW(staged.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+        });
     };
     if (!publish(L"mihomo.new", L"mihomo.exe") || !publish(L"helper.new", helperName)
         || !publish(L"owner.new", L"owner.sid")) return 13;

@@ -19,7 +19,7 @@ add_dependencies(clientcore tun_helper_digest)
 target_include_directories(clientcore PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 
 if(LGCLASH_TESTS)
-    add_executable(tun_tests Tests.cpp)
+    add_executable(tun_tests Tests.cpp Installer.cpp)
     set_target_properties(tun_tests PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
     target_compile_definitions(tun_tests PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
     target_link_libraries(tun_tests PRIVATE advapi32)

@@ -34,8 +34,8 @@ private data class Profile(
         .put("overridden", overrides?.optBoolean("enabled") == true).put("overrideRevision", overrideRevision)
         .putOpt("remainingPercent", subscription.remainingPercent).putOpt("expiresAt", subscription.expiresAt)
 
-    fun groupsFile(root: File) = AtomicFile(File(File(root, folder),
-        "mihomo-groups-$overrideRevision.json"))
+    fun groupsFile(root: File, legacy: Boolean = false) = AtomicFile(File(File(root, folder),
+        if (legacy) "mihomo-groups-$overrideRevision.json" else "mihomo-groups-v2-$overrideRevision.json"))
 
     fun record(): JSONObject = summary().put("folder", folder)
         .put("source", source).put("selections", selections).put("overrides", overrides)
@@ -142,7 +142,10 @@ internal class ProfileStore(context: Context) {
         for (item in old) runCatching {
             val kept = folders[item.folder]
             if (kept == null) File(root, item.folder).deleteRecursively()
-            else if (kept.overrideRevision != item.overrideRevision) item.groupsFile(root).delete()
+            else if (kept.overrideRevision != item.overrideRevision) {
+                item.groupsFile(root).delete()
+                item.groupsFile(root, legacy = true).delete()
+            }
         }
     }
 
@@ -411,27 +414,34 @@ internal class ProfileStore(context: Context) {
         persist(entries.map { if (it.id == item.id) selected else it }, selected)
     }
 
-    // Cached groups from another engine can lack dynamically included
-    // nodes or report a different default. Rebuild once from the saved YAML.
+    private fun AtomicFile.readGroups(): JSONArray? = try {
+        JSONArray(readFully().toString(Charsets.UTF_8))
+    } catch (_: Exception) {
+        null
+    }
+
     private fun cachedGroups(item: Profile): JSONArray {
         val folder = File(root, item.folder)
         val cache = item.groupsFile(root)
-        try {
-            return JSONArray(cache.readFully().toString(Charsets.UTF_8))
-        } catch (_: Exception) {
-            // Missing or unreadable cache. Keep the actual profile intact.
-        }
+        cache.readGroups()?.let { return it }
+        // v1 predates policy icons. Only migrate this profile and override
+        // revision, once, without downloading the subscription or providers.
+        val legacy = item.groupsFile(root, legacy = true)
+        val previous = legacy.readGroups()
         val groups = try {
             val home = File(folder, "core")
             installGeoData(home)
             JSONArray(Mobilecore.validateNetwork(readSource(item.id), home.absolutePath, options(item)))
         } catch (_: Exception) {
+            if (previous != null) return previous
             throw ProxyError("无法读取策略组，请更新配置。")
         }
+        if (previous != null) restoreCachedGroupMembers(groups, previous)
         try {
             cache.replace(groups.toString())
+            legacy.delete()
         } catch (_: IOException) {
-            // The cache is optional.
+            // A failed upgrade leaves the previous list available.
         }
         return groups
     }
@@ -489,6 +499,7 @@ internal class ProfileStore(context: Context) {
         val cache = item.groupsFile(root)
         try {
             if (!cache.baseFile.isFile || cache.readFully().toString(Charsets.UTF_8) != groups) cache.replace(groups)
+            item.groupsFile(root, legacy = true).delete()
         } catch (_: java.io.IOException) {
             // A failure to update this optional cache should leave the tunnel usable.
         }
@@ -524,3 +535,25 @@ internal class ProfileStore(context: Context) {
 
 internal fun JSONArray.containsName(name: String): Boolean =
     (0 until length()).any { getString(it) == name }
+
+// Validation supplies trusted icons and the current order, but remote
+// members may only exist in the snapshot taken during the last connection.
+internal fun restoreCachedGroupMembers(groups: JSONArray, previous: JSONArray) {
+    val cached = mutableMapOf<String, JSONObject>()
+    for (i in 0 until previous.length()) {
+        val group = previous.optJSONObject(i) ?: continue
+        cached[group.optString("name")] = group
+    }
+    for (i in 0 until groups.length()) {
+        val group = groups.getJSONObject(i)
+        val old = cached[group.getString("name")] ?: continue
+        if (old.optString("type") != group.optString("type")) continue
+        val options = old.optJSONArray("options") ?: continue
+        if (options.length() == 0) continue
+        group.put("options", options)
+        old.optJSONObject("types")?.let { group.put("types", it) }
+        val selected = old.optString("selected")
+        if (options.containsName(selected)) group.put("selected", selected)
+        else if (!options.containsName(group.optString("selected"))) group.put("selected", "")
+    }
+}
