@@ -49,7 +49,7 @@ export function formatTimestamp(value?: number | string, includeYear = false, la
 }
 
 export function matchesSearch(query: string, ...fields: (number | string | undefined)[]) {
-  return fields.some((field) => String(field ?? "").toLocaleLowerCase().includes(query));
+  return !query || fields.some((field) => String(field ?? "").toLocaleLowerCase().includes(query));
 }
 
 export function ViewEmpty({ icon: Icon, title, children, action }: {

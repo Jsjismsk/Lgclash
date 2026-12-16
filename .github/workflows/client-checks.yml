@@ -68,7 +68,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Android ARM64 compile and core tests
+      - name: Android ARM64 compile
         if: runner.os == 'Linux'
         run: |
           export NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
@@ -78,6 +78,8 @@ jobs:
             sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
           fi
           rustup target add aarch64-linux-android
-          pnpm test:core
           pnpm android:core
           pnpm tauri android build --apk --target aarch64
+      - name: Android Go tests with race detection
+        if: runner.os == 'Linux' && !cancelled()
+        run: pnpm test:core

@@ -8,7 +8,7 @@ export type PinAction = (name: string, event: MouseEvent<HTMLButtonElement>) => 
 
 export function useGroupPins(profileId?: string) {
   const pins = useMemo(() => createGroupPins(profileId), [profileId]);
-  const [, update] = useReducer(value => value + 1, 0);
+  const [revision, update] = useReducer(value => value + 1, 0);
   const toggle = useCallback<PinAction>((name, event) => {
     const target = event.currentTarget;
     pins.toggle(name);
@@ -20,7 +20,7 @@ export function useGroupPins(profileId?: string) {
       target.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
   }, [pins]);
-  return { pins, toggle: profileId ? toggle : undefined };
+  return { pins, revision, toggle: profileId ? toggle : undefined };
 }
 
 export function GroupPin({ name, pinned, onPin, t }: {

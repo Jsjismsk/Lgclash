@@ -1,7 +1,7 @@
 import { useI18n, type Language } from "@/i18n";
 import { ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Cable, ChevronLeft, ChevronRight,
   CircleMinus, Columns3, LoaderCircle, Pause, Play, RotateCcw, SearchX, X } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useVisualEffects } from "@/effects/library/preferences";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
@@ -193,7 +193,7 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
   const table = paused ?? data;
   const count = table?.connections?.length ?? 0;
   const liveCount = data?.connections?.length ?? 0;
-  const query = filter.trim().toLocaleLowerCase();
+  const query = useDeferredValue(filter.trim().toLocaleLowerCase());
   const filtered = useMemo(() => {
     if (!table?.connections) return [];
     const matches = query ? table.connections.filter((item) => matchesSearch(query, destination(item, unknown), item.metadata.sourceIP,

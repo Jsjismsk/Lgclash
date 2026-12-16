@@ -1,5 +1,5 @@
 import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, SearchX } from "lucide-react";
-import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -196,7 +196,7 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
 }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
-  const { pins, toggle } = useGroupPins(profile?.id);
+  const { pins, revision, toggle } = useGroupPins(profile?.id);
   const [changeError, setChangeError] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
   const offlineId = !status.running && status.platform === "macos" ? profile?.id : undefined;
@@ -212,41 +212,51 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
   }, [profile?.content]);
   const { data, error, loading, reload } = useRuntimeResource(readProxies, status.running, 2_500, scope);
   const live = Boolean(data && status.running);
-  const liveNodes = live && data ? data.proxies : {};
-  const groupSource = live ? liveNodes : configured.proxies;
-  const proxies = live ? { ...configured.proxies, ...liveNodes } : configured.proxies;
   const global = (status.running ? status.mode ?? mode : mode ?? status.mode) === "global";
-  const path = global ? globalSelection(liveNodes) : [];
+  const standaloneLabel = t("未分组节点", "Ungrouped nodes");
+  // A probe changes delays, not the group catalog. Keep the index and order
+  // across progress ticks, filter edits and individual pin changes.
+  const { liveNodes, proxies, groups, eligible, path, catalogGroup } = useMemo(() => {
+    const liveNodes: Record<string, ProxyEntry> = live && data ? data.proxies : {};
+    const groupSource = live ? liveNodes : configured.proxies;
+    const proxies = live ? { ...configured.proxies, ...liveNodes } : configured.proxies;
+    const path = global ? globalSelection(liveNodes) : [];
+    const configuredOrder = new Map(Object.values(configured.proxies).filter((proxy) => proxy.all).map((proxy, index) => [proxy.name, index]));
+    path.forEach((name, index) => configuredOrder.set(name, index - path.length));
+    const groups = Object.values(groupSource).filter((entry: CatalogEntry) =>
+      entry.all && (entry.name === "GLOBAL" ? global : !entry.hidden));
+    groups.sort((first, second) => (configuredOrder.get(first.name) ?? Number.MAX_SAFE_INTEGER) - (configuredOrder.get(second.name) ?? Number.MAX_SAFE_INTEGER));
+    const eligible = Object.values(groupSource).filter((group: CatalogEntry) => {
+      if (group.hidden || !["select", "selector"].includes(typeKey(group.type)) || !group.all) return false;
+      let count = 0;
+      return group.all.some((name) => {
+        const member = Object.hasOwn(groupSource, name) ? groupSource[name] : undefined;
+        return member && !member.all && !specialTypes.has(typeKey(member.type)) && ++count >= 2;
+      });
+    });
+    const grouped = new Set<string>();
+    for (const group of groups) for (const name of group.all ?? []) grouped.add(name);
+    const liveLeaves = Object.values(liveNodes)
+      .filter((node) => !node.all && !specialTypes.has(typeKey(node.type)))
+      .map((node) => node.name);
+    const standalone = [...new Set([...configured.nodes, ...liveLeaves])].filter((name) => !grouped.has(name));
+    const catalogGroup: CatalogEntry = { name: standaloneLabel, type: "catalog", all: standalone };
+    return { liveNodes, proxies, groups, eligible, path, catalogGroup };
+  }, [live, data, configured, global, standaloneLabel]);
   const exit = path.at(-1);
   const direct = exit === "DIRECT";
   const rejected = exit === "REJECT" || exit === "REJECT-DROP";
   const resolvedGlobal = global && live && !error && !!exit && path.length > 1 && !liveNodes[exit]?.all;
-  const configuredOrder = new Map(Object.values(configured.proxies).filter((proxy) => proxy.all).map((proxy, index) => [proxy.name, index]));
-  path.forEach((name, index) => configuredOrder.set(name, index - path.length));
-  const groups = Object.values(groupSource).filter((entry: CatalogEntry) =>
-    entry.all && (entry.name === "GLOBAL" ? global : !entry.hidden));
-  groups.sort((first, second) => (configuredOrder.get(first.name) ?? Number.MAX_SAFE_INTEGER) - (configuredOrder.get(second.name) ?? Number.MAX_SAFE_INTEGER));
-  const eligible = Object.values(groupSource).filter((group: CatalogEntry) => {
-    if (group.hidden || !["select", "selector"].includes(typeKey(group.type)) || !group.all) return false;
-    let count = 0;
-    return group.all.some((name) => {
-      const member = Object.hasOwn(groupSource, name) ? groupSource[name] : undefined;
-      return member && !member.all && !specialTypes.has(typeKey(member.type)) && ++count >= 2;
-    });
-  });
   const chosen = profile?.failoverGroup;
   const missing = !!chosen && !eligible.some(({ name }) => name === chosen);
-  const grouped = new Set(groups.flatMap((group) => group.all ?? []));
-  const liveLeaves = Object.values(liveNodes)
-    .filter((node) => !node.all && !specialTypes.has(typeKey(node.type)))
-    .map((node) => node.name);
-  const standalone = [...new Set([...configured.nodes, ...liveLeaves])].filter((name) => !grouped.has(name));
-  const catalogGroup: CatalogEntry = { name: t("未分组节点", "Ungrouped nodes"), type: "catalog", all: standalone };
-  const ordered = pins.order(groups);
-  const cards = standalone.length ? [...ordered, catalogGroup] : ordered;
-  const query = filter.trim().toLocaleLowerCase();
-  const filtered = cards.filter((group) => matchesSearch(query, group.name) ||
-    group.all?.some((name) => matchesSearch(query, name, proxies[name]?.type)));
+  const cards = useMemo(() => {
+    const ordered = pins.order(groups);
+    return catalogGroup.all?.length ? [...ordered, catalogGroup] : ordered;
+  }, [pins, revision, groups, catalogGroup]);
+  const query = useDeferredValue(filter.trim().toLocaleLowerCase());
+  const filtered = useMemo(() => !query ? cards : cards.filter((group) =>
+    matchesSearch(query, group.name) || group.all?.some((name) => matchesSearch(query, name, proxies[name]?.type))),
+    [cards, query, proxies]);
 
   return (
     <section className="apple-view" aria-label={t("代理策略组", "Proxy groups")}>

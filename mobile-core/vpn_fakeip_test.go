@@ -214,7 +214,7 @@ dns:
 	}
 	// Even the first snapshot after the upstream has answered must already
 	// contain the AAAA sample. It may not take another UI poll to kick it off.
-	history.lookups.workers.Wait()
+	waitForDNSSamples(t, 1)
 	log := readRequests(t, "dns", 0)
 	if log.DNSCount != 1 || log.NormalCount != 0 {
 		t.Fatalf("unexpected DNS history: %+v", log)

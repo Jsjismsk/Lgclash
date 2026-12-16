@@ -70,3 +70,15 @@ test("leaving the proxy page drops queued tests and ignores outstanding replies"
   assert.equal(latency.batches.size, 0);
   assert.deepEqual(started, nodes.slice(0, 20));
 });
+
+test("a fast batch repaints at the start and end, not once per node", async () => {
+  const latency = createLatencyQueue(async () => ({ delay: 10 }));
+  let paints = 0;
+  const unsubscribe = latency.subscribe(() => ++paints);
+  latency.test(Array.from({ length: 1500 }, (_, i) => "node-" + i), "fast");
+  await setImmediate();
+  assert.equal(latency.delays.size, 1500);
+  assert.equal(latency.batches.get("fast").completed, 1500);
+  assert.equal(paints, 2);
+  unsubscribe();
+});

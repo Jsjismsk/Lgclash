@@ -1,6 +1,6 @@
 import { useI18n } from "@/i18n";
 import { ListChecks, RefreshCw, SearchX } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,9 +46,10 @@ export function RulesView({ status, profile }: { status: RuntimeStatus; profile?
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
   const { data, error, loading, reload } = useRuntimeResource(readRules, status.running, 0, scope);
   const rules = data?.rules ?? configured;
-  const query = filter.trim().toLocaleLowerCase();
-  const visible = rules.map((entry, index) => ({ entry, index })).filter(({ entry }) =>
-    matchesSearch(query, entry.type, entry.payload, entry.proxy));
+  const query = useDeferredValue(filter.trim().toLocaleLowerCase());
+  const indexed = useMemo(() => rules.map((entry, index) => ({ entry, index })), [rules]);
+  const visible = useMemo(() => !query ? indexed : indexed.filter(({ entry }) =>
+    matchesSearch(query, entry.type, entry.payload, entry.proxy)), [indexed, query]);
 
   return (
     <section className="apple-view" aria-label={t("分流规则", "Routing rules")}>

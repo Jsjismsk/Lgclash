@@ -20,6 +20,24 @@ func (f logExchange) ExchangeForLog(ctx context.Context, q dns.Question) (*dns.M
 	return f(ctx, q)
 }
 
+// A reply on the VPN socket does not synchronize the test with the relay's
+// first workers.Go. Observe the published rows under the same lock as schedule
+// and capture, without opening the log or waiting on a live WaitGroup.
+func waitForDNSSamples(t *testing.T, count int) {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(time.Millisecond) {
+		history.Lock()
+		done := history.dns.size >= count && history.lookups != nil && len(history.lookups.active) == 0
+		history.Unlock()
+		if done {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %d DNS samples", count)
+		}
+	}
+}
+
 func TestLogLookupAliases(t *testing.T) {
 	resetHistory(true)
 	defer resetHistory(false)
@@ -51,7 +69,7 @@ func TestLogLookupAliases(t *testing.T) {
 	}
 	first := readRequests(t, "dns", 0)
 	close(release)
-	history.lookups.workers.Wait()
+	waitForDNSSamples(t, 3)
 	next := readRequests(t, "dns", first.Revision)
 	if calls.Load() != 1 || next.Items == nil || len(*next.Items) != 3 || strings.Contains(RequestLog("dns", 0), "private-text") {
 		t.Fatal("expected a single query and three sanitized records")
@@ -125,6 +143,42 @@ func TestLogLookupLifecycle(t *testing.T) {
 		resetHistory(false)
 		if active.Load() != 0 || readRequests(t, "dns", 0).DNSCount != 0 {
 			t.Fatal("lookups survived session stop")
+		}
+	})
+}
+
+func TestDNSLateReplyAfterRestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		resetHistory(true)
+		defer resetHistory(false)
+		resolver := logExchange(func(_ context.Context, q dns.Question) (*dns.Msg, error) {
+			if q.Name != "new.invalid." {
+				t.Errorf("stale question reached the new resolver: %s", q.Name)
+			}
+			return new(dns.Msg), nil
+		})
+		history.lookups = newDNSLookups(resolver)
+		add := func(start time.Time, name string) {
+			q := dns.Question{Name: name, Qtype: dns.TypeAAAA, Qclass: dns.ClassINET}
+			history.dns.add(start, &requestEntry{Host: name, Lookup: "pending", question: q})
+		}
+
+		// A relay can finish a prior session's reply after a new pool is live.
+		release := make(chan struct{})
+		go func(start time.Time) {
+			<-release
+			add(start, "old.invalid.")
+			add(time.Now(), "new.invalid.")
+		}(time.Now())
+		resetHistory(false)
+		time.Sleep(time.Millisecond)
+		resetHistory(true)
+		history.lookups = newDNSLookups(resolver)
+		close(release)
+		waitForDNSSamples(t, 1)
+		items := *readRequests(t, "dns", 0).Items
+		if len(items) != 1 || items[0].Host != "new.invalid." || items[0].Lookup != "empty" {
+			t.Fatalf("unexpected DNS history after restart: %+v", items)
 		}
 	})
 }

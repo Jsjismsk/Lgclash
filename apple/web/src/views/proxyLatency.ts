@@ -21,8 +21,11 @@ export function createLatencyQueue(probe: Probe) {
   const batches = new Map<string, Batch>();
   const listeners = new Set<() => void>();
   let revision = 0;
+  let delivery: ReturnType<typeof setTimeout> | undefined;
 
   function publish() {
+    clearTimeout(delivery);
+    delivery = undefined;
     revision++;
     listeners.forEach((listener) => listener());
   }
@@ -43,7 +46,10 @@ export function createLatencyQueue(probe: Probe) {
       batch.completed++;
       if (value > 0) batch.reachable++;
     }
-    publish();
+    // Keep the native queue full immediately, but do not rebuild the group
+    // list on every response in a burst. Always deliver the final result.
+    if (!pending.size) publish();
+    else if (listeners.size && !delivery) delivery = setTimeout(publish, 80);
     drain();
   }
 
@@ -80,6 +86,8 @@ export function createLatencyQueue(probe: Probe) {
       if (listeners.size) return;
       // Native requests cannot be cancelled. Drop their late results and
       // never start queued tests in a different profile or connection.
+      clearTimeout(delivery);
+      delivery = undefined;
       pending.clear();
       waiting.clear();
       batches.clear();
