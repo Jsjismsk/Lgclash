@@ -1,0 +1,46 @@
+.text-effect,
+.text-effect-stroke {
+  position: relative;
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+.text-effect-visual {
+  display: inline-block;
+  max-inline-size: 100%;
+}
+
+.text-effect-stroke-sizer {
+  visibility: hidden;
+}
+
+.text-effect-stroke-drawing {
+  position: absolute;
+  inset: 0;
+}
+
+.text-effect-stroke-drawing .stroke-text {
+  margin: 0;
+}
+
+.text-effect .glitch {
+  display: inline-block;
+  margin: 0;
+}
+
+[data-micro-effect="status-mark"],
+[data-micro-effect="slosh-gauge"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.micro-effect-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.warm-tooltip__box { box-shadow: var(--glass-shadow); }
+:root[data-glass-transparent] .warm-tooltip__box { box-shadow: none; }

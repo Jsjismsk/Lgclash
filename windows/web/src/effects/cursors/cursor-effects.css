@@ -1,0 +1,51 @@
+.cursor-effects-layer {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  z-index: 2147483646;
+  pointer-events: none;
+  overflow: clip;
+}
+
+.cursor-effects-layer::backdrop,
+.cursor-effects-layer * { pointer-events: none !important; }
+
+@media (any-hover: hover) and (any-pointer: fine) {
+  /* Keep a title's brackets around its text, clear of the rest of the row. */
+  :root:is([data-lgclash-cursor="target"], [data-lgclash-cursor="crosshair"]) :where(
+    .nav-heading, #app-route-heading:not(.masked-heading), .hero-kicker, #connection-state,
+    .tun-control-caption strong, .reflective-profile-name, [data-slot=card-title]:not(.apple-group-header *)
+  ) { inline-size: fit-content; }
+
+  :root {
+    --lgclash-pointer: url("./artwork/glass.svg") 5 3, none;
+    --lgclash-text-pointer: url("./artwork/text.svg") 8 11, none;
+  }
+  :root[data-lgclash-cursor="ribbons"] {
+    --lgclash-pointer: none;
+    --lgclash-text-pointer: none;
+  }
+
+  :root,
+  :root *,
+  :root *::before,
+  :root *::after,
+  :root input::file-selector-button,
+  :root *::backdrop {
+    cursor: var(--lgclash-pointer) !important;
+  }
+
+  :root :is(
+    input:not([type]),
+    input:is([type="text"], [type="search"], [type="url"], [type="email"], [type="password"], [type="tel"], [type="number"]),
+    textarea,
+    [contenteditable="true"]
+  ):not(:disabled) {
+    cursor: var(--lgclash-text-pointer) !important;
+  }
+}

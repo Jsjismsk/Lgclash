@@ -1,0 +1,249 @@
+.app-shell:has(> .apple-wallpaper) {
+  isolation: isolate;
+}
+
+.apple-wallpaper {
+  --scene-opacity: min(.8, calc(.56 + var(--glass-density) * .8));
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: inherit;
+  opacity: var(--scene-opacity);
+  animation: wallpaper-appear 700ms cubic-bezier(.2, .7, .24, 1) both;
+}
+
+.apple-wallpaper[data-wallpaper-effect="FaultyTerminal"] {
+  --scene-opacity: min(.8, calc(.40 + var(--glass-density)));
+}
+
+.apple-wallpaper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(140deg,
+    color-mix(in srgb, var(--background) 45%, transparent),
+    color-mix(in srgb, var(--background) 5%, transparent) 57%,
+    color-mix(in srgb, var(--background) 45%, transparent));
+}
+
+@keyframes wallpaper-appear {
+  from { opacity: 0; }
+  to { opacity: var(--scene-opacity); }
+}
+
+.wallpaper-scene,
+.wallpaper-still,
+.wallpaper-solid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.wallpaper-scene > * {
+  width: 100%;
+  height: 100%;
+}
+
+.wallpaper-still {
+  object-fit: cover;
+}
+
+.wallpaper-picker-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wallpaper-preview {
+  position: relative;
+  aspect-ratio: 3.8;
+  min-height: 136px;
+  max-height: 250px;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--background);
+}
+
+.wallpaper-preview-image {
+  position: absolute;
+  inset: 0;
+}
+
+.wallpaper-solid {
+  background: linear-gradient(135deg, var(--rail), var(--background) 57%, var(--accent));
+}
+
+.wallpaper-preview-label {
+  position: absolute;
+  inset: auto auto 12px 12px;
+  display: grid;
+  gap: 2px;
+  border: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--glass-popover);
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 670;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+
+.wallpaper-preview-label span + span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.wallpaper-search {
+  position: relative;
+  max-width: 320px;
+  border-radius: 11px;
+  background: var(--glass-control);
+}
+
+.wallpaper-search-icon {
+  position: absolute;
+  z-index: 1;
+  inset: 50% auto auto 10px;
+  color: var(--muted-foreground);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.wallpaper-search input {
+  padding-inline-start: 34px;
+  background: transparent;
+}
+
+.wallpaper-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 121px), 1fr));
+  gap: 9px;
+}
+
+.wallpaper-tile {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 5px 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--card) 89%, transparent);
+  color: var(--foreground);
+  text-align: start;
+  transition: border-color 200ms, background-color 200ms, transform 250ms cubic-bezier(.2, .7, .2, 1);
+}
+
+.wallpaper-tile:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--ring) 66%, var(--border));
+  transform: translateY(-2px);
+}
+
+.wallpaper-tile[aria-pressed="true"] {
+  border-color: var(--ring);
+  background: var(--accent);
+}
+
+.wallpaper-tile:disabled {
+  cursor: wait;
+}
+
+.wallpaper-tile-image {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.8;
+  margin-block-end: 4px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--background);
+}
+
+.wallpaper-thumbnail,
+.wallpaper-live-preview {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.wallpaper-live-preview > *,
+.wallpaper-frozen-preview > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wallpaper-frozen-preview * {
+  animation-play-state: paused !important;
+  transition-property: none !important;
+}
+
+.wallpaper-tile-check {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 100%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.wallpaper-tile-name,
+.wallpaper-tile-original {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wallpaper-tile-name {
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.wallpaper-tile-original,
+.wallpaper-empty {
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apple-wallpaper { animation: none; }
+  .wallpaper-tile { transition: none; }
+  .wallpaper-tile:hover:not(:disabled) { transform: none; }
+}
+
+.wallpaper-still {
+  filter: hue-rotate(var(--wallpaper-hue, 0deg));
+}
+
+.wallpaper-tile[hidden] {
+  display: none;
+}
+
+.wallpaper-thumbnail:not([data-preview-status="ready"]) > .wallpaper-live-preview {
+  visibility: hidden;
+}
+
+.wallpaper-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+}

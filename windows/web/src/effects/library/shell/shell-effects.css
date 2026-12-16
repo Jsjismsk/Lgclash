@@ -1,0 +1,120 @@
+/* Line Sidebar proximity moves only the glyph and label, never the hit target. */
+.desktop-navigation a.shell-nav-link {
+  position: relative;
+}
+
+.shell-nav-copy {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 11px;
+}
+
+.desktop-navigation .shell-nav-copy {
+  transform: translateX(calc(3px * var(--shell-nav-nearness, 0)));
+  color: color-mix(in srgb, var(--primary) calc(53% * var(--shell-nav-nearness, 0)), currentColor);
+}
+
+.desktop-navigation .shell-nav-link::after {
+  position: absolute;
+  inset-block: 28%;
+  inset-inline-start: 1px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--primary);
+  opacity: calc(.62 * var(--shell-nav-nearness, 0) * var(--glass-density));
+  transform: scaleY(calc(.7 + var(--shell-nav-nearness, 0) * .3));
+  content: "";
+  pointer-events: none;
+}
+
+.mobile-nav .shell-nav-copy {
+  flex-direction: column;
+  gap: inherit;
+}
+
+.shell-profile-count {
+  inline-size: 27px;
+  min-block-size: 16px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-inline-start: auto;
+  border-radius: 7px;
+  background: var(--glass-control);
+  color: var(--quiet);
+  font: 10px/1 var(--font-mono);
+}
+
+.mobile-nav .shell-profile-count { display: none; }
+
+.shell-breadcrumb {
+  display: inline-flex;
+  min-width: 0;
+  color: var(--foreground);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.shell-breadcrumb-text { margin: 0; }
+
+.content .shell-route-heading {
+  isolation: isolate;
+  overflow: hidden;
+  overflow: clip;
+}
+
+.shell-route-heading .masked-heading__media {
+  background: linear-gradient(112deg, var(--foreground) 12%, color-mix(in srgb, var(--foreground) 66%, var(--primary)) 100%);
+}
+
+.shell-route-heading .masked-heading__source:not([src]) { display: none; }
+
+/* The texture is blurred on the GPU. Avoid blurring whole cards a second
+   time on the CPU, and use plain text for the SVG mask during capture. */
+:root[data-sweep-capture] :is(.dashboard-panel, .traffic-graph, .apple-pane) { backdrop-filter: none; }
+:root[data-sweep-capture] .shell-route-heading {
+  .masked-heading__measure { color: var(--foreground); }
+  .masked-heading__reveal { display: none; }
+}
+
+.state-pill .shell-status-flap {
+  --split-flap-font-family: var(--font-sans);
+  width: max-content;
+  white-space: nowrap;
+}
+
+.shell-connection-check { min-height: 0; flex: none; }
+.shell-connection-check .spring-check__ring { display: none; }
+
+.mobile-tools.shell-mobile-tools {
+  width: min(218px, 100%);
+  padding: 7px 13px 9px;
+}
+
+.shell-compact-tools { width: 100%; }
+
+.mobile-tools .shell-compact-tools a.branched-menu__item {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  justify-items: normal;
+  gap: 8px;
+  color: var(--foreground);
+  font-size: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  background: transparent;
+}
+
+.shell-compact-tools :is(.branched-menu__item, .branched-menu__head):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desktop-navigation .shell-nav-copy { transform: none; }
+  .desktop-navigation .shell-nav-link::after { content: none; }
+}

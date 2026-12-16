@@ -1,0 +1,27 @@
+.apple-motion-readout {
+  display: inline-flex;
+  align-items: baseline;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.apple-focus-heading { margin: 0; }
+
+.apple-business-status-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.apple-node-status-result,
+.apple-settings-save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apple-connection-route-tooltip {
+  display: inline-flex;
+  justify-self: end;
+  flex: 0 0 auto;
+}

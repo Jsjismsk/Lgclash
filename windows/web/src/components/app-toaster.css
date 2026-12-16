@@ -1,0 +1,62 @@
+.app-toaster .app-toast {
+  --toast-color: var(--toast-info, var(--primary));
+  --glass-tint: color-mix(in srgb, var(--toast-color) 12%, var(--glass-pigment));
+}
+
+/* A faded lens exposes the live text beneath the toast. Keep the frost
+   opaque except when the transparency setting uses its own backdrop. */
+.app-toaster .app-toast > canvas[aria-hidden] { opacity: 1; }
+.app-toaster .app-toast [data-slot="toast-description"] { line-height: 1.45; opacity: .9; }
+
+.app-toaster .app-toast[data-type="success"] { --toast-color: var(--toast-success, var(--success)); }
+.app-toaster .app-toast[data-type="warning"] { --toast-color: var(--toast-warning, var(--warning)); }
+.app-toaster .app-toast[data-type="error"] { --toast-color: var(--toast-error, var(--destructive)); }
+
+.app-toaster .app-toast > div > svg {
+  color: var(--toast-color);
+}
+
+.app-toast .app-toast-effect-icon {
+  display: inline-flex;
+  inline-size: 1.25rem;
+  flex: none;
+  justify-content: center;
+}
+
+.app-toaster .app-toast > button[aria-label="Close"] {
+  display: none;
+}
+
+.app-toast-dismiss:has(> svg) {
+  width: 2rem;
+  padding-inline: 0;
+}
+
+@media (max-width: 765px) {
+  .app-toaster {
+    bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + 80px) !important;
+    inset-inline-end: max(12px, env(safe-area-inset-right, 0px)) !important;
+  }
+  body:has(.mobile-tools) .app-toaster {
+    bottom: calc(var(--keyboard-inset, 0px) + env(safe-area-inset-bottom, 0px) + 303px) !important;
+  }
+}
+
+.app-toaster .app-toast-specular-button {
+  min-block-size: 2rem;
+  inline-size: 2rem;
+  flex: none;
+  padding: 0;
+  color: var(--foreground);
+  background: transparent;
+  box-shadow: none;
+}
+
+.app-toaster .app-toast-specular-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+:root[data-glass-transparent] .app-toast-specular-button > canvas {
+  opacity: 0;
+}
