@@ -58,7 +58,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const searchId = useId()
   const [search, setSearch] = useState("")
   const [preview, setPreview] = useState<BackgroundID>()
-  const { graphics, liveGlass } = useVisualEffects()
+  const { graphics } = useVisualEffects()
   const [renderer] = useState(() => new PreviewRenderer())
   const [queue] = useState(() => new PreviewQueue())
   const gallery = useRef<HTMLDivElement>(null)
@@ -83,7 +83,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
     if (item === "solid") return <span className="wallpaper-solid" />
     if (graphics === "static") return <StillScene name={item} dark={dark} />
     return <WallpaperThumbnail key={item} name={item} theme={theme} renderer={renderer} queue={queue} order={order}
-      play={order === -1 || preview === item} />
+      play={order === -1 ? !preview : preview === item} />
   }
 
   return (
@@ -103,7 +103,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
           </div>
         </div>
         <Field className="wallpaper-search" data-disabled={disabled} data-glass-host="">
-          <GlassLayer material="clear" tint={0.20} blur={12} live={liveGlass} swell={false} pull={false} />
+          <GlassLayer material="clear" tint={0.20} blur={12} swell={false} pull={false} />
           <FieldLabel className="sr-only" htmlFor={searchId}>{t("搜索动态背景", "Search animated backgrounds")}</FieldLabel>
           <Search className="wallpaper-search-icon" size={16} aria-hidden="true" />
           <Input id={searchId} type="search" value={search} placeholder={t("搜索动态背景", "Search animated backgrounds")}

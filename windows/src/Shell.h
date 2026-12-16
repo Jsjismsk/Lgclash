@@ -1,5 +1,7 @@
 #pragma once
 #include "EngineBridge.h"
+#include "GpuSampler.h"
+#include <memory>
 #include "ProfileBridge.h"
 #include "UpdateBridge.h"
 
@@ -34,6 +36,7 @@ private:
     void closeBrowser();
     void updateCorners();
     void runResizeProbe();
+    void runGraphicsProbe();
     void finishResizeProbe();
     void checkTextInput();
     void createBrowser(ICoreWebView2Environment *env);
@@ -72,6 +75,9 @@ private:
     SIZE regionSize{};
     bool regionMaximized = false;
     Microsoft::WRL::ComPtr<ICoreWebView2Controller> controller;
+    Microsoft::WRL::ComPtr<ICoreWebView2Environment8> environment;
+    std::shared_ptr<GpuSampler> gpuSampler;
+    bool sampling = false;
     Microsoft::WRL::ComPtr<ICoreWebView2> web;
     QSystemTrayIcon tray;
     bool minimizeToTray = false;

@@ -1,0 +1,79 @@
+name: Client checks
+
+# Cross-check changes to shared UI and native bridges before tagging the Windows port.
+# No release permissions, signing keys, or public installer uploads.
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/windows]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "apple/**"
+      - "mobile-core/**"
+      - "windows/web/**"
+      - "scripts/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/client-checks.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clients:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.26.x"
+          cache-dependency-path: mobile-core/go.sum
+      - name: Verify shared version and install locked dependencies
+        run: |
+          node scripts/version.mjs --check
+          npm install --global pnpm@11.25.0
+          pnpm install --frozen-lockfile
+          node --test scripts/*.test.mjs src/*.test.mjs
+      - name: Windows frontend
+        if: runner.os == 'Linux'
+        run: |
+          pnpm --dir windows/web install --frozen-lockfile
+          pnpm --dir windows/web build
+          node --test windows/web/tests/*.test.mjs
+      - name: macOS WebView, Swift and Go tests
+        if: runner.os == 'macOS'
+        run: |
+          pnpm --dir apple/web install --frozen-lockfile
+          pnpm --dir apple/web build
+          xcrun swiftc -swift-version 5 -typecheck apple/macos/*.swift
+          ./apple/scripts/test-mac.sh
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: runner.os == 'Linux'
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Android ARM64 compile and core tests
+        if: runner.os == 'Linux'
+        run: |
+          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+          export NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+          rustup target add aarch64-linux-android
+          pnpm test:core
+          pnpm android:core
+          pnpm tauri android build --apk --target aarch64

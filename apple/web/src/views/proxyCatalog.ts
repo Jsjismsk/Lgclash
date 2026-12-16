@@ -1,4 +1,5 @@
 import type { ParsedProfile, ProxyEntry } from "@/runtime";
+import { groupIconUrl } from "../../../../src/groupIcons.ts";
 
 export type CatalogEntry = ProxyEntry & {
   hidden?: boolean;
@@ -6,6 +7,13 @@ export type CatalogEntry = ProxyEntry & {
 };
 
 type ProfileCatalog = { proxies: Record<string, CatalogEntry>; nodes: string[] };
+
+// Live snapshots replace membership and selection, but not all Mihomo builds
+// include icon metadata. Match on group name, never list position.
+export function policyIcon(group: CatalogEntry, configured: ProfileCatalog) {
+  if (group.type === "catalog") return;
+  return configured.proxies[group.name]?.icon ?? groupIconUrl(group.icon);
+}
 
 type NodeDefinition = NonNullable<ParsedProfile["proxies"]>[number];
 
@@ -105,7 +113,7 @@ export function getConfiguredProxies(config?: ParsedProfile): ProfileCatalog {
       if (typeof group?.name !== "string" || !group.name) continue;
       const { name } = group;
       const type = typeof group.type === "string" ? group.type : "";
-      proxies[name] = { name, type, hidden: isEnabled(group.hidden) };
+      proxies[name] = { name, type, hidden: isEnabled(group.hidden), icon: groupIconUrl(group.icon) };
     }
     for (const group of groups) {
       if (typeof group?.name !== "string" || !group.name) continue;

@@ -1,5 +1,6 @@
 'use client';
 
+import { requestSceneFrame, cancelSceneFrame } from "../../../../../../src/theme/sceneFrames";
 import { useEffect, useRef } from 'react';
 import './MetallicPaint.css';
 
@@ -667,6 +668,7 @@ export default function MetallicPaint({
       gl.viewport(0, 0, width, height);
     };
 
+    const scissor = new Int32Array(4);
     const markBox = s => {
       const bounds = state.bounds;
       if (!bounds || bounds[2] < bounds[0]) return null;
@@ -696,7 +698,11 @@ export default function MetallicPaint({
       const y0 = Math.max(0, Math.floor((bottom - margin) / 2) * 2);
       const x1 = Math.min(state.width, Math.ceil((right + margin) / 2) * 2);
       const y1 = Math.min(state.height, Math.ceil((top + margin) / 2) * 2);
-      return [x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0)];
+      scissor[0] = x0;
+      scissor[1] = y0;
+      scissor[2] = Math.max(0, x1 - x0);
+      scissor[3] = Math.max(0, y1 - y0);
+      return scissor;
     };
 
     const draw = () => {
@@ -781,19 +787,19 @@ export default function MetallicPaint({
       }
 
       draw();
-      if (busy && state.visible) state.raf = requestAnimationFrame(frame);
+      if (busy && state.visible) state.raf = requestSceneFrame(frame);
       else state.last = 0;
     };
 
     const wake = () => {
-      if (!state.raf && state.alive && state.visible) state.raf = requestAnimationFrame(frame);
+      if (!state.raf && state.alive && state.visible) state.raf = requestSceneFrame(frame);
     };
 
     const dispose = () => {
       if (!state.alive) return;
       container.removeAttribute('data-metallic-ready');
       state.alive = false;
-      cancelAnimationFrame(state.raf);
+      cancelSceneFrame(state.raf);
       resizeObserver.disconnect();
       visibility.disconnect();
       canvas.removeEventListener('webglcontextlost', onLost);
@@ -812,7 +818,7 @@ export default function MetallicPaint({
       state.raf = 0;
       if (!state.alive) return;
       if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
-        state.raf = requestAnimationFrame(poll);
+        state.raf = requestSceneFrame(poll);
         return;
       }
       if (!link()) {
@@ -920,7 +926,7 @@ export default function MetallicPaint({
     resize();
     draw();
     if (state.ready) wake();
-    else state.raf = requestAnimationFrame(poll);
+    else state.raf = requestSceneFrame(poll);
 
     return dispose;
   }, []);

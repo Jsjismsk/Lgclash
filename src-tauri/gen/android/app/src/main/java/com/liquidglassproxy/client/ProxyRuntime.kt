@@ -103,14 +103,15 @@ internal object ProxyRuntime {
     }
 
     fun stats(): JSObject {
-        val result = if (service != null) JSObject(Mobilecore.stats()).put("startedAt", startedAt)
+        val result = if (service != null) JSObject(Mobilecore.dashboardStats(profiles.mode)).put("startedAt", startedAt)
             else JSObject().put("upTotal", 0L).put("downTotal", 0L)
+        result.put("mode", profiles.mode)
         error?.let { result.put("error", it) }
         return result.put("phase", phase().name.lowercase())
     }
 
     fun status(): JSObject {
-        val result = stats().put("mode", profiles.mode).put("profiles", profiles.list())
+        val result = stats().put("profiles", profiles.list())
         profiles.profile?.let { result.put("profile", it) }
         service?.plan?.let { result.put("network", it) }
         return result.put("groups", groups())

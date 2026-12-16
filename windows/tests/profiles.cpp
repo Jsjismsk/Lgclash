@@ -261,6 +261,46 @@ dns: {enable: false, listen: "0.0.0.0:8993"}
         QVERIFY(!message.contains("password"));
     }
 
+    void policyIcons() {
+        const auto parsed = ProfileConfig::parse(
+            "proxy-groups:\n"
+            "  - name: Test\n"
+            "    type: select\n"
+            "    icon: https://icons.example.invalid/image.png\n"
+            "    proxies: [DIRECT]\n"
+            "rules: [\"MATCH,Test\"]\n", false);
+        QVERIFY2(parsed.error.isEmpty(), qPrintable(parsed.error));
+        QVERIFY(parsed.yaml.contains("https://icons.example.invalid/image.png"));
+        Profiles profiles;
+        ProfileBridge bridge(&profiles);
+        for (auto url : {"file:///token", "https://private:token@example.invalid/image.png",
+                         "https://127.0.0.1/token", "https://[::1]/token", "https://proxy.local/token",
+                         "https://gateway.internal/token", "https://example.invalid:7897/token"}) {
+            QString error;
+            QVERIFY(bridge.dispatch("groupIcon", {{"url", url}},
+                [&](QJsonValue, QString e) { error = e; }));
+            QVERIFY(!error.isEmpty());
+            QVERIFY(!error.contains("token"));
+        }
+        QTcpServer proxy;
+        proxy.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(proxy.listen(QHostAddress::LocalHost, 0));
+        profiles.setMixedPort(proxy.serverPort());
+        QString message;
+        QVERIFY(bridge.dispatch("groupIcon", {{"url", "https://icons.example.invalid/image.png?token=secret"}},
+            [&](QJsonValue, QString error) { message = error; }));
+        QTRY_VERIFY(proxy.hasPendingConnections());
+        auto *socket = proxy.nextPendingConnection();
+        QTRY_VERIFY(socket->canReadLine());
+        auto headers = socket->readAll();
+        QVERIFY(headers.startsWith("CONNECT icons.example.invalid:443 "));
+        QVERIFY(!headers.contains("secret"));
+        socket->write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        socket->disconnectFromHost();
+        QTRY_VERIFY(!message.isEmpty());
+        QVERIFY(!message.contains("secret"));
+    }
+
     void cleanupTestCase() {
         if (!dataDir.isEmpty() && dataDir.endsWith('/' + QCoreApplication::applicationName()))
             QDir(dataDir).removeRecursively();

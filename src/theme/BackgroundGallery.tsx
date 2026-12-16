@@ -235,7 +235,7 @@ export const BackgroundGallery = memo(function BackgroundGallery({
             ? photo ? <div className="wallpaper-art"><img src={photo} alt="" /></div> : <ImagePlus size={22} aria-hidden />
             : name !== "solid" && (graphics === "static"
               ? <div className="wallpaper-art" aria-hidden data-glass-skip=""><Still name={name} colors={colors} dark={dark} /></div>
-              : <Thumbnail name={name} theme={graphics === "balanced" && name !== selected ? stillTheme : theme} renderer={renderer} />)}
+              : <Thumbnail name={name} theme={name === selected ? theme : stillTheme} renderer={renderer} />)}
           <Badge variant="outline" className="tile-caption" aria-hidden>
             {animate ? <>
               <span className="invisible">{label}</span>

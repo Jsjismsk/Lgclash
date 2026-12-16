@@ -1,3 +1,4 @@
+import { pacedScenes } from "../../scripts/pacedScenes.ts";
 import { fileURLToPath, URL } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
@@ -7,6 +8,7 @@ export default defineConfig({
   base: "./",
   // The packaged WKWebView loads file URLs and needs a self-contained classic script.
   plugins: [
+    pacedScenes(),
     react(),
     tailwindcss(),
     {

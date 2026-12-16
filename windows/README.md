@@ -1,10 +1,10 @@
 # Lgclash for Windows
 
-Windows x64 预览版基于上游 v0.1.43。Windows 的 React 前端、C++20 宿主、TUN 服务和测试分别位于 `windows/web`、`windows/src`、`windows/service` 和 `windows/tests`。Windows 前端沿用 macOS 版的 Liquid Glass、React Bits、Strands 光球和动效，标题使用 SplitText。构建时仍会引用根目录的通用组件、图标、主题资源和分流数据库，无需构建 Apple 客户端。
+Windows x64 预览版与 Android 和 macOS 共用版本号 v0.1.44。Windows 的 React 前端、C++20 宿主、TUN 服务和测试分别位于 `windows/web`、`windows/src`、`windows/service` 和 `windows/tests`。Windows 前端沿用 macOS 版的 Liquid Glass、React Bits、Strands 光球和动效，标题使用 SplitText。构建时仍会引用根目录的通用组件、图标、主题资源和分流数据库，无需构建 Apple 客户端。
 
 ## 运行
 
-1. 如已运行旧版，请先从托盘退出。将 `Lgclash-Windows-x64-v0.1.43-preview.2.zip` 完整解压到新目录，以普通用户身份运行 `Lgclash.exe`。程序依赖 [Microsoft Edge WebView2 Evergreen 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)，随包提供 Loader、Qt 运行库、Mihomo 和分流数据库。本预览版没有代码签名。
+1. 如已运行旧版，请先从托盘退出。将 `Lgclash-Windows-x64-v0.1.44.zip` 完整解压到新目录，以普通用户身份运行 `Lgclash.exe`。程序依赖 [Microsoft Edge WebView2 Evergreen 运行时](https://developer.microsoft.com/microsoft-edge/webview2/)，随包提供 Loader、Qt 运行库、Mihomo 和分流数据库。本预览版没有代码签名。
 2. 打开「配置 → 导入配置」，添加可信的 HTTPS 订阅、本地 Clash / Mihomo YAML、JSON，或粘贴节点列表。可以在「代理」离线测速，远程提供者的节点需连接后加载。
 3. 在「概览」选择规则、全局或直连模式。首次连接可选仅开放本地端口、Windows 系统代理或 TUN。默认混合端口为 `127.0.0.1:7897`，HTTP 和 SOCKS5 共用。在「设置 → 网络」修改端口。
 4. 在「连接」查看路由、流量与连接，必要时关闭连接。「规则」支持查找分流规则。「日志」可以筛选内核消息。进入「设置 → 外观」调整硬件加速，并在「运行环境」查看浏览器上报的图形设备。
@@ -21,7 +21,17 @@ Windows x64 预览版基于上游 v0.1.43。Windows 的 React 前端、C++20 宿
 
 在顶部空白区域拖动窗口，双击最大化或还原。普通窗口使用系统圆角，最大化后贴合工作区。WebView2 通过 DirectComposition 显示界面。连续拖动边框时按新尺寸合成上一幅完整画面，暂停或松开时重新计算布局。此时文字和光球可能短暂拉伸。无法创建合成设备时使用普通 WebView2 窗口。
 
-自动模式按照画面负载调节动态背景的绘制分辨率。选择「开启」可启用更高分辨率和实时玻璃折射，选择「关闭」可改用静态效果。实际使用的显卡和渲染后端可在「设置 → 运行环境」查看。
+「设置 → 外观」的硬件加速选项控制 WebGL 动效。自动模式在 WebGL 性能受限时回退到静态效果。选择「开启」时仍会按场景与帧间隔调整分辨率。选择「关闭」可使用静态背景。文字、表格和图表保持原分辨率。
+
+在右上角打开「渲染性能」面板。节能、自动、流畅三档的装饰动效上限分别为每秒 15、30、60 帧。滚动、切页和缩放时暂缓背景任务，窗口空闲时降频，隐藏后暂停绘制。菜单和鼠标交互独立于动效上限。
+
+监视器按秒显示 WebView2 图形进程最忙的 3D 引擎占用，系统未提供计数时显示「—」。界面回调与 P95 帧间隔反映浏览器的动画调度，不等同于显示器的实际呈现帧数。关闭监视器后停止采样。
+
+## 节点、图标和连接
+
+- 概览按实际选中的代理链显示最终节点。规则模式使用 MATCH 或 FINAL 的目标，无兜底规则时采用第一个可见策略组。负载均衡显示策略类型。节点名称只在宽度不足时滚动，点按可进入代理页。
+- 代理页可置顶常用策略组，顺序按配置保存在本机。策略组图标使用标准端口的无凭据 HTTPS 图片直链，最大 256 KiB。支持 PNG、JPEG、WebP、GIF 和受限 SVG。缺失或加载失败时显示内置图标。
+- 连接表格支持选择显示列、排序、筛选、展开明细和暂停刷新。暂停仅冻结表格，网络继续运行。流量图支持指针悬停与方向键查看近期采样。
 
 ## TUN 服务
 
@@ -50,14 +60,17 @@ Windows x64 预览版基于上游 v0.1.43。Windows 的 React 前端、C++20 宿
 
 脚本会按锁文件安装依赖、构建 Windows 界面、校验内核与 SDK 哈希、编译 Release 版本、运行前端和 C++ 测试并生成 ZIP 和 SHA-256 文件。输出位于 `windows/artifacts`。依赖已就绪时可用 `-SkipInstall`。重新打包时运行 `./windows/package.ps1`，并确保 `windeployqt` 在 PATH 中。应用内嵌同次构建的服务安装程序哈希，请勿混用两个构建的文件。
 
-解压后可在包目录用以下命令进行界面测试。程序使用隔离的数据目录，在当前路径下建立唯一的截图目录，写入各页 PNG 和 `report.jsonl`。第二条命令使用临时 DIRECT 配置和随机本地端口。两项测试均不接管系统流量。
+解压后可在包目录用以下命令进行界面测试。程序使用隔离的数据目录，在当前路径下建立唯一的截图目录，写入各页 PNG 和 `report.jsonl`。第二条命令使用临时 DIRECT 配置和随机本地端口。所有测试均不接管系统流量。
 
 ```powershell
 Start-Process ./Lgclash.exe -ArgumentList '--ui-smoke' -WindowStyle Hidden -Wait
 Start-Process ./Lgclash.exe -ArgumentList '--ui-smoke --local-session' -WindowStyle Hidden -Wait
 Start-Process ./Lgclash.exe -ArgumentList '--ui-smoke --resize-test' -WindowStyle Hidden -Wait
+Start-Process ./Lgclash.exe -ArgumentList '--ui-smoke --graphics-test --monitor --neon --dark' -WindowStyle Hidden -Wait
 ```
 
 第三条命令在测试窗口内执行 160 次尺寸变化，检查客户区尺寸、拖动区、圆角支持、最大化、还原及 Unicode 输入。结果保存在 `resize.json`。加上 `--windowed` 可强制测试普通 WebView2 后端。帧率统计基于浏览器动画回调，屏幕实际呈现帧率还受桌面合成器影响。
+
+第四条命令启用硬件动效、霓虹符文和监视器，预热后采集界面回调并切换 12 次菜单。结果写入 `graphics.json`。可加 `--soak` 连续运行 60 轮，每轮间隔 60 秒，逐轮追加到 `soak.jsonl`。
 
 `ctest --test-dir windows/build-release --output-on-failure` 运行配置、更新校验、回环转发和 TUN 管道测试。管道测试使用两个普通权限进程。真实系统代理的切换、服务安装、TUN 路由和第三方节点的外网速度需在适当的网络环境中单独验证。

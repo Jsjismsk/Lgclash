@@ -1016,21 +1016,24 @@ const ReflectiveCard = ({
     const unsubscribe = subscribeWindowSizing(resize);
     resize();
 
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const syncPlayback = () => {
       if (!reduced) {
-        for (const element of [videoElement, camElement]) {
-          if (visible && (element.currentSrc || element.srcObject)) element.play().catch(() => {});
-          else if (!visible && element.currentSrc && !element.srcObject) element.pause();
+        for (const { element } of media) {
+          if (visible && pageVisible && (element.currentSrc || element.srcObject)) element.play().catch(() => {});
+          else if (!visible || !pageVisible) element.pause();
         }
       }
       wake();
+    };
+    const intersection = new IntersectionObserver(entries => {
+      visible = entries.some(entry => entry.isIntersecting);
+      syncPlayback();
     });
     intersection.observe(root);
 
     const onVisibility = () => {
       pageVisible = document.visibilityState !== 'hidden';
-      wake();
+      syncPlayback();
     };
     document.addEventListener('visibilitychange', onVisibility);
 
@@ -1101,7 +1104,7 @@ const ReflectiveCard = ({
       return;
     }
     video.src = videoSrc;
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
+    if (!document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
     wakeRef.current?.();
     return () => video.pause();
   }, [videoSrc, renderMaterial]);

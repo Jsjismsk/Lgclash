@@ -1,12 +1,11 @@
 import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
-import { probeWebGL, renderingMode, type GraphicsAcceleration, type RenderingMode, type WebGLSupport } from "../graphics"
+import { graphicsSupport, renderingMode, type GraphicsAcceleration, type RenderingMode, type WebGLSupport } from "../graphics"
 
 interface VisualEffectsContextValue {
   colors: string[]
   dark: boolean
   graphics: RenderingMode
   support: WebGLSupport
-  liveGlass: boolean
 }
 
 const VisualEffectsContext = createContext<VisualEffectsContextValue>({
@@ -14,7 +13,6 @@ const VisualEffectsContext = createContext<VisualEffectsContextValue>({
   dark: false,
   graphics: "static",
   support: "checking",
-  liveGlass: false,
 })
 
 export function useGraphics(setting: GraphicsAcceleration, ready: boolean) {
@@ -25,14 +23,14 @@ export function useGraphics(setting: GraphicsAcceleration, ready: boolean) {
       setSupport("checking")
       return
     }
-    const frame = requestAnimationFrame(() => setSupport(probeWebGL()))
+    const frame = requestAnimationFrame(() => setSupport(graphicsSupport()))
     return () => cancelAnimationFrame(frame)
   }, [check])
   return { support, graphics: renderingMode(setting, support) }
 }
 
-export function VisualEffectsProvider({ children, colors, dark, graphics, support, liveGlass }: VisualEffectsContextValue & { children: ReactNode }) {
-  const value = useMemo(() => ({ colors, dark, graphics, support, liveGlass }), [colors, dark, graphics, support, liveGlass])
+export function VisualEffectsProvider({ children, colors, dark, graphics, support }: VisualEffectsContextValue & { children: ReactNode }) {
+  const value = useMemo(() => ({ colors, dark, graphics, support }), [colors, dark, graphics, support])
   return createElement(VisualEffectsContext.Provider, { value }, children)
 }
 

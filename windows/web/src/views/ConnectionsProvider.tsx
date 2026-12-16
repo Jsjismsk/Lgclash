@@ -5,14 +5,21 @@ import { useRuntimeResource } from "./useRuntimeResource";
 
 const Connections = createContext<ReturnType<typeof useConnectionSnapshot> | null>(null);
 
-// The traffic chart and the connections list share one native snapshot per tick.
-function useConnectionSnapshot(status: RuntimeStatus) {
-  const read = useMemo(() => createConnectionReader(runtime.connections), [status.running, status.startedAt]);
-  return useRuntimeResource(read, status.running, 1000, String(status.startedAt ?? ""));
+// Only the table needs per-connection metadata. The overview and other
+// routes keep the rolling chart up to date with a pair of session totals.
+function useConnectionSnapshot(status: RuntimeStatus, details: boolean) {
+  const read = useMemo(() => createConnectionReader(() => runtime.connections(!details)),
+    [status.running, status.startedAt, details]);
+  // A fresh scope avoids showing a totals-only response as an empty table.
+  const scope = JSON.stringify([status.startedAt, details]);
+  const interval = details || status.platform !== "windows" ? 1000 : 500;
+  return useRuntimeResource(read, status.running, interval, scope);
 }
 
-export function ConnectionsProvider({ status, children }: { status: RuntimeStatus; children: ReactNode }) {
-  const snapshot = useConnectionSnapshot(status);
+export function ConnectionsProvider({ status, details, children }: {
+  status: RuntimeStatus; details: boolean; children: ReactNode;
+}) {
+  const snapshot = useConnectionSnapshot(status, details);
   return <Connections.Provider value={snapshot}>{children}</Connections.Provider>;
 }
 

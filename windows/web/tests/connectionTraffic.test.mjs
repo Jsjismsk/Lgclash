@@ -1,9 +1,92 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createConnectionReader, sortConnections } from "../src/views/connectionTraffic.ts";
+import { changeColumn, connectionPage, createConnectionReader, destination, loadColumns, optionalColumns,
+  removeFromFrozen, saveColumns, sortConnections } from "../src/views/connectionTraffic.ts";
 
 const row = (id, download, upload, start = "2026-01-01T09:00:00Z") => ({ id, download, upload, start });
 const snapshot = (connections, downloadTotal = 0, uploadTotal = 0) => ({ connections, downloadTotal, uploadTotal });
+
+test("column choices preserve table order, guard the last switch and recover from blocked or corrupt storage", (t) => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else delete globalThis.localStorage;
+  });
+  const entries = new Map();
+  const storage = {
+    getItem: (key) => entries.get(key) ?? null,
+    setItem: (key, value) => entries.set(key, value),
+    removeItem: (key) => entries.delete(key),
+  };
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: storage });
+  assert.deepEqual(loadColumns(), optionalColumns);
+  assert.deepEqual(changeColumn(["start"], "start", false), ["start"]);
+  const chosen = changeColumn(["start"], "network", true);
+  assert.deepEqual(chosen, ["network", "start"]);
+  assert.equal(saveColumns(chosen), true);
+  assert.deepEqual(loadColumns(), chosen);
+  const [key] = entries.keys();
+  entries.set(key, '["start","unknown","network","start"]');
+  assert.deepEqual(loadColumns(), chosen);
+  for (const bad of ["[]", '["removed"]', "{}", "{"]) {
+    entries.set(key, bad);
+    assert.deepEqual(loadColumns(), optionalColumns);
+  }
+  assert.equal(saveColumns(optionalColumns), true);
+  assert.equal(entries.size, 0);
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, get() { throw new Error("blocked"); } });
+  assert.deepEqual(loadColumns(), optionalColumns);
+  assert.equal(saveColumns(chosen), false);
+});
+
+test("paused details retain counters while the shared poller advances and closes apply only to their session", async () => {
+  let time = 0;
+  const read = createConnectionReader(async () => snapshot([row("a", time, 9), row("b", 0, 5)], time), () => time);
+  await read();
+  time = 1000;
+  const live = await read();
+  const paused = { session: 41, time: "09:00:01", connections: live.connections, rates: live.rates };
+  time = 2000;
+  const next = await read();
+  assert.equal(next.traffic.downloadRate, 1000);
+  assert.equal(next.connections[0].download, 2000);
+  assert.equal(paused.connections[0].download, 1000);
+  assert.equal(removeFromFrozen(undefined, 41, "a"), undefined);
+  assert.equal(removeFromFrozen(paused, 42, "a"), paused);
+  const one = removeFromFrozen(paused, 41, "a");
+  assert.deepEqual(one.connections.map((item) => item.id), ["b"]);
+  assert.equal(one.rates.has("a"), false);
+  const none = removeFromFrozen(one, 41);
+  assert.equal(none.connections.length, 0);
+  assert.equal(none.rates.size, 0);
+  assert.equal(live.connections.length, 2);
+  assert.equal(live.rates.size, 2);
+  assert.equal(next.rates.get("a").downloadRate, 1000);
+});
+
+test("table targets prefer names and bracket IPv6 addresses exactly once", () => {
+  const address = (metadata) => destination({ metadata }, "unknown");
+  assert.equal(address({ host: "example.org", destinationIP: "192.0.2.1", destinationPort: 443 }), "example.org:443");
+  assert.equal(address({ destinationIP: "2001:db8::1", destinationPort: "53" }), "[2001:db8::1]:53");
+  assert.equal(address({ host: "[::1]", destinationPort: 1080 }), "[::1]:1080");
+  assert.equal(address({}), "unknown");
+});
+
+test("each live table page stays bounded and clamps when connections disappear", () => {
+  const items = Array.from({ length: 2000 }, (_, i) => row(String(i), i, i));
+  const sorted = sortConnections(items, new Map(), "total", true);
+  const first = connectionPage(sorted, 0);
+  const next = connectionPage(sorted, 1);
+  assert.equal(first.pages, 34);
+  assert.equal(first.rows.length, 60);
+  assert.equal(first.rows[0].item.id, "1999");
+  assert.equal(next.rows[0].item.id, "1939");
+  assert.equal(connectionPage(sorted, 33).rows.length, 20);
+  const shorter = connectionPage(sorted.slice(0, 61), 33);
+  assert.equal(shorter.page, 1);
+  assert.deepEqual(shorter.rows, [sorted[60]]);
+  assert.deepEqual(connectionPage([], 1), { page: 0, pages: 1, rows: [] });
+});
 
 test("rates follow the ID and start time across reordered results, new rows and resets", async () => {
   let time = 100;

@@ -1,4 +1,5 @@
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
+import type { NodeSelection } from "../../../src/currentNode"
 import appPackage from "../../../package.json"
 import { profileValues } from "@/subscription"
 import type { BackgroundID } from "@/effects/backgrounds"
@@ -76,6 +77,7 @@ export interface AppData {
 export interface ProxyEntry {
   name: string
   type: string
+  icon?: string
   now?: string
   all?: string[]
   history?: { delay: number }[]
@@ -120,7 +122,7 @@ export interface LogEntry {
 
 export interface ParsedProfile {
   proxies?: { name: string; type?: string }[]
-  "proxy-groups"?: { name: string; type?: string; proxies?: string[]; use?: string[] }[]
+  "proxy-groups"?: { name: string; type?: string; icon?: string; proxies?: string[]; use?: string[] }[]
   "proxy-providers"?: Record<string, unknown>
   rules?: string[]
 }
@@ -317,11 +319,13 @@ export const runtime = {
   setMode: (mode: Mode): Promise<void> => invoke("setMode", { mode }),
   setSystemProxy: (enabled: boolean): Promise<void> => invoke("setSystemProxy", { enabled }),
   proxies: (): Promise<{ proxies: Record<string, ProxyEntry> }> => invoke("proxies"),
+  currentNode: (): Promise<NodeSelection> => invoke("currentNode"),
+  groupIcon: (url: string): Promise<{ data: string }> => invoke("groupIcon", { url }),
   setFailoverGroup: (group: string): Promise<void> => invoke("setFailoverGroup", { group }),
   selectProxy: (group: string, name: string): Promise<void> => invoke("selectProxy", { group, name }),
   testProxy: (name: string, profileId?: string): Promise<{ delay: number }> =>
     invoke("testProxy", profileId ? { name, profileId } : { name }),
-  connections: (): Promise<ConnectionSnapshot> => invoke("connections"),
+  connections: (totalsOnly = false): Promise<ConnectionSnapshot> => invoke("connections", { totalsOnly }),
   closeConnection: (id?: string): Promise<void> => invoke("closeConnection", id ? { id } : {}),
   logs: (): Promise<LogEntry[]> => invoke("logs"),
   rules: (): Promise<{ rules: Rule[] }> => invoke("rules"),

@@ -70,7 +70,7 @@ UpdateBridge::Release UpdateBridge::newest(const QJsonArray &releases) {
             if (!match.hasMatch() || item["state"].toString() != "uploaded") continue;
             const QString version = match.captured(1);
             const auto url = "https://github.com/" + repo + "/releases/download/" + tag + "/" + name;
-            if (item["browser_download_url"].toString() != url) continue;
+            if (tag != "v" + version || item["browser_download_url"].toString() != url) continue;
             const auto size = item["size"].toInteger();
             if (size <= 0 || size > maxPackage) continue;
             const auto hash = QByteArray::fromHex(digest.match(item["digest"].toString()).captured(1).toLatin1());

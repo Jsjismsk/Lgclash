@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeGraphicsAcceleration, probeWebGL, renderingMode, wallpaperRatio } from "../src/effects/graphics.ts";
+import { normalizeGraphicsAcceleration, probeWebGL, renderingMode, sceneRatio } from "../src/effects/graphics.ts";
 
 test("automatic graphics respect the WebView's reported limitations", () => {
   assert.equal(normalizeGraphicsAcceleration(undefined), "auto");
@@ -45,8 +45,8 @@ test("a context must draw a readable pixel and is released after the probe", (t)
 
 test("automatic wallpaper quality caps high-DPI work across window sizes", () => {
   for (const [w, h] of [[420, 560], [1110, 760], [3840, 2160]]) {
-    const ratio = wallpaperRatio(w, h);
-    assert.ok(ratio > 0 && ratio <= 1.25);
-    assert.ok(w * h * ratio ** 2 <= 1_250_001);
+    const ratio = sceneRatio(w, h, false, "NeonGlyphs", 0);
+    assert.ok(ratio > 0 && ratio <= 1.15);
+    assert.ok(w * h * ratio ** 2 <= 230_001);
   }
 });

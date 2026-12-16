@@ -1,0 +1,54 @@
+.performance-panel {
+  -webkit-app-region: no-drag;
+  position: fixed;
+  z-index: 40;
+  top: 55px;
+  right: clamp(12px, 3vw, 42px);
+  width: min(345px, calc(100vw - 24px));
+  max-height: calc(100dvh - 70px);
+  overflow: auto;
+  padding: 16px;
+  border-radius: 21px;
+  border: 1px solid var(--glass-hairline);
+  background-color: color-mix(in srgb, var(--background) 96%, var(--primary));
+  color: var(--foreground);
+  box-shadow: 0 14px 42px #140a3824, var(--glass-shadow);
+  text-align: start;
+}
+.performance-panel header, .performance-gpu, .performance-panel dl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.performance-panel header > div { min-width: 0; }
+.performance-panel h2 { font-size: 15px; font-weight: 700; }
+.performance-panel header p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.performance-gpu { margin-top: 16px; font-size: 12px; }
+.performance-gpu span { margin-inline-start: 8px; }
+.performance-gpu b, .performance-panel dd { font: 600 18px/1.3 var(--font-mono); }
+.performance-gpu b { color: var(--primary); }
+.performance-panel p, .performance-panel dt, .performance-panel small,
+.performance-gpu span { color: var(--muted-foreground); font-size: 11px; line-height: 1.55; }
+.performance-history {
+  display: flex;
+  justify-content: end;
+  align-items: end;
+  gap: 3px;
+  height: 62px;
+  margin: 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  background: repeating-linear-gradient(to top, transparent 0 calc(50% - 1px), var(--border) calc(50% - 1px) 50%);
+}
+.performance-history i {
+  flex: 0 0 calc((100% - 87px) / 30);
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: var(--primary);
+}
+.performance-history i[data-empty] { visibility: hidden; }
+.performance-history i[data-high] { background-color: var(--destructive); }
+.performance-panel dl { margin: 0 0 14px; }
+.performance-panel dd { font-size: 16px; margin: 2px 0 0; }
+.performance-panel .mode-tabs { display: flex; }
+.performance-panel > p { margin: 6px 0 0; }

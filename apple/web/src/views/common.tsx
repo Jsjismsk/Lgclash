@@ -9,18 +9,25 @@ import { useI18n, type Language } from "@/i18n";
 import { localizeError } from "@/i18n/errors";
 import { cn } from "@/lib/utils";
 
-const dateFormats = new Map<Language, { timestamp: Intl.DateTimeFormat; expiry: Intl.DateTimeFormat }>();
+const formats = new Map<Language, {
+  timestamp: Intl.DateTimeFormat;
+  expiry: Intl.DateTimeFormat;
+  bytes: Intl.NumberFormat[];
+}>();
 
 function formatters(language: Language) {
-  const present = dateFormats.get(language);
+  const present = formats.get(language);
   if (present) return present;
   const format = {
     timestamp: new Intl.DateTimeFormat(language, {
       month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
     }),
     expiry: new Intl.DateTimeFormat(language, { dateStyle: "short", timeStyle: "short", hourCycle: "h23" }),
+    bytes: [0, 1].map((digits) => new Intl.NumberFormat(language, {
+      useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits,
+    })),
   };
-  dateFormats.set(language, format);
+  formats.set(language, format);
   return format;
 }
 
@@ -30,7 +37,7 @@ export function formatBytes(value?: number, language: Language = "zh-CN") {
   if (value == null || !Number.isFinite(value) || value < 0) return "—";
   const exponent = value >= 1 ? Math.min(Math.floor(Math.log(value) / Math.log(1024)), byteUnits.length - 1) : 0;
   const digits = exponent === 0 ? 0 : 1;
-  const number = new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const number = formatters(language).bytes[digits];
   return `${number.format(value / 1024 ** exponent)} ${byteUnits[exponent]}`;
 }
 

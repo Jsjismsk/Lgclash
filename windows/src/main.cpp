@@ -54,6 +54,15 @@ static int run(int argc, char **argv) {
     int code;
     {
         Profiles profiles;
+        if (smoke && app.arguments().contains("--graphics-test")) {
+            const bool neon = app.arguments().contains("--neon");
+            const QJsonObject preferences{{"graphicsAcceleration", "on"},
+                {"background", neon ? "NeonGlyphs" : "SoftAurora"},
+                {"appearance", app.arguments().contains("--dark") ? "dark" : "light"}};
+            QString error;
+            if (!profiles.saveData({{"profiles", QJsonArray{}}, {"activeId", QJsonValue::Null},
+                                    {"preferences", preferences}}, &error)) return 6;
+        }
         if (smoke && app.arguments().contains("--local-session")) {
             QTcpServer reservation;
             if (!reservation.listen(QHostAddress::LocalHost, 0)) return 5;
@@ -70,6 +79,7 @@ static int run(int argc, char **argv) {
         }
         Engine engine(&profiles);
         Shell window(&profiles, &engine, smoke);
+        if (smoke) window.setAttribute(Qt::WA_ShowWithoutActivating);
         QObject::connect(&server, &QLocalServer::newConnection, &app, [&] {
             while (auto peer = server.nextPendingConnection()) peer->deleteLater();
             window.restore();

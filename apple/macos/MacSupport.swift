@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 let maxProfileBytes = 4 * 1024 * 1024
@@ -199,6 +200,81 @@ func subscriptionConfiguration(mixedPort: Int?) throws -> URLSessionConfiguratio
     settings.timeoutIntervalForRequest = subscriptionTimeout
     settings.urlCredentialStorage = nil
     return settings
+}
+
+private final class IconRedirect: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+private func publicIconHost(_ host: String) -> Bool {
+    var results: UnsafeMutablePointer<addrinfo>?
+    guard getaddrinfo(host, nil, nil, &results) == 0, let first = results else { return false }
+    defer { freeaddrinfo(first) }
+    while let next = results {
+        let address = next.pointee
+        results = address.ai_next
+        var buffer = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+        guard getnameinfo(address.ai_addr, address.ai_addrlen, &buffer, socklen_t(NI_MAXHOST),
+                          nil, 0, NI_NUMERICHOST) == 0 else { return false }
+        let numeric = String(cString: buffer)
+        if address.ai_family == AF_INET6 {
+            guard numeric.hasPrefix("2") || numeric.hasPrefix("3") else { return false } // 2000::/3
+        } else {
+            let bytes = numeric.split(separator: ".").compactMap { UInt8($0) }
+            guard bytes.count == 4, ![0, 10, 127].contains(bytes[0]), bytes[0] < 224,
+                  !(bytes[0] == 100 && (64...127).contains(bytes[1])),
+                  !(bytes[0] == 169 && bytes[1] == 254),
+                  !(bytes[0] == 172 && (16...31).contains(bytes[1])),
+                  !(bytes[0] == 192 && bytes[1] == 168) else { return false }
+        }
+    }
+    return true
+}
+
+// A policy icon is an untrusted, optional image. Do not send credentials,
+// follow redirects, share subscription headers or reveal a signed URL in errors.
+func downloadGroupIcon(_ address: String, mixedPort: Int?, protocolClasses: [AnyClass]? = nil) async throws -> [String: String] {
+    let unavailable = MacError("无法加载策略组图标。")
+    let limit = 256 * 1024
+    guard address.utf8.count <= 2048, !address.contains("\\"), let url = URL(string: address),
+          url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
+          (url.port ?? 443) == 443, let host = url.host?.lowercased(),
+          host.range(of: #"^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*$"#, options: .regularExpression) != nil,
+          host.range(of: #"(?:^|\.)(?:localhost|local|internal|lan|home|home\.arpa|onion)$"#, options: .regularExpression) == nil
+    else { throw unavailable }
+    // Avoid resolving a host outside the active Mihomo route. A direct
+    // download also checks DNS answers for private and loopback addresses.
+    if mixedPort == nil && protocolClasses == nil {
+        let allowed = await Task.detached(priority: .utility) { publicIconHost(host) }.value
+        guard allowed else { throw unavailable }
+    }
+    let settings = try subscriptionConfiguration(mixedPort: mixedPort)
+    settings.httpShouldSetCookies = false
+    settings.httpCookieStorage = nil
+    settings.timeoutIntervalForResource = 8
+    if let protocolClasses { settings.protocolClasses = protocolClasses }
+    let session = URLSession(configuration: settings, delegate: IconRedirect(), delegateQueue: nil)
+    defer { session.invalidateAndCancel() }
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+    request.setValue(subscriptionUserAgent, forHTTPHeaderField: "User-Agent")
+    request.setValue("image/*", forHTTPHeaderField: "Accept")
+    request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+    do {
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200,
+              http.expectedContentLength <= Int64(limit) else { throw unavailable }
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < limit else { throw unavailable }
+            data.append(byte)
+        }
+        guard !data.isEmpty else { throw unavailable }
+        return ["data": data.base64EncodedString()]
+    } catch { throw unavailable }
 }
 
 func downloadSubscription(_ address: String, ageSecretKey: String? = nil, mixedPort: Int? = nil,

@@ -143,7 +143,8 @@ export function CursorLayer({ effect, dark, colors }) {
   const lilac = readableColor(primary, dark)
   const aqua = readableColor(cool, dark)
   const effects = {
-    glow: <GlowCursor color={lilac} secondaryColor={aqua} glow={0.78} trailWidth={2} intensity={0.85} clickBurst={false} theme={dark ? "dark" : "light"} />,
+    glow: <GlowCursor color={lilac} secondaryColor={aqua} glow={0.78} trailWidth={2} intensity={0.85} clickBurst={false}
+      maxDevicePixelRatio={graphics === "balanced" ? 1 : 1.5} theme={dark ? "dark" : "light"} />,
     ribbons: graphics === "static" ? <SimpleTrail color={lilac} /> : <Ribbons dpr={graphics === "balanced" ? 1 : undefined}
       colors={[lilac, aqua]} thickness={9} length={reduced ? 0.45 : 0.8} softness={0.22}
       stiffness={0.92} bounce={0} spread={reduced ? 0 : 5} opacity={0.88} fade />,

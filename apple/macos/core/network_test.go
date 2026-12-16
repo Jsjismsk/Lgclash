@@ -166,7 +166,7 @@ func TestMihomoOfflineDelay(t *testing.T) {
 	setField(root, "proxy-providers", map[string]any{"remote": map[string]any{"type": "http", "url": "https://unused.invalid/nodes"}})
 	applyFixture(t, root)
 	secret := strings.Repeat("a", 32)
-	port, closeController, err := startController(secret, nil)
+	port, closeController, err := startController(secret, nil, profileRoutes{})
 	if err != nil {
 		t.Fatal(err)
 	}

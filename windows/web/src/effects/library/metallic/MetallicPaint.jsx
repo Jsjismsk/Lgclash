@@ -1,5 +1,6 @@
 'use client';
 
+import { requestSceneFrame, cancelSceneFrame } from "../../../../../../src/theme/sceneFrames";
 import { useEffect, useRef } from 'react';
 import './MetallicPaint.css';
 
@@ -786,19 +787,19 @@ export default function MetallicPaint({
       }
 
       draw();
-      if (busy && state.visible) state.raf = requestAnimationFrame(frame);
+      if (busy && state.visible) state.raf = requestSceneFrame(frame);
       else state.last = 0;
     };
 
     const wake = () => {
-      if (!state.raf && state.alive && state.visible) state.raf = requestAnimationFrame(frame);
+      if (!state.raf && state.alive && state.visible) state.raf = requestSceneFrame(frame);
     };
 
     const dispose = () => {
       if (!state.alive) return;
       container.removeAttribute('data-metallic-ready');
       state.alive = false;
-      cancelAnimationFrame(state.raf);
+      cancelSceneFrame(state.raf);
       resizeObserver.disconnect();
       visibility.disconnect();
       canvas.removeEventListener('webglcontextlost', onLost);
@@ -817,7 +818,7 @@ export default function MetallicPaint({
       state.raf = 0;
       if (!state.alive) return;
       if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
-        state.raf = requestAnimationFrame(poll);
+        state.raf = requestSceneFrame(poll);
         return;
       }
       if (!link()) {
@@ -925,7 +926,7 @@ export default function MetallicPaint({
     resize();
     draw();
     if (state.ready) wake();
-    else state.raf = requestAnimationFrame(poll);
+    else state.raf = requestSceneFrame(poll);
 
     return dispose;
   }, []);

@@ -3,7 +3,8 @@ import { messageOf } from "@/runtime";
 
 type Snapshot<T> = { scope: string; data?: T; error?: string };
 
-export function useRuntimeResource<T>(load: () => Promise<T>, enabled: boolean, interval: number, scope = "") {
+export function useRuntimeResource<T>(load: () => Promise<T>, enabled: boolean, interval: number, scope = "",
+                                      equal?: (previous: T, next: T) => boolean) {
   const [snapshot, setSnapshot] = useState<Snapshot<T>>();
   const [revision, setRevision] = useState(0);
 
@@ -19,7 +20,11 @@ export function useRuntimeResource<T>(load: () => Promise<T>, enabled: boolean, 
       clearTimeout(timer);
       try {
         const data = await load();
-        if (current) setSnapshot({ scope, data });
+        if (current) setSnapshot(previous => {
+          if (equal && previous?.scope === scope && !previous.error && previous.data !== undefined
+            && equal(previous.data, data)) return previous;
+          return { scope, data };
+        });
       } catch (error) {
         if (current) setSnapshot((previous) => ({
           scope,
@@ -43,7 +48,7 @@ export function useRuntimeResource<T>(load: () => Promise<T>, enabled: boolean, 
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [enabled, interval, load, revision, scope]);
+  }, [enabled, interval, load, revision, scope, equal]);
 
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   const matching = enabled && snapshot?.scope === scope ? snapshot : undefined;

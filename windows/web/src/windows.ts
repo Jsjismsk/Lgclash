@@ -70,15 +70,3 @@ if (port) window.addEventListener("pointerdown", event => {
     void handler?.postMessage({ action: "windowCommand", command: "resize" })
   }
 }, true)
-
-// Read the device reported by ANGLE once, without holding a WebGL context open.
-let renderer: string | undefined
-export function windowsRenderer() {
-  if (!port || renderer !== undefined) return renderer
-  renderer = ""
-  const gl = document.createElement("canvas").getContext("webgl2")
-  const info = gl?.getExtension("WEBGL_debug_renderer_info")
-  if (info && gl) renderer = String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL))
-  gl?.getExtension("WEBGL_lose_context")?.loseContext()
-  return renderer
-}

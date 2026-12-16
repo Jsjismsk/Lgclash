@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getConfiguredProxies } from "../src/views/proxyCatalog.ts";
+import { getConfiguredProxies, policyIcon } from "../src/views/proxyCatalog.ts";
+import "../../../scripts/groupIcons.test.mjs";
+import "../../../scripts/groupPins.test.mjs";
+
+test("policy icons survive live refreshes and never follow a reordered group", () => {
+  const url = "https://icons.example.invalid/route.png";
+  const configured = getConfiguredProxies({ "proxy-groups": [
+    { name: "Manual", type: "select", icon: url, proxies: ["DIRECT"] },
+    { name: "Auto", type: "url-test", icon: "file:///private", proxies: ["DIRECT"] },
+  ] });
+  assert.equal(configured.proxies.Manual.icon, url);
+  assert.equal(configured.proxies.Auto.icon, undefined);
+  assert.equal(policyIcon({ name: "Auto", type: "URLTest" }, configured), undefined);
+  assert.equal(policyIcon({ name: "Manual", type: "Selector" }, configured), url);
+  assert.equal(policyIcon({ name: "Remote", type: "Selector", icon: url }, configured), url);
+  assert.equal(policyIcon({ name: "Manual", type: "catalog" }, configured), undefined);
+});
 
 test("expands include-all in an imported configuration before Mihomo starts", () => {
   const names = Array.from({ length: 9 }, (_, index) => `fixture-${index + 1}`);

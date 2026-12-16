@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, memo, useContext, useMemo, useRef, type RefObject } from "react";
 import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger,
 } from "@ui-sdk/react/accordion";
@@ -14,7 +14,9 @@ import {
 } from "@/components/liquid-glass";
 import { t } from "@/locale";
 import type { DelayTest } from "@/delay";
-import type { ProxyClient, ProxyGroup } from "@/proxy";
+import { request, type ProxyClient, type ProxyGroup } from "@/proxy";
+import { GroupIcon } from "@/GroupIcon";
+import { GroupPin, useGroupPins, type PinAction } from "@/GroupPin";
 import "./Nodes.css";
 
 const kinds: Record<string, { label: [string, string]; Icon: typeof Globe2 }> = {
@@ -29,21 +31,7 @@ function kindName(type: string) {
   return label ? t(...label) : type;
 }
 
-function GroupIcon({ group }: { group: ProxyGroup }) {
-  const [failed, setFailed] = useState("");
-  const Icon = kinds[group.type]?.Icon ?? Layers3;
-  return (
-    <span className="grid size-8 shrink-0 place-items-center text-deep" data-glass-skip="">
-      {group.icon?.startsWith("https://") && group.icon !== failed ? (
-        <img
-          src={group.icon} alt="" width="32" height="32" loading="lazy"
-          className="size-8 object-contain" decoding="async" referrerPolicy="no-referrer"
-          onError={() => setFailed(group.icon!)}
-        />
-      ) : <Icon size={24} strokeWidth={1.7} aria-hidden />}
-    </span>
-  );
-}
+const loadIcon = (url: string) => request<{ data: string }>({ action: "groupIcon", url });
 
 type GroupProps = {
   client: ProxyClient;
@@ -60,6 +48,7 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
   onExpand: (names: string[]) => void;
 }) {
   const { groups, mode, profile } = client.status;
+  const { pins, toggle } = useGroupPins(profile?.id);
   const actions = useMemo(() => ({ client, offsets, delay }), [client, offsets, delay]);
   // A subscription made of links or a provider alone can expose just the
   // implicit GLOBAL selector. It also controls MATCH,GLOBAL in rule mode.
@@ -87,8 +76,9 @@ export function Proxies({ client, expanded, onExpand, offsets, delay }: GroupPro
         : t("当前配置没有可用的策略组。", "This profile has no available proxy groups.")}</p> : (
         <GroupActions.Provider value={actions}>
           <Accordion multiple value={expanded} onValueChange={onExpand} className="proxy-groups" data-stagger="">
-            {visible.map(group => (
-              <GroupTile key={group.name} group={group} open={expanded.includes(group.name)} />
+            {pins.order(visible).map(group => (
+              <GroupTile key={`${profile?.id}:${group.name}`} group={group} open={expanded.includes(group.name)}
+                connected={client.status.phase === "running"} pinned={pins.has(group.name)} onPin={toggle} />
             ))}
           </Accordion>
         </GroupActions.Provider>
@@ -104,27 +94,40 @@ const tileOptics = {
 };
 const tileSlack = { y: 256 };
 
-const GroupTile = memo(function GroupTile({ group, open }: PanelProps) {
+const GroupTile = memo(function GroupTile({ group, open, connected, pinned, onPin }: PanelProps & {
+  connected: boolean; pinned: boolean; onPin?: PinAction;
+}) {
   const tile = useRef<HTMLDivElement>(null);
+  const Icon = kinds[group.type]?.Icon ?? Layers3;
+  const count = group.options.length;
   return (
-    <AccordionItem value={group.name} ref={tile} data-glass-host="" className="proxy-group"
+    <AccordionItem value={group.name} ref={tile} data-glass-host="" className="proxy-group" data-pinned={pinned || undefined}
       onOpenChange={() => { if (tile.current) followGlass(tile.current); }}>
       {/* Keep the rim at its collapsed optical scale while the panel grows. */}
       <GlassLayer material="tinted" swell={false} restHeight={60} optics={tileOptics} slack={tileSlack} />
-      <AccordionHeader>
-        <AccordionTrigger className="group-trigger" aria-label={group.name}>
-          <GroupIcon group={group} />
-          <span className="grid min-w-0 flex-1 gap-1">
-            <span className="truncate">{group.name}</span>
-            <span className="truncate text-xs font-normal text-muted">
-              {kindName(group.type || "Selector")}
-              {group.selected && ` · ${group.selected}`}
+      <div className="group-heading">
+        <AccordionHeader>
+          <AccordionTrigger className="group-trigger">
+            <GroupIcon source={group.icon} loader={loadIcon} connected={connected}
+              className="group-icon grid size-9 shrink-0 place-items-center text-deep [&>img]:size-8 [&>img]:object-contain">
+              <Icon size={22} strokeWidth={1.7} aria-hidden />
+            </GroupIcon>
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="truncate" title={group.name}>{group.name}</span>
+              <span className="truncate text-xs font-normal text-muted">
+                {kindName(group.type || "Selector")} · {t(`${count} 个选项`, count === 1 ? "1 option" : `${count} options`)}
+              </span>
+              {group.selected && <span className="group-current" title={group.selected}>
+                <CircleCheck size={13} aria-hidden />
+                <span className="sr-only">{t("已选节点", "Selected proxy")} </span>
+                <span className="truncate">{group.selected}</span>
+              </span>}
             </span>
-          </span>
-          <span className="count">{group.options.length}</span>
-          <ChevronDown size={18} aria-hidden />
-        </AccordionTrigger>
-      </AccordionHeader>
+            <ChevronDown size={18} aria-hidden />
+          </AccordionTrigger>
+        </AccordionHeader>
+        <GroupPin name={group.name} pinned={pinned} onPin={onPin} t={t} />
+      </div>
       <AccordionPanel className="proxy-panel">
         <Nodes group={group} open={open} />
       </AccordionPanel>

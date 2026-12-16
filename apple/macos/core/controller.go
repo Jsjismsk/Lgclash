@@ -16,11 +16,12 @@ import (
 	P "github.com/metacubex/mihomo/constant/provider"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
+	mobilecore "liquidglassproxy/mobilecore"
 )
 
 // Use Mihomo's in-process API. Expose only operations the native client needs,
 // never the standalone controller's config, filesystem or upgrade endpoints.
-func startController(secret string, selectors *selectorSet) (int, func(), error) {
+func startController(secret string, selectors *selectorSet, routes profileRoutes) (int, func(), error) {
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return 0, nil, err
@@ -31,6 +32,10 @@ func startController(secret string, selectors *selectorSet) (int, func(), error)
 	})
 	mux.HandleFunc("GET /proxies", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, map[string]any{"proxies": liveProxies()})
+	})
+	target := mobilecore.DashboardTarget(routes.Rules, routes.Groups)
+	mux.HandleFunc("GET /current-node", func(w http.ResponseWriter, r *http.Request) {
+		respond(w, mobilecore.ResolveDashboardNode(tunnel.Proxies(), target, r.URL.Query().Get("mode")))
 	})
 	mux.HandleFunc("PUT /failover", func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Group *string }
@@ -87,6 +92,11 @@ func startController(secret string, selectors *selectorSet) (int, func(), error)
 		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /connections", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("totalsOnly") == "true" {
+			up, down := statistic.DefaultManager.Total()
+			respond(w, map[string]any{"uploadTotal": up, "downloadTotal": down, "connections": nil})
+			return
+		}
 		respond(w, statistic.DefaultManager.Snapshot())
 	})
 	mux.HandleFunc("DELETE /connections/{id}", func(w http.ResponseWriter, r *http.Request) {

@@ -1,6 +1,6 @@
 {
   "name": "lgclash-windows-web",
-  "version": "0.1.43-preview.2",
+  "version": "0.1.44",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.25.0",

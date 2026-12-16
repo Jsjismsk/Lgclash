@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 Android APK</strong></a> ·
   <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 macOS DMG</strong></a> ·
-  <a href="windows/README.md"><strong>Windows 预览版</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases/tag/v0.1.44"><strong>下载 Windows ZIP</strong></a> ·
   <a href="#动效演示">动效</a> ·
   <a href="#软件特色">特色</a> ·
   <a href="#使用方法">用法</a> ·
@@ -23,11 +23,20 @@
 | --- | --- | --- |
 | Android ARM64 | [最新 APK](https://github.com/Jsjismsk/Lgclash/releases/latest) | [首次连接](#首次连接) |
 | macOS 13 及以上，Apple 芯片与 Intel | [通用 DMG](https://github.com/Jsjismsk/Lgclash/releases/latest) | [安装、网络接管和更新](apple/README.md) |
-| Windows x64 预览版 | 本地构建 ZIP | [使用、构建和测试](windows/README.md) |
+| Windows x64 预览版 | [v0.1.44 ZIP](https://github.com/Jsjismsk/Lgclash/releases/download/v0.1.44/Lgclash-Windows-x64-v0.1.44.zip) | [使用、构建和测试](windows/README.md) |
 
-从 **v0.1.43** 起，Android 和 macOS 使用同一版本号，在同一 [Release](https://github.com/Jsjismsk/Lgclash/releases/latest) 里选择 `.apk` 或 `.dmg`。Mac 旧版 v0.9.1 及更早版本需手动下载一次统一版，之后可在应用内更新。Mac 测试包使用本地签名，未经 Apple 公证。
+从 **v0.1.44** 起，三个客户端共用版本号。本次仅发布 Windows x64 预览包。Android 和 macOS 请在 [最新联合版本](https://github.com/Jsjismsk/Lgclash/releases/latest) 里选择 `.apk` 或 `.dmg`。Mac 旧版 v0.9.1 及更早版本需手动下载一次统一版，之后可在应用内更新。Mac 测试包使用本地签名，未经 Apple 公证。
 
-### 项目与反馈
+## Windows
+
+将 ZIP 完整解压后运行 `Lgclash.exe`。升级前请先从托盘退出旧版。程序使用普通权限，首次启用 TUN 时按提示授权安装服务。预览版尚未签名。
+
+- 概览显示当前节点。规则模式按兜底规则解析策略组，实际请求的出口可在连接表格查看。
+- 在代理页置顶常用策略组。配置里的 `proxy-groups[].icon` 支持 HTTPS 图片直链。
+- 在连接页按列排序、选择显示列或暂停刷新快照。实时流量图支持悬停与方向键查看历史速率。
+- 在右上角打开性能监视器，查看应用的 GPU 3D 占用、界面回调频率与帧间隔。可单独调整动效功耗。
+
+## 项目与反馈
 
 本项目全部由 AI 生成。维护精力有限，使用中可能遇到 bug。项目承诺不植入任何后门，源代码和构建步骤公开，欢迎审阅和体验。当前暂不接收 Pull Request。遇到问题可提 Issue，使用心得和建议欢迎发到 Discussions。 [Issues](https://github.com/Jsjismsk/Lgclash/issues) · [Discussions](https://github.com/Jsjismsk/Lgclash/discussions)
 

@@ -161,6 +161,14 @@ struct MacSubscriptionTests {
         precondition(file["content"]?.contains("Node") == true)
         let direct = try await normalizeSubscription("rules: [\"MATCH,DIRECT\"]", encoding: nil, ageSecretKey: nil)
         precondition(direct["content"]?.contains("MATCH,DIRECT") == true)
+        let image = Data([137, 80, 78, 71, 13, 10, 26, 10])
+        SubscriptionStub.replies = [Reply(auth: nil, data: image)]
+        let icon = try await downloadGroupIcon(target, mixedPort: nil, protocolClasses: [SubscriptionStub.self])
+        precondition(icon["data"] == image.base64EncodedString() && SubscriptionStub.replies.isEmpty)
+        for invalid in [address, "https://127.0.0.1/a", "https://gateway.local/a", "file:///secret"] {
+            let rejected = try? await downloadGroupIcon(invalid, mixedPort: nil, protocolClasses: [SubscriptionStub.self])
+            precondition(rejected == nil)
+        }
         print("macOS subscription download and import tests passed")
     }
 }

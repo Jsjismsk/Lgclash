@@ -6,6 +6,8 @@
 #include <QCloseEvent>
 #include <QDir>
 #include <QFile>
+#include <QFutureWatcher>
+#include <QtConcurrentRun>
 #include <QJsonDocument>
 #include <QMenu>
 #include <QMessageBox>
@@ -34,6 +36,21 @@ bool trusted(LPWSTR source) {
 
 std::wstring native(const QString &path) {
     return QDir::toNativeSeparators(path).toStdWString();
+}
+
+DWORD graphicsProcess(ICoreWebView2Environment8 *env) {
+    ComPtr<ICoreWebView2ProcessInfoCollection> processes;
+    UINT32 count = 0;
+    if (!env || FAILED(env->GetProcessInfos(&processes)) || !processes || FAILED(processes->get_Count(&count))) return 0;
+    for (UINT32 i = 0; i < count; ++i) {
+        ComPtr<ICoreWebView2ProcessInfo> info;
+        COREWEBVIEW2_PROCESS_KIND kind;
+        INT32 pid = 0;
+        if (SUCCEEDED(processes->GetValueAtIndex(i, &info)) && info &&
+            SUCCEEDED(info->get_Kind(&kind)) && kind == COREWEBVIEW2_PROCESS_KIND_GPU &&
+            SUCCEEDED(info->get_ProcessId(&pid)) && pid > 0) return DWORD(pid);
+    }
+    return 0;
 }
 }
 
@@ -96,6 +113,7 @@ void Shell::closeBrowser() {
     web.Reset();
     composition.Reset();
     controller.Reset();
+    environment.Reset();
     root.Reset();
     target.Reset();
     device.Reset();
@@ -116,7 +134,8 @@ void Shell::start() {
             self->createBrowser(env);
         }));
     if (FAILED(result)) fail("请安装 Microsoft Edge WebView2 运行时后重试。");
-    if (smoke) QTimer::singleShot(50000, this, [this] { fail("UI test timeout"); });
+    const bool soak = qApp->arguments().contains("--soak") && qApp->arguments().contains("--graphics-test");
+    if (smoke) QTimer::singleShot(soak ? 90 * 60000 : 50000, this, [this] { fail("UI test timeout"); });
 }
 
 void Shell::createWindowed(ICoreWebView2Environment *env) {
@@ -134,6 +153,7 @@ void Shell::createWindowed(ICoreWebView2Environment *env) {
 }
 
 void Shell::createBrowser(ICoreWebView2Environment *env) {
+    env->QueryInterface(IID_ICoreWebView2Environment8, reinterpret_cast<void **>(environment.GetAddressOf()));
     ComPtr<ICoreWebView2Environment3> env3;
     const HWND hwnd = reinterpret_cast<HWND>(winId());
     if ((smoke && qApp->arguments().contains("--windowed")) ||
@@ -215,8 +235,13 @@ void Shell::init(ICoreWebView2Controller *value) {
             self->reportWindow();
             if (self->smoke && qApp->arguments().contains("--resize-test"))
                 QTimer::singleShot(3400, self, &Shell::runResizeProbe);
-            else if (self->smoke && self->pageIndex == 0)
-                QTimer::singleShot(3800, self, &Shell::checkPage);
+            else if (self->smoke && self->pageIndex == 0) {
+                if (qApp->arguments().contains("--monitor"))
+                    QTimer::singleShot(3000, self, [self] {
+                        self->web->ExecuteScript(L"document.querySelector('[data-performance-toggle]')?.click()", nullptr);
+                    });
+                QTimer::singleShot(qApp->arguments().contains("--graphics-test") ? 9000 : 3800, self, &Shell::checkPage);
+            }
         }), &token);
     updateBounds();
     controller->put_IsVisible(TRUE);
@@ -247,6 +272,22 @@ void Shell::message(ICoreWebView2WebMessageReceivedEventArgs *args) {
     if (action == "windowState") {
         reportWindow();
         return reply(isMaximized(), {});
+    }
+    if (action == "graphicsSample") {
+        if (sampling || isMinimized() || !isVisible()) return reply({}, {});
+        const DWORD pid = graphicsProcess(environment.Get());
+        if (!pid) return reply({}, {});
+        sampling = true;
+        if (!gpuSampler) gpuSampler = std::make_shared<GpuSampler>();
+        auto *watcher = new QFutureWatcher<std::optional<double>>(this);
+        connect(watcher, &QFutureWatcherBase::finished, this, [this, watcher, reply] {
+            const auto usage = watcher->result();
+            sampling = false;
+            watcher->deleteLater();
+            reply(usage ? QJsonValue(*usage) : QJsonValue(QJsonValue::Null), {});
+        });
+        watcher->setFuture(QtConcurrent::run([sampler = gpuSampler, pid] { return sampler->sample(pid); }));
+        return;
     }
     if (action == "windowCommand") {
         const auto command = payload["command"].toString();

@@ -1,3 +1,4 @@
+import { pacedScenes } from "./scripts/pacedScenes.ts";
 import process from "node:process";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -6,7 +7,7 @@ import { defineConfig } from "vite";
 const host = process.env.TAURI_DEV_HOST;
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [pacedScenes(), react(), tailwindcss()],
   resolve: { tsconfigPaths: true },
   build: {
     rolldownOptions: {

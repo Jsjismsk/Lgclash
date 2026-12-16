@@ -1,7 +1,6 @@
 import { Component, memo, Suspense, useEffect, useState } from "react"
-import { FrameBudget, sceneRatio } from "../graphics"
+import { useSceneRatio } from "../../../../../src/theme/useSceneRatio"
 import { SceneSurface } from "../SceneSurface"
-import { isWindowResizing, subscribeWindowSizing } from "../windowSizing"
 import { useVisualEffects } from "../library/preferences"
 import CanvasScene from "../../../../../src/theme/CanvasScene"
 import { EffectScene } from "../../../../../src/theme/effects"
@@ -82,32 +81,7 @@ export const WallpaperScene = memo(function WallpaperScene({ name, dark, colors 
   const reduced = useReducedMotion()
   const cinematic = graphics === "full"
   const animated = !reduced && graphics !== "static"
-  const [ratio, setRatio] = useState(() => sceneRatio(innerWidth, innerHeight, cinematic, name === "SoftAurora", 0))
-  useEffect(() => {
-    if (!animated) return
-    const budget = new FrameBudget()
-    let frame = 0
-    const measure = () => setRatio(sceneRatio(innerWidth, innerHeight, cinematic, name === "SoftAurora", budget.level))
-    const sample = (now: number) => {
-      if (budget.sample(now)) measure()
-      frame = requestAnimationFrame(sample)
-    }
-    const sync = () => {
-      cancelAnimationFrame(frame)
-      budget.resetSample()
-      if (document.hidden || isWindowResizing()) return
-      measure()
-      frame = requestAnimationFrame(sample)
-    }
-    const unsubscribe = subscribeWindowSizing(sync)
-    document.addEventListener("visibilitychange", sync)
-    sync()
-    return () => {
-      cancelAnimationFrame(frame)
-      document.removeEventListener("visibilitychange", sync)
-      unsubscribe()
-    }
-  }, [animated, cinematic, name])
+  const ratio = useSceneRatio(name, cinematic, animated)
   if (!animated) return <StillScene name={name} dark={dark} />
   return (
     <Suspense fallback={<StillScene name={name} dark={dark} />}>

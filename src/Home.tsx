@@ -4,6 +4,8 @@ import {
   CloudDownload, LoaderCircle, Shield, ShieldCheck, Waypoints,
 } from "lucide-react";
 import { MetallicPaint } from "@/components/MetallicPaint";
+import { CurrentNodeLabel } from "@/components/CurrentNodeLabel";
+import { mobileNode, nodeLabel } from "@/currentNode";
 import { useEffect, useState } from "react";
 import { Orb } from "@/theme/Orb";
 import { HeaderButton } from "@/Toolbar";
@@ -108,12 +110,14 @@ function TrafficCard({
   status,
   interval,
   reload,
+  observeNode,
 }: {
   status: Status;
   interval: number;
   reload: () => Promise<void>;
+  observeNode: ProxyClient["observeNode"];
 }) {
-  const sample = useTraffic(status, interval, reload);
+  const sample = useTraffic(status, interval, reload, observeNode);
   return (
     <div className="traffic">
       <GlassCard
@@ -165,12 +169,14 @@ function ConnectionDetails({ status }: { status: Status }) {
 export function Home({
   client,
   openProfile,
+  openNodes,
   interval,
   traffic,
   live,
 }: {
   client: ProxyClient;
   openProfile: () => void;
+  openNodes: () => void;
   interval: number;
   traffic: boolean;
   live: boolean;
@@ -178,6 +184,9 @@ export function Home({
   const { status, busy, locked, run, reload } = client;
   const active = status.phase === "running";
   const label = busy === "start" ? t("等待授权", "Awaiting permission") : busy === "stop" ? phases.stopping : phases[status.phase];
+  const current = active && busy !== "stop"
+    ? nodeLabel(status.currentNode ?? mobileNode(status.mode, status.groups), t)
+    : label;
   return (
     <section className="home" data-active={active} data-stagger="">
       <header className="topbar page-header">
@@ -185,13 +194,13 @@ export function Home({
         <div className="page-header-actions">
           {status.profile && (
             <HeaderButton
-              aria-label={`${t("当前配置", "Current profile")} ${status.profile.name}`}
+              aria-label={`${t("当前节点", "Current node")} ${current}`}
               className="min-w-0! shrink! px-3! [&>span]:min-w-0"
               icon={<Waypoints aria-hidden />}
               iconPosition="start"
-              onClick={openProfile}
+              onClick={openNodes}
             >
-              <span className="block min-w-0 truncate">{status.profile.name}</span>
+              <CurrentNodeLabel text={current} reduced={localStorage.getItem("motion") === "off"} />
             </HeaderButton>
           )}
           <ConnectionDetails status={status} />
@@ -200,7 +209,7 @@ export function Home({
       <div className="connection" data-stagger="">
         <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />
         {traffic && (
-          <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />
+          <TrafficCard status={status} interval={live ? interval : 0} reload={reload} observeNode={client.observeNode} />
         )}
         {status.profile && !active ? (
           <GlassSlideToConfirm

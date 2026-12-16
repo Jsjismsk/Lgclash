@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { isWindowResizing, subscribeWindowSizing } from '../../windowSizing';
 
 import './Ribbons.css';
 
@@ -222,6 +223,7 @@ export default function Ribbons({
     const sampleY = new Float32Array(SAMPLES);
     const sampleSpacing = new Float32Array(SAMPLES);
     let vertices = new Float32Array(0);
+    const ranges = new Uint16Array(12);
 
     const state = {
       alive: true,
@@ -235,14 +237,15 @@ export default function Ribbons({
       mouseX: 0,
       mouseY: 0,
       placed: false,
+      moved: 0,
       accumulator: 0
     };
 
     const resize = () => {
       const s = settingsRef.current;
-      const ratio = s.dpr ?? Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.max(1, container.clientWidth);
       const height = Math.max(1, container.clientHeight);
+      const ratio = Math.min(s.dpr ?? window.devicePixelRatio, 1.5, Math.sqrt(2400000 / (width * height)));
       state.width = width;
       state.height = height;
       if (!state.placed) {
@@ -392,7 +395,6 @@ export default function Ribbons({
     const draw = () => {
       if (!ready) return;
       const s = settingsRef.current;
-      resize();
       gl.viewport(0, 0, canvas.width, canvas.height);
       const [r, g, b, a] = s.back;
       gl.clearColor(r * a, g * a, b * a, a);
@@ -400,30 +402,37 @@ export default function Ribbons({
       syncRibbons();
       const count = state.ribbons.length;
       const needed = count * SAMPLES * 2 * STRIDE;
-      if (vertices.length < needed) vertices = new Float32Array(needed);
-      const ranges = [];
-      for (let i = 0; i < count; i++) {
-        const offset = i * SAMPLES * 2 * STRIDE;
-        ranges.push([offset / STRIDE, build(state.ribbons[i], vertices, offset)]);
-      }
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, vertices.subarray(0, needed), gl.DYNAMIC_DRAW);
+      if (vertices.length !== needed) {
+        vertices = new Float32Array(needed);
+        gl.bufferData(gl.ARRAY_BUFFER, vertices.byteLength, gl.DYNAMIC_DRAW);
+      }
+      let moving = false;
+      for (let i = 0; i < count; i++) {
+        const offset = i * SAMPLES * 2 * STRIDE;
+        ranges[i] = build(state.ribbons[i], vertices, offset);
+        if (ranges[i]) moving = true;
+      }
+      if (!moving) return false;
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, vertices);
       gl.uniform2f(uniforms.u_resolution, state.width, state.height);
       gl.uniform1f(uniforms.u_opacity, s.opacity);
       gl.uniform1f(uniforms.u_fade, s.fade ? 1 : 0);
       gl.uniform1f(uniforms.u_softness, s.softness);
       for (let i = 0; i < count; i++) {
-        const [first, size] = ranges[i];
+        const size = ranges[i];
         if (!size) continue;
-        gl.uniform3fv(uniforms.u_color, s.colors[i].slice(0, 3));
-        gl.drawArrays(gl.TRIANGLE_STRIP, first, size);
+        const color = s.colors[i];
+        gl.uniform3f(uniforms.u_color, color[0], color[1], color[2]);
+        gl.drawArrays(gl.TRIANGLE_STRIP, i * SAMPLES * 2, size);
       }
+      return true;
     };
 
     const frame = now => {
       state.raf = 0;
-      if (!state.alive) return;
+      if (!state.alive || isWindowResizing()) return;
       if (!ready) {
         if (!parallel) return;
         if (!gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) {
@@ -445,13 +454,13 @@ export default function Ribbons({
         simulate(STEP);
         state.accumulator -= STEP;
       }
-      draw();
-      if (state.visible) state.raf = requestAnimationFrame(frame);
+      const moving = draw();
+      if (state.visible && (moving || now - state.moved < 250)) state.raf = requestAnimationFrame(frame);
       else state.last = 0;
     };
 
     const wake = () => {
-      if (!state.raf && state.alive && state.visible) state.raf = requestAnimationFrame(frame);
+      if (!state.raf && state.alive && state.visible && !isWindowResizing()) state.raf = requestAnimationFrame(frame);
     };
 
     const onMove = event => {
@@ -462,13 +471,17 @@ export default function Ribbons({
       state.mouseX = x;
       state.mouseY = y;
       state.placed = true;
+      state.moved = performance.now();
       wake();
     };
 
-    const resizeObserver = new ResizeObserver(() => {
+    const fit = () => {
+      if (isWindowResizing()) return;
       resize();
-      draw();
-    });
+      wake();
+    };
+    const unsubscribe = subscribeWindowSizing(fit);
+    const resizeObserver = new ResizeObserver(fit);
     resizeObserver.observe(container);
 
     const visibility = new IntersectionObserver(entries => {
@@ -488,10 +501,7 @@ export default function Ribbons({
     window.addEventListener('pointerdown', onMove, { passive: true });
 
     engineRef.current = {
-      redraw: () => {
-        if (!state.raf) draw();
-        wake();
-      }
+      redraw: fit
     };
 
     resize();
@@ -501,6 +511,7 @@ export default function Ribbons({
     return () => {
       state.alive = false;
       cancelAnimationFrame(state.raf);
+      unsubscribe();
       resizeObserver.disconnect();
       visibility.disconnect();
       canvas.removeEventListener('webglcontextlost', onLost);

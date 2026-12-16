@@ -184,6 +184,12 @@ final class MacProxyRuntime {
         return try await api("GET", "/proxies", run: run)
     }
 
+    func currentNode() async throws -> Any {
+        guard let run = child, state == "connected" else { return [String: Any]() }
+        return try await api("GET", "/current-node", run: run,
+                             query: [URLQueryItem(name: "mode", value: mode.rawValue)])
+    }
+
     func selectProxy(group: String, name: String) async throws -> Any {
         let run = try connected()
         let result = try await api("PUT", "/proxies/\(pathSegment(group))", run: run, body: ["name": name])
@@ -255,11 +261,12 @@ final class MacProxyRuntime {
         ], session: latencyController)
     }
 
-    func connections() async throws -> Any {
+    func connections(totalsOnly: Bool = false) async throws -> Any {
         guard let run = child, state == "connected" else {
             return ["connections": [], "uploadTotal": 0, "downloadTotal": 0] as [String: Any]
         }
-        return try await api("GET", "/connections", run: run)
+        return try await api("GET", "/connections", run: run,
+                             query: totalsOnly ? [URLQueryItem(name: "totalsOnly", value: "true")] : [])
     }
 
     func closeConnection(id: String?) async throws -> Any {

@@ -50,7 +50,9 @@ function waitForPixels(renderer: PreviewRenderer, host: HTMLDivElement, read: Fr
   const scan = (now: number) => {
     if (!host.isConnected) return
     const canvas = host.querySelector("canvas")
-    if (!canvas && host.childElementCount > 0) {
+    const row = !canvas && host.querySelector<HTMLElement>(".grid-motion__row")
+    const image = !canvas && host.querySelector("img")
+    if ((row && row.style.transform) || (image && image.complete && image.naturalWidth)) {
       read(host)
       return
     }

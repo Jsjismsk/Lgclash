@@ -18,6 +18,17 @@
   --scene-opacity: min(.8, calc(.40 + var(--glass-density)));
 }
 
+/* Reserve a quieter band behind the navigation and connection labels. */
+.apple-wallpaper[data-wallpaper-effect="NeonGlyphs"] {
+  background:
+    radial-gradient(ellipse at 80% 20%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 58%),
+    radial-gradient(ellipse at 58% 75%, color-mix(in srgb, var(--download) 12%, transparent), transparent 56%);
+}
+.apple-wallpaper[data-wallpaper-effect="NeonGlyphs"]::after {
+  background: linear-gradient(104deg, color-mix(in srgb, var(--background) 80%, transparent) 6%,
+    color-mix(in srgb, var(--background) 58%, transparent) 29%, transparent 64%);
+}
+
 .apple-wallpaper::after {
   content: "";
   position: absolute;

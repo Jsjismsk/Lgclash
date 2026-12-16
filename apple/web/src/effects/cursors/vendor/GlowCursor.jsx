@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { isWindowResizing, subscribeWindowSizing } from '../../windowSizing';
 
 import './GlowCursor.css';
 
@@ -814,6 +815,7 @@ const GlowCursor = ({
 
     const frame = now => {
       raf = 0;
+      if (isWindowResizing()) return;
       if (resizePending) {
         resizePending = false;
         applyResize();
@@ -850,7 +852,7 @@ const GlowCursor = ({
     };
 
     const wake = () => {
-      if (!raf && alive && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      if (!raf && alive && visible && !document.hidden && !isWindowResizing()) raf = requestAnimationFrame(frame);
     };
 
     const onPointerMove = event => {
@@ -903,10 +905,8 @@ const GlowCursor = ({
       wake();
     };
 
-    const resizeObserver = new ResizeObserver(() => {
-      resize();
-      wake();
-    });
+    const unsubscribe = subscribeWindowSizing(resize);
+    const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
     const intersection = new IntersectionObserver(entries => {
       visible = entries.some(entry => entry.isIntersecting);
@@ -926,6 +926,7 @@ const GlowCursor = ({
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      unsubscribe();
       resizeObserver.disconnect();
       intersection.disconnect();
       window.removeEventListener('pointermove', onPointerMove);

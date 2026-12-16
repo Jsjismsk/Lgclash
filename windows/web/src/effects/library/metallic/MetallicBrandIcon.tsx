@@ -24,7 +24,7 @@ export function MetallicBrandIcon({ color, dark }: IconProps) {
     <span ref={host} className="metallic-brand-icon" aria-hidden="true">
       <img className="metallic-brand-fallback" src={appMark} alt="" draggable={false} />
       {visible && graphics !== "static" && <MetallicPaint imageSrc={appMark} color={blendColor(color, "#ffffff", dark ? 0.65 : 0.42)}
-        density={1.8} softness={0.11} dispersion={0.32} speed={1.12} scale={1} dpr={graphics === "balanced" ? 2 : 4}
+        density={1.8} softness={0.11} dispersion={0.32} speed={1.12} scale={1} dpr={Math.min(devicePixelRatio, 2)}
         mouseTilt={reduced ? 0 : 0.5} lightMode={!dark} intro={false} paused={reduced} />}
     </span>
   )

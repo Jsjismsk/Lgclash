@@ -32,7 +32,7 @@ export const Orb = memo(function Orb({ connected = false }: { connected?: boolea
   const { prefs: { colors }, dark, graphics } = useAppearance();
   if (graphics === "static") return <StillOrb colors={colors} />;
   return (
-    <Strands maxDevicePixelRatio={graphics === "balanced" ? 1.5 : 2} colors={colors} lightMode={!dark} glassSize={1.04}
+    <Strands maxDevicePixelRatio={graphics === "balanced" ? 1.15 : 1.35} colors={colors} lightMode={!dark} glassSize={1.04}
       energy={connected ? 0.94 : 0.65} speed={connected ? 1.18 : 0.85}
       fallback={<StillOrb colors={colors} />} />
   );

@@ -1,0 +1,22 @@
+.current-node-label {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: start;
+  text-overflow: ellipsis;
+  font-weight: inherit;
+}
+
+.current-node-label > bdi {
+  display: block;
+  width: max-content;
+  white-space: nowrap;
+}
+
+.current-node-label[data-static] > bdi { display: inline; }
+
+@media (prefers-reduced-motion: reduce) {
+  .current-node-label > bdi { display: inline; }
+}

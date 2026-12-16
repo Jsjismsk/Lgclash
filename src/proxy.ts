@@ -1,4 +1,5 @@
 import { nativeMessage, t } from "@/locale";
+import { sameNode, type NodeSelection } from "@/currentNode";
 import { dismissRequestFailure, notifyFailure, notifyImportFailure, notifyRequestFailure, withPendingFeedback } from "@/feedback";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +18,8 @@ export const modes = [
 
 type Mode = (typeof modes)[number]["value"];
 export type Stats = {
+  currentNode?: NodeSelection;
+  mode?: Mode;
   phase: "stopped" | "starting" | "running" | "stopping" | "error";
   error?: string;
   startedAt?: number;
@@ -140,6 +143,7 @@ type Query =
   | { action: "setLanguage"; english: boolean }
   | { action: "installedApps" | "networkSettings" | "resources" }
   | { action: "appIcons"; packages: string[] }
+  | { action: "groupIcon"; url: string }
   | { action: "requestApps"; uids: number[] }
   | { action: "usage"; clear: boolean }
   | { action: "setNetworkSettings"; options: NetworkSettings }
@@ -207,16 +211,16 @@ export function useProxy(trafficVisible: boolean) {
     try {
       if (command.action === "setMode") {
         // Changing the routing mode leaves the groups and their selections intact.
-        const { mode } = await request<Pick<Status, "mode">>({ ...command, compact: true });
-        setStatus(old => old && ({ ...old, mode }));
+        const { mode, currentNode } = await request<Pick<Status, "mode" | "currentNode">>({ ...command, compact: true });
+        setStatus(old => old && ({ ...old, mode, currentNode }));
         return true;
       }
       if (command.action === "selectProxy") {
         // The native selector validates and persists the change. Keep untouched
         // groups referentially stable, even for profiles with thousands of nodes.
-        const { phase, upTotal, downTotal, startedAt, error } = await request<Stats>(command);
+        const { phase, upTotal, downTotal, startedAt, error, currentNode } = await request<Stats>(command);
         setStatus(old => old && ({
-          ...old, phase, upTotal, downTotal, startedAt, error,
+          ...old, phase, upTotal, downTotal, startedAt, error, currentNode,
           groups: old.groups.map(group => group.name === command.group
             ? { ...group, selected: command.name } : group),
         }));
@@ -281,6 +285,18 @@ export function useProxy(trafficVisible: boolean) {
     };
   }, [reload]);
 
+  // Reuse both existing sample paths. Only a changed endpoint should wake
+  // the rest of the UI when automatic selections or providers move.
+  const observeNode = useCallback((stats: Stats) => {
+    if (pending.current || !stats.currentNode || stats.phase !== "running") return;
+    setStatus(old => {
+      if (!old || old.phase !== "running" || old.startedAt !== stats.startedAt || old.mode !== stats.mode)
+        return old;
+      if (sameNode(old.currentNode, stats.currentNode)) return old;
+      return { ...old, currentNode: stats.currentNode };
+    });
+  }, []);
+
   const transitioning = status.phase === "starting" || status.phase === "stopping";
   useEffect(() => {
     if (!transitioning && (status.phase !== "running" || trafficVisible)) return;
@@ -288,9 +304,14 @@ export function useProxy(trafficVisible: boolean) {
     let timer: number;
     const check = async () => {
       if (!document.hidden && !pending.current) {
+        const version = revision.current;
         try {
           const stats = await request<Stats>({ action: "stats" });
-          if (!cancelled && status.phase !== stats.phase) await reload();
+          if (!cancelled && version === revision.current) {
+            if (status.phase !== stats.phase || status.startedAt !== stats.startedAt ||
+              (stats.mode && status.mode !== stats.mode)) await reload();
+            else observeNode(stats);
+          }
         } catch {
           if (!cancelled) await reload();
         }
@@ -302,12 +323,13 @@ export function useProxy(trafficVisible: boolean) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [transitioning, reload, status.phase, trafficVisible]);
+  }, [transitioning, reload, status.phase, status.startedAt, status.mode, trafficVisible, observeNode]);
 
   const clearError = useCallback(() => setError(""), []);
   return useMemo(() => ({
     ready: snapshot !== undefined,
     status,
+    observeNode,
     run,
     reload,
     busy: busy?.action,
@@ -318,14 +340,14 @@ export function useProxy(trafficVisible: boolean) {
     locked: !!busy || transitioning,
     error: error || status.error,
     clearError,
-  }), [snapshot, status, run, reload, busy, refreshResult, transitioning, error, clearError]);
+  }), [snapshot, status, run, reload, busy, refreshResult, transitioning, error, clearError, observeNode]);
 }
 
 export type ProxyClient = ReturnType<typeof useProxy>;
 
 // Keep the per-second samples outside the rest of the view tree. Never queue
 // another native request until the preceding sample has returned.
-export function useTraffic(status: Status, interval: number, reload: () => Promise<void>) {
+export function useTraffic(status: Status, interval: number, reload: () => Promise<void>, observeNode: (stats: Stats) => void) {
   const [sample, setSample] = useState<Stats & { up: number; down: number }>({
     down: 0,
     up: 0,
@@ -336,14 +358,18 @@ export function useTraffic(status: Status, interval: number, reload: () => Promi
     let previous: { time: number; stats: Stats } | undefined;
     let timer: number;
     let disposed = false;
+    let reading = false;
     async function poll() {
-      if (disposed || document.hidden) return;
+      if (disposed || document.hidden || reading) return;
+      reading = true;
+      clearTimeout(timer);
       try {
         const stats = await request<Stats>({ action: "stats" });
         if (disposed) return;
         if (stats.phase !== "running" || stats.startedAt !== status.startedAt) {
           await reload();
         } else {
+          observeNode(stats);
           const time = performance.now();
           const rate = (key: "upTotal" | "downTotal") =>
             previous
@@ -355,15 +381,19 @@ export function useTraffic(status: Status, interval: number, reload: () => Promi
         }
       } catch {
         await reload();
+      } finally {
+        reading = false;
       }
       if (!disposed) timer = window.setTimeout(poll, interval);
     }
     void poll();
+    document.addEventListener("visibilitychange", poll);
     return () => {
       disposed = true;
       clearTimeout(timer);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [status, interval, reload]);
+  }, [status.phase, status.startedAt, interval, reload, observeNode]);
 
   return status.phase === "running" && sample.startedAt === status.startedAt
     ? sample

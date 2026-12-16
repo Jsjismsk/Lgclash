@@ -95,8 +95,14 @@ function sceneProps(name: Effect, dark: boolean, palette: string[]): Props {
     case "Grainient":
     case "FluxLines":
     case "LineSpiral":
-    case "GradientASCII":
-    case "NeonGlyphs": return { ...gl, colors };
+    case "GradientASCII": return { ...gl, colors };
+    case "NeonGlyphs": return {
+      ...gl, colors: [mix(color, "#8871ff", .32), mix(mid, "#5adcf8", .55),
+        mix(last, "#ff72cd", .48), mix(color, "#83ceff", .62)],
+      cellSize: 36, depth: 2, tilt: 14, turn: -8, rotation: -6, perspective: 48,
+      density: .23, speed: .34, sway: .24, scramble: .26, brightness: dark ? 2.35 : 1.75,
+      flicker: .08, trails: .12, glow: dark ? .78 : .45, fade: .33, aberration: .08,
+    };
     case "LiquidEther": return { ...capped, colors, resolution: 0.42 };
     case "MoltenMetal": return { ...gl, colors: stops(5), coreColor: highlight };
     case "WebThreads": return { ...gl, colors: stops(6), coreColor: highlight };
@@ -158,7 +164,6 @@ function sharpSettings(name: Effect): Props {
     case "GridMotion": return { dim: 0, fade: 0 };
     case "PatternWaves": return { fade: "none" };
     case "MagnetLines":
-    case "NeonGlyphs":
     case "RippleGrid":
     case "ShapeWaves": return { fade: 0 };
     default: return {};
@@ -209,7 +214,7 @@ export function EffectScene({ name, dark, colors, full, thumbnail, cinematic, ma
     if (thumbnail && name === "DotField") Object.assign(base, { waveAmplitude: 9, sparkle: true });
     if (thumbnail && name === "PatternWaves") Object.assign(base, { fade: "none", markSize: 2.8 });
     if (cinematic) {
-      delete base.intro;
+      if (name !== "NeonGlyphs") delete base.intro;
       return { ...base, ...cinematicSettings(name) };
     }
     return full ? { ...base, ...sharpSettings(name) } : base;

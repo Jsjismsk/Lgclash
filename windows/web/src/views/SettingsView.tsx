@@ -1,10 +1,10 @@
 import { Check, Download, LoaderCircle, RefreshCw } from "lucide-react";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { confirmTunService, SystemProxyControl, TunModeControl } from "@/components/TunModeControl";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Switch } from "@/components/liquid-glass/controls/Switch";
 import { AnimatedTitle } from "@/effects/library/text-micro";
-import { windowsRenderer } from "@/windows";
+import { graphicsRenderer } from "@/effects/graphics";
 import { useVisualEffects } from "@/effects/library/preferences";
 import { useReducedMotion } from "@/effects/backgrounds/scene";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
@@ -50,7 +50,7 @@ function GraphicsStatus({ setting, platform }: { setting: Preferences["graphicsA
   if (support === "limited") return t("WebGL 2 性能受限，已按选择启用动态效果。", "WebGL 2 performance is limited. Animated effects are enabled.");
   return graphics === "balanced"
     ? t("WebGL 2 可用。自动调节背景分辨率，悬停时播放预览。", "WebGL 2 is available. Background resolution adapts to the window and previews animate on hover.")
-    : t("WebGL 2 可用。启用高分辨率背景和实时玻璃折射。", "WebGL 2 is available. Using high-resolution backgrounds and live glass refraction.");
+    : t("WebGL 2 可用。动态效果按负载调节，优先保证操作流畅。", "WebGL 2 is available. Effects adapt to keep controls responsive.");
 }
 
 export function SettingsView({ status, preferences, onSave, onManageTun, updates }: {
@@ -72,10 +72,7 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
   const draft = { ...preferences, ...overrides };
   const port = portInput ?? String(preferences.mixedPort);
   const platform = { macos: "macOS", windows: "Windows", ios: "iOS", web: t("网页预览", "Web preview") }[status.platform];
-  const [renderer, setRenderer] = useState<string>();
-  useEffect(() => {
-    if (status.platform === "windows") setRenderer(windowsRenderer());
-  }, [status.platform]);
+  const renderer = status.platform === "windows" ? graphicsRenderer : undefined;
   const mixedPort = /^\d+$/.test(port) ? Number(port) : 0;
   const validPort = mixedPort >= 1024 && mixedPort <= 65535;
   const changed = draft.appearance !== preferences.appearance || draft.mode !== preferences.mode ||

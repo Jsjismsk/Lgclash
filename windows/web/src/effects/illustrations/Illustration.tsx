@@ -13,13 +13,12 @@ export function Illustration({ connected = false, dark, colors }: {
     <SceneSurface>
       <Strands
         className="hero-strands"
-        captureInGlass
         colors={colors}
         lightMode={!dark}
         glassSize={1.02}
         energy={connected ? 0.92 : 0.64}
         speed={connected ? 1.13 : 0.82}
-        maxDevicePixelRatio={graphics === "balanced" ? 1.25 : 2}
+        maxDevicePixelRatio={graphics === "balanced" ? 1 : 1.15}
         fallback={<div className="hero-art-static" />}
       />
     </SceneSurface>

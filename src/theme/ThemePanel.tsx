@@ -78,7 +78,7 @@ export function ThemePanel({ back }: { back: () => void }) {
             : graphics === "balanced"
               ? t("WebGL 2 可用。自动控制渲染分辨率，仅播放选中的预览。", "WebGL 2 available. Limit resolution and animate only the selected preview.")
               : support === "limited" ? t("WebGL 2 性能受限，建议使用自动模式。", "WebGL 2 is limited. Auto is recommended.")
-              : t("WebGL 2 可用。按原画质绘制动态效果。", "WebGL 2 available. Render effects at full quality.")}</p>
+              : t("WebGL 2 可用。动态效果按负载调节，优先保证操作流畅。", "WebGL 2 available. Effects adapt to keep controls responsive.")}</p>
       </section>
       <section className="theme-section" aria-label={t("背景", "Background")} data-stagger="">
         <div className="theme-heading">

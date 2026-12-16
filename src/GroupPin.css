@@ -1,0 +1,42 @@
+.group-pin {
+  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted-foreground, var(--color-muted));
+  touch-action: manipulation;
+}
+
+.group-pin svg {
+  width: 17px;
+  height: 17px;
+  transform: rotate(32deg);
+}
+
+.group-pin[aria-pressed="true"],
+.group-pin:focus-visible,
+.group-pin:active {
+  background: color-mix(in srgb, var(--primary, var(--color-accent)) 12%, transparent);
+  color: var(--primary, var(--color-accent));
+}
+
+.group-pin[aria-pressed="true"] svg { fill: currentColor; transform: none; }
+.group-pin:focus-visible { box-shadow: none; outline: 2px solid currentColor; outline-offset: -2px; }
+
+@media (hover: hover) {
+  .group-pin:hover {
+    background: color-mix(in srgb, var(--primary, var(--color-accent)) 16%, transparent);
+    color: var(--primary, var(--color-accent));
+  }
+}
+
+@media (pointer: coarse) {
+  .group-pin { width: 44px; height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .group-pin svg { transition: transform 150ms ease; }
+}

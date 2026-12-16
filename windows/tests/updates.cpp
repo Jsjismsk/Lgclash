@@ -51,6 +51,24 @@ private slots:
         QVERIFY(!bridge.dispatch("other", {}, {}));
     }
 
+    void unifiedVersion() {
+        QCoreApplication::setApplicationVersion("0.1.43-preview.2");
+        UpdateBridge bridge;
+        auto windows = release("0.1.44");
+        windows["prerelease"] = true;
+        auto wrongTag = release("4.0.0");
+        wrongTag["tag_name"] = "v0.1.43";
+        auto wrongAsset = wrongTag["assets"].toArray().first().toObject();
+        wrongAsset["browser_download_url"] = wrongAsset["browser_download_url"].toString().replace("/v4.0.0/", "/v0.1.43/");
+        wrongTag["assets"] = QJsonArray{wrongAsset};
+        bridge.selected = UpdateBridge::newest({wrongTag, windows, release("0.1.45", true)});
+        QCOMPARE(bridge.selected.version, "0.1.44");
+        QVERIFY(bridge.status()["available"].toBool());
+        QVERIFY(bridge.status()["canDownload"].toBool());
+        QCoreApplication::setApplicationVersion("0.1.44");
+        QVERIFY(!bridge.status()["available"].toBool());
+    }
+
     void restrictAssetUrls() {
         QVERIFY(UpdateBridge::trustedRedirect(QUrl("https://release-assets.githubusercontent.com/test")));
         for (auto text : {"http://release-assets.githubusercontent.com/test", "https://objects.githubusercontent.com:9999/test",

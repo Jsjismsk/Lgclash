@@ -13,6 +13,7 @@ $repo = Split-Path $PSScriptRoot
 $BuildDir = [IO.Path]::GetFullPath($BuildDir)
 Push-Location $repo
 try {
+    node scripts/version.mjs --check
     if (!$SkipInstall) {
         pnpm install --frozen-lockfile
         pnpm --dir windows/web install --frozen-lockfile

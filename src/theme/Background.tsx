@@ -1,7 +1,8 @@
 import { Component, lazy, memo, Suspense } from "react";
 import { useAppearance } from "./appearance";
 import { EffectScene, preloadEffectScene } from "./effects";
-import { graphicsSupport, wallpaperRatio } from "./graphics";
+import { graphicsSupport } from "./graphics";
+import { useSceneRatio } from "./useSceneRatio";
 import { defaultColors } from "./palette";
 import type { Effect } from "./catalog";
 
@@ -79,17 +80,19 @@ export const Animated = memo(SceneBoundary);
 export function Background() {
   const { prefs, photo, dark, reduceMotion, graphics } = useAppearance();
   const { background, colors, intensity, motion } = prefs;
+  const animated = motion && !reduceMotion && graphics !== "static";
+  const ratio = useSceneRatio(background, graphics === "full", animated && background !== "solid" && background !== "photo");
   if (background === "solid") return null;
   const opacity = intensity / 100;
   const scene = background === "photo" ? null : {
     name: background, dark, colors, full: intensity === 100,
-    maxDevicePixelRatio: graphics === "balanced" ? wallpaperRatio(innerWidth, innerHeight) : undefined,
+    maxDevicePixelRatio: ratio,
   };
 
   return (
     <div className="app-background" data-glass-skip="lens" data-effect={background} aria-hidden="true" style={{ opacity }}>
       {!scene ? (photo && <img src={photo} alt="" />) :
-        !motion || reduceMotion || graphics === "static" ? <Still {...scene} /> :
+        !animated ? <Still {...scene} /> :
         <Suspense key={background} fallback={<Still {...scene} />}>
           <Animated key={String(scene.full)} {...scene} />
         </Suspense>}

@@ -96,6 +96,7 @@ export default function App() {
   }, [clearError]);
 
   const openProfile = useCallback(() => navigate("profiles"), [navigate]);
+  const openNodes = useCallback(() => navigate("proxy"), [navigate]);
   const viewSource = useCallback((id: string) => navigate(`source:${id}`), [navigate]);
   const editOverrides = useCallback((id: string) => navigate(`overrides:${id}`), [navigate]);
   const openSettings = useCallback(() => navigate("settings"), [navigate]);
@@ -127,6 +128,7 @@ export default function App() {
               client={client}
               live={client.status.phase === "running"}
               openProfile={profile ? openProfile : addProfile}
+              openNodes={openNodes}
               traffic={traffic}
               interval={Number(interval)}
             />

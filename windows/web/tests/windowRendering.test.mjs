@@ -52,9 +52,9 @@ test("only sustained frame delays lower quality and recovery avoids oscillation"
 
 test("4K wallpaper detail is bounded independently of the UI and graphics setting", () => {
   for (const cinematic of [false, true]) {
-    const ratio = sceneRatio(3840, 2160, cinematic, false, 0);
+    const ratio = sceneRatio(3840, 2160, cinematic, "Galaxy", 0);
     assert.ok(3840 * 2160 * ratio ** 2 <= (cinematic ? 2_000_001 : 900_001));
-    assert.ok(sceneRatio(3840, 2160, cinematic, true, 0) < ratio);
-    assert.ok(sceneRatio(3840, 2160, cinematic, false, 1) < ratio);
+    assert.ok(sceneRatio(3840, 2160, cinematic, "SoftAurora", 0) < ratio);
+    assert.ok(sceneRatio(3840, 2160, cinematic, "Galaxy", 1) < ratio);
   }
 });

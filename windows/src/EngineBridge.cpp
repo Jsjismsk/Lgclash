@@ -4,6 +4,7 @@
 #include "SystemProxy.h"
 
 #include <QJsonDocument>
+#include <QNetworkReply>
 #include <QPointer>
 #include <QUuid>
 #include <QtConcurrent/QtConcurrentRun>
@@ -31,6 +32,10 @@ EngineBridge::EngineBridge(Engine *engine, Profiles *profiles, QObject *parent)
     : QObject(parent), m_engine(engine), m_profiles(profiles)
 {
     connect(engine, &Engine::stateChanged, this, &EngineBridge::stateChanged);
+    m_trafficIdle.setSingleShot(true);
+    connect(&m_trafficIdle, &QTimer::timeout, this, [this] {
+        if (m_traffic) m_traffic->abort();
+    });
     // The React latency queue immediately refills completed slots. Briefly retain
     // its isolated, listener-free core for the next batch on the same profile.
     m_probeIdle.setSingleShot(true);
@@ -136,6 +141,40 @@ void EngineBridge::request(const QByteArray &method, const QByteArray &path, Rep
     }, body, probe);
 }
 
+// Mihomo streams one small JSON record per second. Only the connections
+// view needs /connections with every hostname, chain, and traffic counter.
+void EngineBridge::readTotals(Reply reply)
+{
+    m_trafficReaders.append(std::move(reply));
+    m_trafficIdle.start(4500);
+    if (m_traffic) return;
+    auto req = m_engine->controllerRequest("/traffic");
+    req.setTransferTimeout(4000);
+    auto *stream = m_traffic = m_engine->m_api.get(req);
+    stream->setReadBufferSize(8192);
+    connect(stream, &QNetworkReply::readyRead, this, [this, stream] {
+        while (stream->canReadLine()) {
+            const auto totals = parse(stream->readLine()).toObject();
+            if (!totals["upTotal"].isDouble() || !totals["downTotal"].isDouble()) {
+                stream->abort();
+                return;
+            }
+            const QJsonObject compact{{"connections", QJsonValue::Null},
+                {"uploadTotal", totals["upTotal"]}, {"downloadTotal", totals["downTotal"]}};
+            for (const auto &reader : std::exchange(m_trafficReaders, {}))
+                reader(compact, {});
+        }
+        if (stream->bytesAvailable() >= stream->readBufferSize()) stream->abort();
+    });
+    connect(stream, &QNetworkReply::finished, this, [this, stream] {
+        stream->deleteLater();
+        m_traffic = nullptr;
+        m_trafficIdle.stop();
+        for (const auto &reader : std::exchange(m_trafficReaders, {}))
+            reader({}, "无法读取实时流量。");
+    });
+}
+
 void EngineBridge::complete(quint64 id, const QJsonValue &value, const QString &error)
 {
     if (auto reply = m_pending.take(id)) {
@@ -184,10 +223,36 @@ void EngineBridge::measure(const QString &name, Reply reply)
     request("GET", path, std::move(reply), {}, true);
 }
 
+// Query only the groups on the selected path. A provider's leaf may not
+// have an entry of its own in Mihomo's /proxies map.
+void EngineBridge::currentNode(const QString &name, QSet<QString> seen, Reply reply)
+{
+    if (!m_engine->running() || name.isEmpty() || name == "PASS" || name == "PASS-RULE" ||
+        name == "COMPATIBLE" || seen.contains(name))
+        return reply(QJsonObject{}, {});
+    if (!m_profiles->isGroup(name))
+        return reply(QJsonObject{{"name", name}}, {});
+    if (!validName(name))
+        return reply(QJsonObject{}, {});
+    seen.insert(name);
+    request("GET", "/proxies/" + QUrl::toPercentEncoding(name),
+            [this, seen = std::move(seen), reply = std::move(reply)](QJsonValue group, QString error) mutable {
+        if (!error.isEmpty()) return reply({}, error);
+        if (group["type"].toString().compare("LoadBalance", Qt::CaseInsensitive) == 0)
+            return reply(QJsonObject{{"balanced", true}}, {});
+        currentNode(group["now"].toString(), std::move(seen), std::move(reply));
+    });
+}
+
 bool EngineBridge::dispatch(const QString &action, const QJsonObject &args, Reply reply)
 {
     if (action == "status") {
         reply(status(), {});
+    } else if (action == "currentNode") {
+        const auto mode = m_engine->mode();
+        const auto target = mode == "direct" ? QStringLiteral("DIRECT") :
+                            mode == "global" ? QStringLiteral("GLOBAL") : m_profiles->ruleTarget();
+        currentNode(target, {}, std::move(reply));
     } else if (action == "installTunService" || action == "removeTunService") {
         if (m_engine->running() || m_engine->busy() || m_engine->testing()) {
             reply({}, "请先断开代理，再管理 TUN 服务。");
@@ -248,7 +313,9 @@ bool EngineBridge::dispatch(const QString &action, const QJsonObject &args, Repl
             reply({}, error);
         }
     } else if (action == "proxies" || action == "rules" || action == "connections") {
-        if (m_engine->running()) {
+        if (m_engine->running() && action == "connections" && args["totalsOnly"].toBool()) {
+            readTotals(std::move(reply));
+        } else if (m_engine->running()) {
             request("GET", "/" + action.toLatin1(), std::move(reply));
         } else if (action == "proxies") {
             reply(QJsonObject{{"proxies", QJsonObject{}}}, {});

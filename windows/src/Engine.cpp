@@ -222,12 +222,18 @@ void Engine::launch(const QString &home)
     m_core->start(executable(), {"-d", home, "-f", m_runtime->path});
 }
 
-void Engine::request(const QByteArray &method, const QByteArray &path, Response callback,
-                     const QJsonObject &body, bool probe)
+QNetworkRequest Engine::controllerRequest(const QByteArray &path) const
 {
     QNetworkRequest req(QUrl::fromEncoded("http://127.0.0.1:" + QByteArray::number(m_controllerPort) + path));
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     req.setRawHeader("Authorization", "Bearer " + m_secret.toLatin1());
+    return req;
+}
+
+void Engine::request(const QByteArray &method, const QByteArray &path, Response callback,
+                     const QJsonObject &body, bool probe)
+{
+    auto req = controllerRequest(path);
     req.setTransferTimeout(probe ? 8500 : 4000);
     if (probe) {
         QHttp1Configuration limits;

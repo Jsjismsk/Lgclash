@@ -1,3 +1,4 @@
+import { requestSceneFrame, cancelSceneFrame } from "./sceneFrames";
 import { useEffect, useRef } from "react";
 import { renderRatio } from "../components/backgrounds/renderRatio";
 
@@ -96,13 +97,13 @@ export default function CanvasScene({ name, colors, dpr }: {
     const render = (now: number) => {
       ctx.clearRect(0, 0, width, height);
       draw(ctx, width, height, now / 1000, touch, colors);
-      frame = requestAnimationFrame(render);
+      frame = requestSceneFrame(render);
     };
     const visibility = new IntersectionObserver(([entry]) => {
       if (entry.isIntersecting) {
-        if (!frame) frame = requestAnimationFrame(render);
+        if (!frame) frame = requestSceneFrame(render);
       } else {
-        cancelAnimationFrame(frame);
+        cancelSceneFrame(frame);
         frame = 0;
       }
     });
@@ -114,7 +115,7 @@ export default function CanvasScene({ name, colors, dpr }: {
     sizeCanvas();
     render(performance.now());
     return () => {
-      cancelAnimationFrame(frame);
+      cancelSceneFrame(frame);
       visibility.disconnect();
       resize.disconnect();
       window.removeEventListener("pointerdown", press);

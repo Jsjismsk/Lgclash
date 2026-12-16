@@ -44,6 +44,7 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
 
     private companion object {
         val appWorker = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val iconWorkers = java.util.concurrent.Executors.newFixedThreadPool(4)
     }
 
     private fun appQuery(invoke: Invoke, query: () -> JSObject) {
@@ -59,6 +60,19 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     @Command
     fun appIcons(invoke: Invoke) = appQuery(invoke) {
         AppDirectory.appIcons(app, invoke.getArgs().getJSONArray("packages"))
+    }
+
+    // Keep slow image hosts off both the UI thread and the VPN control queue.
+    @Command
+    fun groupIcon(invoke: Invoke) {
+        val url = invoke.getArgs().getString("url")
+        iconWorkers.execute {
+            try {
+                invoke.resolve(JSObject().put("data", Mobilecore.downloadGroupIcon(url)))
+            } catch (_: Exception) {
+                invoke.reject("无法加载策略组图标。")
+            }
+        }
     }
 
     @Command
@@ -329,7 +343,7 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
         val args = invoke.getArgs()
         val mode = args.getString("mode")
         changeMode(mode)
-        invoke.resolve(if (args.optBoolean("compact")) JSObject().put("mode", mode) else status())
+        invoke.resolve(if (args.optBoolean("compact")) stats() else status())
     }
 
     @Command

@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
+import { TrafficProbe } from "../../../src/components/TrafficProbe"
+import "../../../src/components/dashboardLayout.css"
+import { CurrentNodeLabel } from "../../../src/components/CurrentNodeLabel"
+import { nodeLabel, sameNode } from "../../../src/currentNode"
+import { useRuntimeResource } from "@/views/useRuntimeResource"
 import {
   Activity, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, AudioLines, Clock3,
-  FileText, GitBranch, Globe2, Power, Server, Shield, Unplug,
+  GitBranch, Globe2, Power, Server, Shield, Unplug, Waypoints,
 } from "lucide-react"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { AnimatedTitle } from "@/effects/library/text-micro"
@@ -12,7 +17,6 @@ import FadeContent from "@/effects/library/dashboard/upstream/FadeContent"
 import Magnet from "@/effects/library/dashboard/upstream/Magnet"
 import LatticeLoader from "@/effects/backgrounds/LatticeLoader"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
-import { useVisualEffects } from "@/effects/library/preferences"
 import { Illustration } from "@/effects/illustrations/Illustration"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -23,7 +27,7 @@ import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
-import { isDesktop, type Mode, type Profile, type RuntimeStatus } from "@/runtime"
+import { isDesktop, runtime, type Mode, type Profile, type RuntimeStatus } from "@/runtime"
 import { useConnections } from "@/views/ConnectionsProvider"
 import { appendTrafficSample, emptySample, sampleCount, type Sample } from "@/traffic"
 
@@ -52,6 +56,7 @@ function useTraffic() {
   return samples
 }
 
+const numberFormats = new Map<string, Intl.NumberFormat>()
 function formatBytes(bytes: number, rate = false, language = "zh-CN") {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"]
   let unit = 0
@@ -61,7 +66,13 @@ function formatBytes(bytes: number, rate = false, language = "zh-CN") {
     unit++
   }
   const decimals = unit ? (value >= 10 ? 1 : 2) : 0
-  const text = new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)
+  const key = language + decimals
+  let format = numberFormats.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+    numberFormats.set(key, format)
+  }
+  const text = format.format(value)
   return { value, decimals, text, unit: units[unit] + (rate ? "/s" : "") }
 }
 
@@ -130,6 +141,13 @@ function TrafficChart({ samples, running }: { samples: Sample[]; running: boolea
         })}
       </svg>
       {samples.length > 1 && <span className="traffic-chart-scale">{peak.text} {peak.unit}</span>}
+      {samples.length > 1 && <TrafficProbe samples={samples} count={sampleCount} ceiling={ceiling}
+        label={t("查看历史速率", "Inspect recent rates")}
+        secondsAgo={n => n ? t(n + " 秒前", n + " s ago") : t("当前", "Now")}
+        rate={value => {
+          const speed = formatBytes(value, true, language)
+          return speed.text + " " + speed.unit
+        }} />}
       {samples.length < 2 && (
         <span className="traffic-empty">
           {running
@@ -227,15 +245,32 @@ interface DashboardProps {
   onToggle: (button: Element | null, route?: "system" | "tun" | "local") => void
   onMode: (mode: Mode) => void
   onProfiles: () => void
+  onProxies: () => void
+}
+
+function DashboardNode({ status, profile, mode, pending }: Pick<DashboardProps, "status" | "profile" | "mode" | "pending">) {
+  const { t } = useI18n()
+  const current = status.mode ?? mode
+  const enabled = !!profile && status.running && current !== "direct" && pending !== "stop"
+  const read = runtime.currentNode
+  const scope = JSON.stringify([profile?.id, profile?.updatedAt, status.startedAt, current])
+  const { data, loading, error } = useRuntimeResource(read, enabled, 3000, scope, sameNode)
+  const text = !profile ? t("未选择配置", "No profile selected")
+    : pending === "start" ? t("正在连接", "Connecting")
+    : pending === "stop" ? t("正在断开", "Disconnecting")
+    : !status.running ? t("未连接", "Disconnected")
+    : current === "direct" ? t("直连", "Direct")
+    : loading ? t("正在读取节点", "Loading node")
+    : error ? t("无法读取节点", "Node unavailable") : nodeLabel(data, t)
+  return <CurrentNodeLabel text={text} />
 }
 
 export function Dashboard({
   status, profile, mode, pending, ready, dark, colors, tun, onTunChange,
-  systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles, localOnlyConfirmed, choosingRoute, onChoosingRoute,
+  systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles, onProxies, localOnlyConfirmed, choosingRoute, onChoosingRoute,
 }: DashboardProps) {
   const { t } = useI18n()
   const reducedMotion = useReducedMotion()
-  const { liveGlass } = useVisualEffects()
   const { running, startedAt, platform } = status
   const connectButton = useRef<HTMLButtonElement>(null)
   const interim = pending === "start" || pending === "stop"
@@ -255,13 +290,13 @@ export function Dashboard({
     : t("当前配置已就绪，可以开始连接。", "The active profile is ready to connect.")
   const action = !profile && !running ? t("导入配置", "Import profile") : running ? t("断开连接", "Disconnect") : t("开始连接", "Connect")
 
-  const profileControl = (
-    <button type="button" className="profile-link" data-glass-host="" onClick={onProfiles}>
-      <GlassLayer material="clear" tint={0.18} blur={12} live={liveGlass} />
-      <span className="profile-icon"><FileText size={16} aria-hidden="true" /></span>
+  const nodeControl = (
+    <button type="button" className="profile-link" data-glass-host="" onClick={profile ? onProxies : onProfiles}>
+      <GlassLayer material="clear" tint={0.18} blur={12} />
+      <span className="profile-icon"><Waypoints size={16} aria-hidden="true" /></span>
       <span className="profile-link-text">
-        <span>{t("当前配置", "Active profile")}</span>
-        <strong>{profile?.name ?? t("未选择配置", "No profile selected")}</strong>
+        <span>{t("当前节点", "Current node")}</span>
+        <DashboardNode status={status} profile={profile} mode={mode} pending={pending} />
       </span>
       <ArrowRight size={16} className="profile-arrow" aria-hidden="true" />
     </button>
@@ -356,37 +391,37 @@ export function Dashboard({
               </FadeContent>
             )}
           </div>
-          {profileControl}
+          {nodeControl}
         </DashboardPanel>
       </div>
     </div>
   )
 }
 
-// Keep the SVG and its rolling window alive across routes. Animated counters
-// and the rest of the dashboard only run while the overview is visible.
+// Preserve samples across routes without updating a hidden graph or counters.
 export function DashboardTraffic({ running, visible }: { running: boolean; visible: boolean }) {
   const { t } = useI18n()
   const samples = useTraffic()
+  if (!visible) return null
   const latest = samples.at(-1) ?? emptySample
   const sessionBytes = latest.downloaded + latest.uploaded
   const downloadShare = sessionBytes > 0 ? Math.round(latest.downloaded / sessionBytes * 100) : undefined
   return (
-    <div className="content-inner mt-[18px] max-[650px]:mt-4" hidden={!visible}>
+    <div className="content-inner traffic-section mt-[18px] max-[650px]:mt-4">
       <section className="dashboard-traffic" aria-labelledby="traffic-heading">
         <header className="panel-heading">
           <div className="panel-title"><Activity size={18} aria-hidden="true" /><h2 id="traffic-heading">{t("实时流量", "Live traffic")}</h2></div>
           <span className="traffic-legend" aria-label={t("下载与上传图例", "Download and upload legend")}><i /> {t("下载", "Download")} <i /> {t("上传", "Upload")}</span>
         </header>
         <div className="dashboard-traffic-body">
-          {visible && <div className="traffic-metrics">
+          <div className="traffic-metrics">
             <TiltSurface>
               <TrafficMetric down speed={latest.down} total={latest.downloaded} share={downloadShare} />
             </TiltSurface>
             <TiltSurface>
               <TrafficMetric speed={latest.up} total={latest.uploaded} share={downloadShare === undefined ? undefined : 100 - downloadShare} />
             </TiltSurface>
-          </div>}
+          </div>
           <TrafficChart samples={samples} running={running} />
         </div>
       </section>

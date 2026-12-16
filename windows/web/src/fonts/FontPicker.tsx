@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useI18n } from "@/i18n"
-import { useVisualEffects } from "@/effects/library/preferences"
 import { fontGroups, fontStack, normalizeFont, type AppFont } from "./index"
 
 export function FontPicker({ value, onChange, disabled }: {
@@ -14,7 +13,6 @@ export function FontPicker({ value, onChange, disabled }: {
   disabled: boolean
 }) {
   const { t } = useI18n()
-  const { liveGlass } = useVisualEffects()
   const id = useId()
   const [preview, setPreview] = useState<AppFont>()
 
@@ -42,7 +40,7 @@ export function FontPicker({ value, onChange, disabled }: {
             <Select value={value} disabled={disabled} onValueChange={(next) => onChange(normalizeFont(next))}
               onOpenChange={(opened) => { if (!opened) setPreview(undefined) }}>
               <SelectTrigger id={id} data-font-picker="" data-glass-host="">
-                <GlassLayer material="clear" tint={0.22} blur={12} live={liveGlass} swell={false} pull={false} />
+                <GlassLayer material="clear" tint={0.22} blur={12} swell={false} pull={false} />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent position="popper" align="end" className="max-h-80">

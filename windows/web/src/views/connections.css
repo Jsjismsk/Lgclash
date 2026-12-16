@@ -1,0 +1,218 @@
+.content-inner:has(> .connections-view) { max-width: 1760px; }
+
+.connections-view .apple-connection-summary > :first-child { --traffic-color: var(--download); }
+.connections-view .apple-connection-summary > :last-child { --traffic-color: var(--upload); }
+.connections-view .apple-connection-summary :is(dt svg, .apple-connection-speed) { color: var(--traffic-color); }
+.connections-view .apple-connection-speed {
+  width: fit-content;
+  border-radius: 100px;
+  padding: 3px 8px;
+  background: color-mix(in srgb, var(--traffic-color) 10%, transparent);
+}
+
+.connections-pane {
+  min-width: 0;
+  --card-spacing: 16px;
+  gap: 12px;
+}
+.connections-heading,
+.connection-table-controls,
+.connections-pager {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.connections-heading {
+  column-gap: 18px;
+  flex-wrap: wrap;
+  padding-inline: 20px;
+}
+.connection-table-controls { margin-inline-start: auto; }
+.connection-table-controls .apple-glass-button { min-height: 34px; }
+.connection-pause[aria-pressed="true"] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 12%, var(--glass-control, var(--muted)));
+}
+.connection-pause-note {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-inline: 20px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.connection-pause-note svg { flex: none; width: 14px; height: 14px; color: var(--primary); }
+/* A dense, moving table should not show through the dialog's labels as the
+   glass fades. At full transparency the app already frosts every dialog. */
+:root:not([data-glass-transparent]) .connections-dialog::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--glass-pigment) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.connection-column-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  gap: 2px 24px;
+  padding: 6px;
+}
+.connection-column-options > div {
+  justify-content: space-between;
+  min-height: 40px;
+  gap: 6px;
+  /* Ignore the switch canvas's transparent margins when measuring overflow. */
+  overflow: clip;
+  padding-inline-end: 6px;
+  margin-inline-end: -6px;
+}
+@media (height < 480px) {
+  .connection-column-options > div { min-height: 34px; }
+}
+.connection-column-options label span { color: inherit; }
+.connections-dialog .apple-glass-button { min-height: 46px; }
+.connection-storage-error { font-size: 13px; color: var(--destructive); }
+.connections-pager { font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.connections-pager .apple-glass-icon { width: 32px; height: 32px; padding: 0; }
+.connections-content { min-width: 0; padding-inline: 10px; }
+
+/* Scroll inside the panel so the header and disconnect buttons stay reachable. */
+.connections-scroll {
+  --target-shrink: clamp(0px, 152px - 34cqi, 36px);
+  overflow: auto;
+  max-height: max(240px, calc(100dvh - 410px));
+  overscroll-behavior-inline: contain;
+  border-radius: 14px;
+  scrollbar-width: thin;
+}
+.connections-scroll:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.connections-pane:has(.connection-pause-note) .connections-scroll { max-height: max(240px, calc(100dvh - 444px)); }
+.connections-table {
+  --cell-inset: clamp(4px, calc(4cqi - 36px), 8px);
+  --table-head: color-mix(in srgb, var(--background) 92%, var(--primary));
+  --table-edge: color-mix(in srgb, var(--background) 97%, var(--primary));
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.connections-table col.connection-action { width: 48px; }
+
+.connections-table :is(th, td) {
+  height: 44px;
+  padding: 4px var(--cell-inset);
+  border-bottom: 1px solid var(--glass-hairline, var(--border));
+  vertical-align: middle;
+}
+.connections-table tr > :last-child:not([colspan]) { text-align: center; padding-inline: 4px; }
+.connections-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 38px;
+  background: var(--table-head);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+.connections-table thead th:first-child { padding-inline-start: calc(20px + var(--cell-inset)); }
+.connections-table thead th button {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  min-height: 30px;
+  max-width: 100%;
+  border-radius: 5px;
+}
+.connections-table th button:focus-visible { outline-offset: 0; }
+.connections-table th button:hover,
+.connections-table th[aria-sort] { color: var(--primary); }
+.connections-table thead th svg { width: 13px; height: 13px; flex: none; }
+
+.connection-entry:hover,
+.connection-entry:focus-within,
+.connection-entry[data-open] { background: var(--glass-control, var(--muted)); }
+.connection-entry th { font-weight: 600; }
+.connection-entry td:not(:last-child),
+.connection-disclosure span { overflow: hidden; text-overflow: ellipsis; }
+.connection-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 34px;
+  text-align: left;
+  border-radius: 6px;
+}
+.connection-disclosure svg { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
+.connection-disclosure[aria-expanded="true"] svg { transform: rotate(90deg); }
+.connection-protocol { text-align: center; }
+.connection-numeric { text-align: right; font-weight: 500; }
+.connection-time, .connection-rule { font-size: 12px; color: var(--muted-foreground); }
+.connection-unit { font-size: 0.85em; font-weight: 500; }
+.connection-downloadRate, .connection-uploadRate, .connection-total { font-weight: 650; }
+.connection-downloadRate { color: var(--download); }
+.connection-uploadRate { color: var(--upload); }
+.connection-numeric[data-inactive] { color: var(--muted-foreground); font-weight: 500; }
+.connection-ended { display: inline-flex; vertical-align: middle; color: var(--muted-foreground); }
+.connection-ended svg { width: 16px; height: 16px; }
+.connection-entry [data-slot="badge"] { padding-inline: 6px; font-size: 11px; }
+.connection-entry .apple-row-action { width: 30px; height: 30px; }
+.connection-entry .apple-row-action:hover { color: var(--destructive); }
+
+.connection-detail dl {
+  position: sticky;
+  left: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  width: min(100%, calc(100cqi - 48px));
+  gap: 6px 16px;
+  padding: 10px 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.connection-detail dt { color: var(--muted-foreground); }
+.connection-detail dd { margin: 0; }
+
+/* Use the window width for data before falling back to horizontal scrolling. */
+@container apple-view (width < 960px) {
+  .connections-scroll { scroll-padding-inline: calc(156px - var(--target-shrink)) 52px; }
+  .connections-table tr:not(.connection-detail) > :is(:first-child, :last-child) {
+    position: sticky;
+    z-index: 1;
+    background: var(--table-edge);
+  }
+  .connections-table tr:not(.connection-detail) > :first-child {
+    left: 0;
+    box-shadow: 5px 0 6px -5px var(--border);
+  }
+  .connections-table tr:not(.connection-detail) > :last-child {
+    right: 0;
+    box-shadow: -5px 0 6px -5px var(--border);
+  }
+  .connections-table thead tr:not(.connection-detail) > :is(:first-child, :last-child) {
+    z-index: 3;
+    background: var(--table-head);
+  }
+}
+@container apple-view (width < 540px) {
+  .connections-heading, .connection-pause-note { padding-inline: 12px; }
+  .connections-heading { justify-content: space-between; gap: 10px; }
+  .connection-table-controls { width: 100%; }
+  .connection-table-controls > button { flex: 1; }
+  .connections-content { padding-inline: 4px; }
+  .connections-scroll { max-height: 55dvh; }
+}

@@ -151,8 +151,20 @@ func TestMihomoProcessForwarding(t *testing.T) {
 		}
 	}
 	api("GET", "/version", "", false, 401)
+	api("GET", "/current-node", "", false, 401)
+	if got := strings.TrimSpace(string(api("GET", "/current-node?mode=rule", "", true, 200))); got != `{"name":"working"}` {
+		t.Fatalf("unexpected compact dashboard response: %s", got)
+	}
+	if got := strings.TrimSpace(string(api("GET", "/current-node?mode=direct", "", true, 200))); got != `{"name":"DIRECT"}` {
+		t.Fatalf("unexpected direct-mode response: %s", got)
+	}
 	api("GET", "/rules", "", true, 200)
 	api("GET", "/connections", "", true, 200)
+	summary := api("GET", "/connections?totalsOnly=true", "", true, 200)
+	if len(summary) > 128 || !bytes.Contains(summary, []byte(`"connections":null`)) ||
+		!bytes.Contains(summary, []byte(`"downloadTotal":`)) || !bytes.Contains(summary, []byte(`"uploadTotal":`)) {
+		t.Fatalf("unexpected traffic summary: %s", summary)
+	}
 	check("relay")
 	api("PUT", "/failover", `{"group":"PROXY"}`, false, 401)
 	api("PUT", "/failover", `{"group":"removed-group"}`, true, 400)

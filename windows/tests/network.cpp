@@ -2,6 +2,7 @@
 #include "EngineBridge.h"
 #include "Profiles.h"
 
+#include <QJsonDocument>
 #include <QNetworkProxy>
 #include <QSettings>
 #include <QStandardPaths>
@@ -83,8 +84,10 @@ private slots:
             "proxies:\n"
             "  - {name: LOCAL, type: http, server: 127.0.0.1, port: %1}\n"
             "proxy-groups:\n"
+            "  - {name: GlobalDefault, type: select, proxies: [LOCAL]}\n"
             "  - {name: ROUTE, type: select, proxies: [REJECT, DIRECT, LOCAL]}\n"
-            "rules: [\"MATCH,ROUTE\"]\n").arg(fakeProxy.serverPort());
+            "  - {name: Hidden, type: select, hidden: true, proxies: [ROUTE]}\n"
+            "rules: [\"DOMAIN,example.invalid,DIRECT\", \"MATCH,Hidden\"]\n").arg(fakeProxy.serverPort());
         const QString uuid = QUuid::createUuid().toString(QUuid::WithoutBraces);
         const QJsonObject saved{{"id", uuid}, {"content", profile}, {"name", "Loopback"}};
         const QJsonObject start{{"profileId", uuid}, {"config", profile}, {"mode", "rule"},
@@ -93,6 +96,7 @@ private slots:
         QVERIFY2(profiles.saveData({{"profiles", QJsonArray{saved}}, {"activeId", uuid},
                                     {"preferences", QJsonObject{}}}, &error), qPrintable(error));
         QCOMPARE(call(bridge, "status").value["platform"].toString(), "windows");
+        QVERIFY(call(bridge, "currentNode").value.toObject().isEmpty());
         QVERIFY(!bridge.dispatch("unknown", {}, {}));
 
         // An occupied port must fail without modifying any network setting.
@@ -129,11 +133,16 @@ private slots:
         QVERIFY(!call(bridge, "testProxy", local).error.isEmpty());
         QVERIFY(call(bridge, "setMode", {{"mode", "global"}}).error.isEmpty());
         QCOMPARE(call(bridge, "status").value["mode"].toString(), "global");
+        QCOMPARE(call(bridge, "currentNode").value.toObject(), QJsonObject({{"name", "LOCAL"}}));
+        QVERIFY(call(bridge, "setMode", {{"mode", "direct"}}).error.isEmpty());
+        QCOMPARE(call(bridge, "currentNode").value["name"].toString(), "DIRECT");
         QVERIFY(call(bridge, "setMode", {{"mode", "rule"}}).error.isEmpty());
         QVERIFY(call(bridge, "selectProxy", {{"group", "ROUTE"}, {"name", "REJECT"}}).error.isEmpty());
         QCOMPARE(selected(bridge), "REJECT");
+        QCOMPARE(call(bridge, "currentNode").value.toObject(), QJsonObject({{"name", "REJECT"}}));
         QVERIFY(call(bridge, "selectProxy", {{"group", "ROUTE"}, {"name", "DIRECT"}}).error.isEmpty());
         QCOMPARE(selected(bridge), "DIRECT");
+        QCOMPARE(call(bridge, "currentNode").value.toObject(), QJsonObject({{"name", "DIRECT"}}));
         QVERIFY(!call(bridge, "rules").value["rules"].toArray().isEmpty());
         const auto entries = call(bridge, "logs").value.toArray();
         QVERIFY(!entries.isEmpty());
@@ -160,6 +169,13 @@ private slots:
         QVERIFY(!stats["connections"].toArray().isEmpty());
         QVERIFY(stats["uploadTotal"].toDouble() >= probe.size());
         QVERIFY(stats["downloadTotal"].toDouble() >= probe.size());
+        const auto summary = call(bridge, "connections", {{"totalsOnly", true}});
+        QVERIFY2(summary.error.isEmpty(), qPrintable(summary.error));
+        QCOMPARE(summary.calls, 1);
+        QVERIFY(summary.value["connections"].isNull());
+        QVERIFY(summary.value["uploadTotal"].toDouble() >= probe.size());
+        QVERIFY(summary.value["downloadTotal"].toDouble() >= probe.size());
+        QVERIFY(QJsonDocument(summary.value.toObject()).toJson(QJsonDocument::Compact).size() < 128);
         const auto id = stats["connections"][0]["id"].toString();
         QVERIFY(!id.isEmpty());
         QVERIFY(call(bridge, "closeConnection", {{"id", id}}).error.isEmpty());
@@ -211,6 +227,41 @@ private slots:
         QCoreApplication::processEvents();
         QVERIFY(!engine.running() && !engine.busy());
         QVERIFY(mixed.listen(QHostAddress::LocalHost, port));
+    }
+
+    void compactDashboard()
+    {
+        Profiles profiles;
+        Engine engine(&profiles);
+        EngineBridge bridge(&engine, &profiles);
+        QTcpServer freePort;
+        freePort.setProxy(QNetworkProxy::NoProxy);
+        QVERIFY(freePort.listen(QHostAddress::LocalHost, 0));
+        const auto port = freePort.serverPort();
+        freePort.close();
+        QString profile = "proxies:\n";
+        for (int i = 0; i < 1500; ++i) {
+            profile += QString("  - {name: Node-%1, type: socks5, server: 127.0.0.1, port: 1080}\n").arg(i);
+        }
+        profile += "proxy-groups:\n"
+                   "  - {name: Inner, type: select, include-all-proxies: true}\n"
+                   "  - {name: Outer, type: select, proxies: [Inner]}\n"
+                   "rules: [\"MATCH,Outer\"]\n";
+        const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        const QJsonObject args{{"profileId", id}, {"config", profile}, {"mode", "rule"},
+                               {"mixedPort", port}, {"systemProxy", false}, {"tun", false}};
+        auto connected = call(bridge, "start", args);
+        QVERIFY2(connected.error.isEmpty(), qPrintable(connected.error));
+        QVERIFY(call(bridge, "selectProxy", {{"group", "Inner"}, {"name", "Node-1499"}}).error.isEmpty());
+        const auto compact = call(bridge, "currentNode").value.toObject();
+        QCOMPARE(compact, QJsonObject({{"name", "Node-1499"}}));
+        const auto full = call(bridge, "proxies").value.toObject();
+        const auto fullBytes = QJsonDocument(full).toJson(QJsonDocument::Compact).size();
+        const auto compactBytes = QJsonDocument(compact).toJson(QJsonDocument::Compact).size();
+        qInfo() << "1,500-node payload bytes, catalog and dashboard:" << fullBytes << compactBytes;
+        QVERIFY(fullBytes > 1000 * compactBytes);
+        QVERIFY(call(bridge, "stop").error.isEmpty());
+        QVERIFY(call(bridge, "currentNode").value.toObject().isEmpty());
     }
 
     void cleanupTestCase()

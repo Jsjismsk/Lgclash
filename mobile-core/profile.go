@@ -23,6 +23,7 @@ type parsedProfile struct {
 	*config.Config
 	groupOrder     []string
 	implicitGlobal bool
+	defaultTarget  string
 }
 
 func parseProfile(text, home string) (*parsedProfile, error) {
@@ -53,7 +54,7 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 	}
 	// ParseRawConfig sorts groups by dependencies in place. Save the user's
 	// order first and append GLOBAL only when the profile didn't define it.
-	cfg = &parsedProfile{implicitGlobal: true}
+	cfg = &parsedProfile{implicitGlobal: true, defaultTarget: DashboardTarget(raw.Rule, raw.ProxyGroup)}
 	for _, group := range raw.ProxyGroup {
 		name, _ := group["name"].(string)
 		cfg.groupOrder = append(cfg.groupOrder, name)

@@ -252,7 +252,7 @@ func run(home, assets string, port int, mode string, parent int, input []byte, t
 	for group, name := range plan.picks {
 		selectProxy(group, name)
 	}
-	controller, closeController, err := startController(secret, selectors)
+	controller, closeController, err := startController(secret, selectors, routes)
 	if err != nil {
 		return err
 	}

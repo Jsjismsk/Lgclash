@@ -17,6 +17,8 @@ public:
     bool activate(const QString &id, const QString &config, QString *error);
     QString currentId() const { return active; }
     QByteArray currentYaml() const { return yaml; }
+    QString ruleTarget() const { return preview.ruleTarget; }
+    bool isGroup(const QString &name) const { return preview.groupNames.contains(name); }
     QVariantMap selections() const;
     bool selectNode(const QString &group, const QString &node);
     bool runtimeActive() const { return locked; }

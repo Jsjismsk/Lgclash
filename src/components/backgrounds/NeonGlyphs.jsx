@@ -8,7 +8,7 @@ const MAX_COLORS = 8;
 const MAX_CLICKS = 4;
 const MAX_STEPS = 56;
 const MAX_RENDER_DIM = 2400;
-const BLOOM_LEVELS = 6;
+const BLOOM_LEVELS = 4;
 const INTRO_SECONDS = 2.4;
 const CLICK_SECONDS = 1.6;
 const ATLAS_CELL = 64;
@@ -996,8 +996,12 @@ const NeonGlyphs = ({
     canvas.addEventListener('webglcontextrestored', onRestored);
     resize();
     wake();
+    let lastDpr = settingsRef.current.dpr;
     wakeRef.current = () => {
-      if (!raf) render(0);
+      if (settingsRef.current.dpr !== lastDpr) {
+        lastDpr = settingsRef.current.dpr;
+        resize();
+      } else if (!raf) render(0);
       wake();
     };
 

@@ -2,6 +2,7 @@
 
 #include <QVariant>
 #include <QJsonObject>
+#include <QSet>
 
 // Plain data only. Parsing and validation run on worker threads without GUI state.
 namespace ProfileConfig {
@@ -15,7 +16,8 @@ struct TunOptions {
 };
 
 struct Preview {
-    QStringList rules;
+    QSet<QString> groupNames{"GLOBAL"};
+    QString ruleTarget;
     int nodeCount = 0;
     int groupCount = 0;
     QString defaultGlobal;

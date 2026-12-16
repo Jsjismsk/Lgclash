@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"runtime"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -275,15 +273,6 @@ type group struct {
 	Implicit   bool              `json:"implicit,omitempty"`
 	Icon       string            `json:"icon,omitempty"`
 	Types      map[string]string `json:"types,omitempty"`
-}
-
-func groupIcon(value string) string {
-	value = strings.TrimSpace(value)
-	u, err := url.Parse(value)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Contains(value, "\\") {
-		return ""
-	}
-	return u.String()
 }
 
 func (cfg *parsedProfile) groupsJSON() string {

@@ -2,6 +2,7 @@
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BadgeCheck, Fingerprint } from 'lucide-react';
+import { isWindowResizing, subscribeWindowSizing } from '../../windowSizing';
 
 import './ReflectiveCard.css';
 
@@ -771,6 +772,8 @@ const ReflectiveCard = ({
       mix: 0
     });
     const sources = { video: makeSource(videoElement), cam: makeSource(camElement) };
+    const media = [sources.video, sources.cam];
+    const axes = [x, y];
     let presence = 1;
     let presenceStart = 0;
     let slowUntil = 0;
@@ -780,12 +783,18 @@ const ReflectiveCard = ({
     let visible = true;
     let pageVisible = document.visibilityState !== 'hidden';
     let lost = false;
-    let envKey = '';
+    let envBlur = -1;
+    let envRoughness = -1;
     let envFresh = false;
+    let previousX = NaN, previousY = NaN, previousPresence = NaN;
 
     const write = () => {
       const { enableTilt: tiltOn, tiltStrength: strength } = settingsRef.current;
       const angle = tiltOn && !reduced ? strength : 0;
+      if (previousX === x.p * angle && previousY === y.p * angle && previousPresence === presence) return;
+      previousX = x.p * angle;
+      previousY = y.p * angle;
+      previousPresence = presence;
       const style = root.style;
       style.setProperty('--rc-rotate-x', `${(y.p * angle).toFixed(3)}deg`);
       style.setProperty('--rc-rotate-y', `${(-x.p * angle).toFixed(3)}deg`);
@@ -836,7 +845,7 @@ const ReflectiveCard = ({
     const applyResize = () => {
       size.width = body.offsetWidth;
       size.height = body.offsetHeight;
-      size.scale = Math.min(window.devicePixelRatio || 1, 2);
+      size.scale = Math.min(window.devicePixelRatio || 1, 1.5, Math.sqrt(480000 / Math.max(1, size.width * size.height)));
       const w = Math.max(1, Math.round(size.width * size.scale));
       const h = Math.max(1, Math.round(size.height * size.scale));
       if (canvas.width !== w || canvas.height !== h) {
@@ -853,6 +862,7 @@ const ReflectiveCard = ({
 
     const frame = (now: number) => {
       raf = 0;
+      if (isWindowResizing()) return;
       if (resizePending) {
         resizePending = false;
         applyResize();
@@ -866,7 +876,7 @@ const ReflectiveCard = ({
       const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
       const h = dt / steps;
       for (let i = 0; i < steps; i++) {
-        for (const axis of [x, y]) {
+        for (const axis of axes) {
           axis.v += (stiffness * (axis.target - axis.p) - damping * axis.v) * h;
           axis.p += axis.v * h;
         }
@@ -895,15 +905,17 @@ const ReflectiveCard = ({
       if (renderer) {
         if (sources.cam.mix < 1 && refresh('video', sources.video)) envFresh = true;
         if (refresh('cam', sources.cam)) envFresh = true;
-        for (const source of [sources.video, sources.cam]) {
-          if (source.src && !source.failed && !source.element.paused) playing = true;
+        for (const source of media) {
+          // Chromium notifies us when a new frame is decoded. Avoid replaying
+          // the same texture upload, mipmaps and blur at monitor refresh rate.
+          if (!source.element.requestVideoFrameCallback && source.src && !source.failed && !source.element.paused) playing = true;
           if (fade(source, dt)) envFresh = true;
           if (source.mix > 0 && source.mix < 1) playing = true;
         }
         const s = settingsRef.current;
-        const key = `${s.blurStrength}|${s.roughness}|${size.width}|${size.height}|${size.scale}`;
-        if (key !== envKey) {
-          envKey = key;
+        if (envBlur !== s.blurStrength || envRoughness !== s.roughness) {
+          envBlur = s.blurStrength;
+          envRoughness = s.roughness;
           envFresh = true;
         }
         if (envFresh && (sources.video.mix > 0 || sources.cam.mix > 0)) {
@@ -936,7 +948,7 @@ const ReflectiveCard = ({
     };
 
     const wake = () => {
-      if (raf || lost || !visible || !pageVisible) return;
+      if (raf || lost || !visible || !pageVisible || isWindowResizing()) return;
       last = performance.now();
       raf = requestAnimationFrame(frame);
     };
@@ -999,32 +1011,45 @@ const ReflectiveCard = ({
     canvas.addEventListener('webglcontextlost', onLost);
     canvas.addEventListener('webglcontextrestored', onRestored);
 
-    const resizeObserver = new ResizeObserver(() => {
-      resize();
-      wake();
-    });
+    const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(body);
+    const unsubscribe = subscribeWindowSizing(resize);
     resize();
 
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+    const syncPlayback = () => {
       if (!reduced) {
-        for (const element of [videoElement, camElement]) {
-          if (visible && (element.currentSrc || element.srcObject)) element.play().catch(() => {});
-          else if (!visible && element.currentSrc && !element.srcObject) element.pause();
+        for (const { element } of media) {
+          if (visible && pageVisible && (element.currentSrc || element.srcObject)) element.play().catch(() => {});
+          else if (!visible || !pageVisible) element.pause();
         }
       }
       wake();
+    };
+    const intersection = new IntersectionObserver(entries => {
+      visible = entries.some(entry => entry.isIntersecting);
+      syncPlayback();
     });
     intersection.observe(root);
 
     const onVisibility = () => {
       pageVisible = document.visibilityState !== 'hidden';
-      wake();
+      syncPlayback();
     };
     document.addEventListener('visibilitychange', onVisibility);
 
     const onMedia = () => wake();
+    const onDecoded = (element: HTMLVideoElement) => {
+      if (!element.requestVideoFrameCallback) return;
+      let handle = 0;
+      const next = () => {
+        wake();
+        handle = element.requestVideoFrameCallback(next);
+      };
+      handle = element.requestVideoFrameCallback(next);
+      return () => element.cancelVideoFrameCallback(handle);
+    };
+    const stopVideo = onDecoded(videoElement);
+    const stopCamera = onDecoded(camElement);
     const mediaEvents = ['loadeddata', 'playing', 'seeked', 'emptied', 'error'];
     for (const element of [videoElement, camElement]) {
       for (const type of mediaEvents) element.addEventListener(type, onMedia);
@@ -1046,6 +1071,9 @@ const ReflectiveCard = ({
     return () => {
       cancelAnimationFrame(raf);
       wakeRef.current = null;
+      stopVideo?.();
+      stopCamera?.();
+      unsubscribe();
       resizeObserver.disconnect();
       intersection.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
@@ -1076,7 +1104,7 @@ const ReflectiveCard = ({
       return;
     }
     video.src = videoSrc;
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
+    if (!document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) video.play().catch(() => {});
     wakeRef.current?.();
     return () => video.pause();
   }, [videoSrc, renderMaterial]);

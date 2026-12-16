@@ -97,7 +97,7 @@ function AnimatedInk({ text, effect, colors }: {
 
   if (effect === "shiny-text") {
     return <span ref={reference}>
-      {style ? <ShinyText text={text} color={style.color} shineColor={primary} shineWidth={44} speed={2.3} delay={0.8} /> : text}
+      {style ? <ShinyText text={text} color={style.color} shineColor={primary} shineWidth={44} speed={2.3} trigger="view" /> : text}
     </span>
   }
 
@@ -129,7 +129,7 @@ export function AnimatedTitle({ text, effect, colors = defaultColors }: {
     "gradient-text": <GradientText variant="flow" colors={titleColors} animationSpeed={7} scale={0.8}>{text}</GradientText>,
     "echo-text": <EchoText key={text} text={text} echoes={4} offset={18} fade={0.6} lag={0.14} duration={0.72}
       mode="entrance" direction="up" echoColors={[primary, secondary]} fontSize="inherit" fontWeight="inherit" color="currentColor" />,
-    "depth-text": <DepthText text={text} layers={6} depth={3.6} tilt={4} pointerTracking autoOrbit orbitSpeed={0.24}
+    "depth-text": <DepthText text={text} layers={6} depth={3.6} tilt={4} pointerTracking autoOrbit={false}
       faceColor="currentColor" depthColor={primary} fontSize="inherit" fontWeight="inherit" />,
     "glitch-text": <GlitchText mode="rgb" trigger="hover" intensity={0.45} offset={2} enableShadows shadowColors={[primary, secondary]}
       fontSize="inherit" fontWeight="inherit" color="currentColor">{text}</GlitchText>,

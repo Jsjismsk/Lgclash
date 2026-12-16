@@ -60,6 +60,7 @@ private:
     QJsonArray m_logs;
 
     using Response = std::function<void(bool, const QByteArray &)>;
+    QNetworkRequest controllerRequest(const QByteArray &path) const;
     void request(const QByteArray &method, const QByteArray &path, Response callback,
                  const QJsonObject &body = {}, bool probe = false);
     void begin(bool probeOnly);

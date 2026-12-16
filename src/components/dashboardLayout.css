@@ -1,0 +1,55 @@
+/* Keep the traffic graph in view on laptop displays. Text and interactive
+   elements retain their natural sizes and can wrap or scroll when needed. */
+@media (min-width: 766px) {
+  .content:has(.connection-hero) { padding-block: clamp(10px, 2vh, 22px) 16px; }
+  .content .content-inner:has(.dashboard) h1 { margin-bottom: clamp(5px, 1.5vh, 18px); }
+  .dashboard .connection-hero {
+    min-height: 0;
+    padding-inline: clamp(12px, 2.3vw, 36px);
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr);
+  }
+  .dashboard .hero-art { width: min(100%, clamp(168px, 30vh, 268px)); }
+  .dashboard .hero-content h2 { letter-spacing: -.045em; }
+  .dashboard .profile-link-text strong { font-size: 13px; line-height: 1.45; }
+  .dashboard .profile-icon {
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+  }
+  .dashboard .profile-link { gap: 11px; padding-inline: 9px 12px; }
+  .dashboard .profile-arrow { transition: translate .16s ease; }
+  .dashboard .profile-link:hover .profile-arrow { translate: 2px 0; }
+  .dashboard-traffic .traffic-graph {
+    border: 1px solid var(--glass-hairline);
+    background: color-mix(in srgb, var(--background) 55%, transparent);
+  }
+  .dashboard-traffic .traffic-metric { min-height: 92px; }
+  .dashboard-traffic .metric-total, .dashboard-traffic .traffic-legend { font-size: 11px; }
+}
+@media (min-width: 766px) and (max-height: 760px) {
+  .app-shell .app-header { min-height: 49px; }
+  .content .dashboard { gap: 12px; }
+  .dashboard .hero-content { padding-block: 6px 9px; }
+  .dashboard .hero-content h2 { font-size: clamp(32px, 5.6vh, 44px); margin-block: 5px; }
+  .dashboard .hero-action { margin-top: 12px; }
+  .dashboard .dashboard-panel > .panel-heading { min-height: 40px; padding-block: 9px 5px; }
+  .dashboard .panel-body { padding-block: 7px 11px; }
+  .workspace .traffic-section { margin-top: 12px; }
+  .workspace .dashboard-traffic { gap: 6px; }
+  .dashboard-traffic .traffic-metric { min-height: 82px; }
+}
+@media (min-width: 766px) and (max-height: 630px) {
+  .content:has(.connection-hero) { padding-block: 4px 10px; }
+  .content .content-inner:has(.dashboard) h1 { font-size: 26px; margin-bottom: 0; }
+  .dashboard .hero-art { width: min(100%, 155px); }
+  .dashboard .hero-content p { font-size: 12px; }
+  .dashboard .hero-content { padding-block: 0; }
+  .dashboard .hero-action { margin-top: 9px; }
+  .dashboard .hero-content h2 { margin-block: 4px; }
+  .dashboard .panel-body { gap: 7px; }
+  .dashboard .dashboard-network { gap: 5px; }
+  .dashboard .dashboard-network .tun-control { min-height: 48px; }
+  .workspace .traffic-section { margin-top: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dashboard .profile-link:hover .profile-arrow { translate: none; }
+}

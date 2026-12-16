@@ -1,5 +1,6 @@
 // React Bits Strands (JS + CSS), adapted for a mobile WebView.
 // See THIRD_PARTY_NOTICES.txt for the original component's license.
+import { requestSceneFrame, cancelSceneFrame } from "../theme/sceneFrames";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { defaultColors } from '../theme/palette';
 import './Strands.css';
@@ -524,15 +525,15 @@ export default function Strands({
       gl.uniform1f(loc.uIntro, appear);
       gl.uniform1f(loc.uPulse, pulse);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      if (!reduced) raf = requestAnimationFrame(frame);
+      if (!reduced) raf = requestSceneFrame(frame);
     }
 
     function sync() {
       if (!visible || document.hidden || !surface.pipeline) {
-        cancelAnimationFrame(raf);
+        cancelSceneFrame(raf);
         raf = last = 0;
       } else if (!raf) {
-        raf = requestAnimationFrame(frame);
+        raf = requestSceneFrame(frame);
       }
     }
 
@@ -611,7 +612,7 @@ export default function Strands({
 
     return () => {
       refresh.current = null;
-      cancelAnimationFrame(raf);
+      cancelSceneFrame(raf);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       container.removeEventListener('pointermove', onMove);

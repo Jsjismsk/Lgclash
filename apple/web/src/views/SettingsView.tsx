@@ -47,7 +47,7 @@ function GraphicsStatus({ setting }: { setting: Preferences["graphicsAcceleratio
   if (support === "limited") return t("WebGL 2 性能受限，已按选择启用动态效果。", "WebGL 2 performance is limited. Animated effects are enabled.");
   return graphics === "balanced"
     ? t("WebGL 2 可用。自动调节背景分辨率，悬停时播放预览。", "WebGL 2 is available. Background resolution adapts to the window and previews animate on hover.")
-    : t("WebGL 2 可用。启用高分辨率背景和实时玻璃折射。", "WebGL 2 is available. Using high-resolution backgrounds and live glass refraction.");
+    : t("WebGL 2 可用。动态效果按负载调节，优先保证操作流畅。", "WebGL 2 is available. Effects adapt to keep controls responsive.");
 }
 
 export function SettingsView({ status, preferences, onSave, onManageTun, updates }: {

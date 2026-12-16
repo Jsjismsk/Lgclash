@@ -1,5 +1,5 @@
 import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, SearchX } from "lucide-react";
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -9,11 +9,14 @@ import { isDesktop, messageOf, parseProfile, runtime, type Mode, type Profile, t
 import { matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
 import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
-import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
+import { getConfiguredProxies, policyIcon, type CatalogEntry } from "./proxyCatalog";
+import { GroupIcon } from "../../../../src/GroupIcon";
+import { GroupPin, useGroupPins, type PinAction } from "../../../../src/GroupPin";
 import { canTestLatency, createLatencyQueue } from "./proxyLatency";
 import { useRuntimeResource } from "./useRuntimeResource";
 
 const perPage = 40;
+const defaultGroupIcon = <Layers3 aria-hidden />;
 const selectableTypes = new Set(["selector", "select", "urltest", "fallback"]);
 const groupLabels: Record<string, [string, string]> = {
   catalog: ["独立节点", "Standalone nodes"],
@@ -42,8 +45,11 @@ function globalSelection(nodes: Record<string, ProxyEntry>) {
   return [...path];
 }
 
-function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, inactive, reload, latency }: {
+function GroupCard({ group, icon, pinned, onPin, nodes, testNodes, query, running, initiallyOpen, inactive, reload, latency }: {
   group: CatalogEntry;
+  icon?: string;
+  pinned: boolean;
+  onPin?: PinAction;
   nodes: Record<string, ProxyEntry>;
   testNodes: Record<string, ProxyEntry>;
   query: string;
@@ -54,6 +60,7 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   latency: ReturnType<typeof createLatencyQueue>;
 }) {
   const { t } = useI18n();
+  const panelId = useId();
   const [open, setOpen] = useState(initiallyOpen);
   const openedByUser = useRef(false);
   const [limit, setLimit] = useState(perPage);
@@ -85,42 +92,50 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   }
 
   return (
-    <Card className="apple-pane apple-group-card">
+    <Card className="apple-pane apple-group-card" data-pinned={pinned || undefined}>
       <CardHeader className="apple-group-header">
         <CardTitle className="min-w-0">
-          <Button variant="ghost" className="apple-group-toggle" aria-expanded={expanded} aria-disabled={!!query}
+          <Button type="button" variant="ghost" className="apple-group-toggle" aria-expanded={expanded}
+            aria-controls={expanded ? panelId : undefined} aria-disabled={!!query} data-current={!!group.now || undefined}
             onClick={() => {
               if (query) return;
               openedByUser.current = !open;
               setOpen(!open);
             }}>
-            <span className="apple-view-icon"><Layers3 aria-hidden /></span>
+            <GroupIcon className="apple-view-icon" source={icon} loader={runtime.groupIcon} connected={running}>
+              {defaultGroupIcon}
+            </GroupIcon>
             <span className="apple-row-copy">
-              <span className="apple-row-name">{group.name}</span>
+              <span className="apple-row-name" title={group.name}>{group.name}</span>
               <span className="apple-row-caption" aria-live="polite">
                 {batch ? measuring
                   ? t(`测速中 ${batch.completed}/${batch.total}`, `Testing ${batch.completed}/${batch.total}`)
                   : t(`已响应 ${batch.reachable}/${batch.total}`, `${batch.reachable}/${batch.total} reachable`)
-                  : <>{groupLabel} · {t(`${all.length} 个选项`, `${all.length} options`)}</>}
+                  : <>{groupLabel} · {t(`${all.length} 个选项`, all.length === 1 ? "1 option" : `${all.length} options`)}</>}
               </span>
             </span>
-            <span className="apple-group-current" title={group.now}>{group.now || ""}</span>
+            {group.now && <span className="apple-group-current" title={group.now}>
+              <Check aria-hidden />
+              <span className="sr-only">{t("已选节点", "Selected proxy")} </span>
+              <span className="truncate">{group.now}</span>
+            </span>}
             <ChevronDown aria-hidden className="apple-group-chevron" data-expanded={expanded} />
           </Button>
         </CardTitle>
         <CardAction className="apple-group-action">
-          <GlassButton size="sm" material="tinted" className="apple-glass-button apple-group-test"
+          <GroupPin name={group.name} pinned={pinned} onPin={onPin} t={t} />
+          <GlassButton size="md" material="tinted" className="apple-glass-button apple-group-test"
             icon={measuring ? <Activity /> : <Gauge />} iconPosition="start"
             disabled={measuring || !all.some(canTest)} aria-busy={measuring}
             aria-label={t(`${group.name} 一键测速`, `Test all in ${group.name}`)}
             title={t("测试本组全部可用节点", "Test all available nodes in this group")}
             onClick={() => latency.test(all.filter(canTest), groupId)}>
-            {t("一键测速", "Test all")}
+            <span className="apple-group-test-label">{t("一键测速", "Test all")}</span>
           </GlassButton>
         </CardAction>
       </CardHeader>
       {expanded && (
-        <CardContent className="apple-group-content">
+        <CardContent id={panelId} className="apple-group-content">
           <ViewEffect effect={openedByUser.current ? "fade-content" : "none"}>
             <ViewError message={error} />
             {inactive && <p className="apple-view-note">{t(
@@ -181,6 +196,7 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
 }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
+  const { pins, toggle } = useGroupPins(profile?.id);
   const [changeError, setChangeError] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
   const offlineId = !status.running && isDesktop(status.platform) ? profile?.id : undefined;
@@ -226,7 +242,8 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
     .map((node) => node.name);
   const standalone = [...new Set([...configured.nodes, ...liveLeaves])].filter((name) => !grouped.has(name));
   const catalogGroup: CatalogEntry = { name: t("未分组节点", "Ungrouped nodes"), type: "catalog", all: standalone };
-  const cards = standalone.length ? [...groups, catalogGroup] : groups;
+  const ordered = pins.order(groups);
+  const cards = standalone.length ? [...ordered, catalogGroup] : ordered;
   const query = filter.trim().toLocaleLowerCase();
   const filtered = cards.filter((group) => matchesSearch(query, group.name) ||
     group.all?.some((name) => matchesSearch(query, name, proxies[name]?.type)));
@@ -305,7 +322,9 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
               const inPath = path.includes(group.name);
               const catalog = group.type === "catalog";
               return (
-                <GroupCard key={`${scope}:${inPath}:${catalog ? "catalog" : group.name}`} group={group} nodes={proxies}
+                <GroupCard key={`${scope}:${inPath}:${catalog ? "catalog" : "group:" + group.name}`} group={group} nodes={proxies}
+                  pinned={!catalog && pins.has(group.name)} onPin={catalog ? undefined : toggle}
+                  icon={policyIcon(group, configured)}
                   testNodes={offlineId ? configured.proxies : liveNodes} query={query} running={live} inactive={resolvedGlobal && !catalog && !inPath}
                   initiallyOpen={index === 0 || catalog || inPath} reload={reload} latency={latency} />
               );

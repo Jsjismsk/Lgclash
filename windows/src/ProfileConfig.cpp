@@ -329,10 +329,26 @@ Preview summarize(const Node &root) {
         const auto name = str(group["name"]);
         if (name.isEmpty() || str(group["type"]).isEmpty()) throw badFormat;
         if (!result.groupCount++) result.defaultGlobal = name;
+        result.groupNames.insert(name);
+        if (result.ruleTarget.isEmpty() && str(group["hidden"]).compare("true", Qt::CaseInsensitive) != 0)
+            result.ruleTarget = name;
         explicitGlobal |= name == "GLOBAL";
     }
     if (explicitGlobal) result.defaultGlobal.clear();
-    for (const auto &rule : root["rules"]) result.rules.append(str(rule));
+    // Remember only the effective catch-all. The dashboard must not parse the
+    // subscription again every time it is mounted.
+    for (const auto &rule : root["rules"]) {
+        const auto text = str(rule);
+        const auto comma = text.indexOf(',');
+        if (comma < 0) continue;
+        const auto type = text.left(comma).trimmed().toUpper();
+        if (type != "MATCH" && type != "FINAL") continue;
+        const auto target = text.section(',', 1, 1).trimmed();
+        if (target.isEmpty()) continue;
+        result.ruleTarget = target;
+        break;
+    }
+    if (result.ruleTarget.isEmpty()) result.ruleTarget = "GLOBAL";
     return result;
 }
 

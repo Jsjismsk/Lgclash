@@ -5,6 +5,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QHostAddress>
+#include <QHostInfo>
 #include <QMutex>
 #include <QNetworkProxy>
 #include <QNetworkReply>
@@ -37,6 +38,76 @@ QString subscriptionName(QNetworkReply *response, const QString &fallback) {
 
 bool validUrl(const QUrl &url) {
     return url.isValid() && url.scheme() == "https" && !url.host().isEmpty() && url.port() != 0;
+}
+
+// Keep the WebView's image CSP local-only. Icons use a dedicated ephemeral
+// request and never share the credentials, cookies or headers of a profile.
+void fetchIcon(QObject *owner, const QString &source, int port, ProfileBridge::Reply reply) {
+    static const QRegularExpression domain(R"(\A(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]*\z)");
+    static const QRegularExpression local(R"((?:\A|\.)(?:localhost|local|internal|lan|home|home\.arpa|onion)\z)");
+    const auto url = QUrl(source, QUrl::StrictMode).adjusted(QUrl::RemoveFragment);
+    const auto host = QString::fromLatin1(QUrl::toAce(url.host()));
+    if (!validUrl(url) || source.size() > 2048 || source.contains('\\') || url.port(443) != 443 ||
+        !url.userInfo().isEmpty() || !domain.match(host).hasMatch() || local.match(host).hasMatch())
+        return reply({}, "策略组图标地址无效。");
+    auto *network = new QNetworkAccessManager(owner);
+    network->setProxy(port ? QNetworkProxy(QNetworkProxy::HttpProxy, "127.0.0.1", quint16(port))
+                           : QNetworkProxy(QNetworkProxy::NoProxy));
+    auto callback = std::make_shared<ProfileBridge::Reply>(std::move(reply));
+    auto done = [network, callback](const QByteArray &data) {
+        if (!*callback) return;
+        auto finish = std::exchange(*callback, {});
+        network->deleteLater();
+        if (data.isEmpty()) finish({}, "无法加载策略组图标。");
+        else finish(QJsonObject{{"data", QString::fromLatin1(data.toBase64())}}, {});
+    };
+    QTimer::singleShot(8000, network, [done] { done({}); });
+    auto start = [=](const QHostAddress &address) {
+        if (!*callback) return;
+        QNetworkRequest request(url);
+        if (!address.isNull()) {
+            // Pin the preflight address while preserving TLS/SNI identity.
+            QUrl pinned = url;
+            pinned.setHost(address.toString());
+            request.setUrl(pinned);
+            request.setPeerVerifyName(host);
+            // HTTP/2 uses the pinned IP as :authority, bypassing our Host
+            // header and producing 421 responses from shared image CDNs.
+            request.setAttribute(QNetworkRequest::Http2AllowedAttribute, false);
+            request.setRawHeader("Host", host.toLatin1());
+        }
+        request.setRawHeader("Accept", "image/*");
+        request.setRawHeader("Accept-Encoding", "identity");
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
+        request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
+        request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
+        request.setAttribute(QNetworkRequest::AuthenticationReuseAttribute, QNetworkRequest::Manual);
+        auto *response = network->get(request);
+        constexpr int limit = 256 * 1024;
+        response->setReadBufferSize(limit + 1);
+        QObject::connect(response, &QIODevice::readyRead, network, [response] {
+            if (response->bytesAvailable() > limit) response->abort();
+        });
+        QObject::connect(response, &QNetworkReply::finished, network, [response, done] {
+            if (response->error() != QNetworkReply::NoError ||
+                response->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() != 200 ||
+                response->bytesAvailable() > limit) return done({});
+            done(response->readAll());
+        });
+    };
+    // An active proxy handles its own DNS. Never leak a lookup outside it.
+    if (port) return start({});
+    QHostInfo::lookupHost(host, network, [start, done](const QHostInfo &info) {
+        QHostAddress selected;
+        for (const auto &address : info.addresses()) {
+            if (!address.isGlobal() || address.isPrivateUse() ||
+                address.isInSubnet(QHostAddress("100.64.0.0"), 10)) continue;
+            selected = address;
+            if (address.protocol() == QAbstractSocket::IPv4Protocol) break;
+        }
+        if (selected.isNull()) return done({});
+        start(selected);
+    });
 }
 
 // Validate the same restricted YAML the core will actually receive. Do not
@@ -85,6 +156,8 @@ bool ProfileBridge::dispatch(const QString &action, const QJsonObject &args, Rep
     } else if (action == "saveData") {
         profiles->saveData(args["data"].toObject(), &error);
         reply(QJsonValue::Null, error);
+    } else if (action == "groupIcon") {
+        fetchIcon(this, args["url"].toString(), profiles->mixedPort(), std::move(reply));
     } else if (action == "fetchProfile") {
         const QUrl url(args["url"].toString(), QUrl::StrictMode);
         if (!validUrl(url)) {

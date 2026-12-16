@@ -67,6 +67,8 @@ void Shell::checkPage() {
             if (FAILED(hr) || !self->receivedStatus || check["platform"] != "windows" || check["title"].toString().isEmpty() ||
                 check["page"] != pages.at(self->pageIndex) || !check["alert"].toString().isEmpty())
                 return self->fail("Invalid page: " + QString::fromUtf8(json));
+            if (self->pageIndex == 0 && qApp->arguments().contains("--graphics-test") && check["mode"] != "full")
+                return self->fail("Hardware effects not enabled");
             self->capturePage();
         }));
 }
@@ -83,6 +85,7 @@ void Shell::capturePage() {
                 if (!self) return;
                 if (FAILED(result)) return self->fail("WebView2 capture failed");
                 if (FAILED(file->Commit(STGC_DEFAULT))) return self->fail("Cannot flush capture file");
+                if (qApp->arguments().contains("--graphics-test")) return self->runGraphicsProbe();
                 if (++self->pageIndex == pages.size()) {
                     QTimer::singleShot(0, self, &Shell::quit);
                     return;
@@ -91,6 +94,82 @@ void Shell::capturePage() {
                 self->web->ExecuteScript(script.toStdWString().c_str(), nullptr);
                 QTimer::singleShot(1150, self, &Shell::checkPage);
             }));
+}
+
+// Run in a fresh test workspace. Time navigation through the next paint opportunity
+// after React selects the destination. These are browser timings, not display FPS.
+void Shell::runGraphicsProbe() {
+    attempts = 0;
+    web->ExecuteScript(LR"js((async () => {
+        const results = window.__graphicsProbe = { frames: [], menus: [] };
+        const inspector = document.querySelector('[data-gpu-usage]');
+        results.gpu = inspector?.dataset.gpuUsage;
+        if (inspector) document.querySelector('[data-performance-toggle]').click();
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        const start = performance.now();
+        let last = await frame();
+        while (performance.now() - start < 3000) {
+            const next = await frame();
+            results.frames.push(next - last);
+            last = next;
+        }
+        const bg = document.querySelector('.apple-wallpaper canvas');
+        results.pixels = bg ? bg.width * bg.height : 0;
+        results.focused = document.hasFocus();
+        for (const page of ['proxies', 'connections', 'rules', 'settings', 'logs', 'overview',
+                            'profiles', 'proxies', 'rules', 'connections', 'logs', 'overview']) {
+            const link = document.querySelector('.shell-nav-link[href="#' + page + '"]');
+            const clicked = performance.now();
+            link.click();
+            while (!link.matches('[aria-current="page"]')) await frame();
+            await frame();
+            results.menus.push(performance.now() - clicked);
+            await new Promise(resolve => setTimeout(resolve, 240));
+        }
+        const p95 = list => list.slice().sort((a,b) => a-b)[Math.ceil(list.length * .95)-1];
+        results.p95FrameMs = p95(results.frames);
+        results.p95MenuMs = p95(results.menus);
+        const sorted = results.menus.slice().sort((a,b) => a-b);
+        results.medianMenuMs = (sorted[5] + sorted[6]) / 2;
+        results.samples = results.frames.length;
+        results.elapsedMs = performance.now();
+        results.dom = document.getElementsByTagName('*').length;
+        results.canvases = document.getElementsByTagName('canvas').length;
+        results.heap = performance.memory?.usedJSHeapSize;
+        delete results.frames;
+        results.done = true;
+    })())js", nullptr);
+    auto *poll = new QTimer(this);
+    connect(poll, &QTimer::timeout, this, [this, poll] {
+        web->ExecuteScript(L"window.__graphicsProbe?.done && window.__graphicsProbe",
+            HANDLER(ICoreWebView2ExecuteScriptCompletedHandler, [self = QPointer(this), poll = QPointer(poll)](HRESULT hr, LPCWSTR data) {
+                if (!self || !poll || !poll->isActive()) return;
+                const auto json = QString::fromWCharArray(data).toUtf8();
+                if (!QJsonDocument::fromJson(json).object()["done"].toBool()) {
+                    if (SUCCEEDED(hr) && ++self->attempts < 110) return;
+                    poll->stop();
+                    return self->fail("Graphics test timed out");
+                }
+                poll->stop();
+                poll->deleteLater();
+                QFile log("graphics.json");
+                if (!log.open(QIODevice::WriteOnly) || log.write(json) != json.size())
+                    return self->fail("Cannot write graphics results");
+                if (qApp->arguments().contains("--monitor") && !self->pageIndex &&
+                    !QJsonDocument::fromJson(json).object().contains("gpu")) return self->fail("Monitor not displayed");
+                if (qApp->arguments().contains("--soak")) {
+                    QFile series("soak.jsonl");
+                    if (!series.open(QIODevice::Append) || series.write(json + '\n') != json.size() + 1)
+                        return self->fail("Cannot append soak results");
+                    if (++self->pageIndex < 60) {
+                        QTimer::singleShot(60000, self, &Shell::runGraphicsProbe);
+                        return;
+                    }
+                }
+                self->quit();
+            }));
+    });
+    poll->start(300);
 }
 
 // This test moves only its own window. No desktop-wide input simulation.

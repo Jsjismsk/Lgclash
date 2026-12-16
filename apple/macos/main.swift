@@ -144,13 +144,18 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             guard let enabled = args["enabled"] as? Bool else { throw MacError("缺少系统代理开关状态。") }
             return try runtime.setSystemProxy(enabled)
         case "proxies": return try await runtime.proxies()
+        case "currentNode": return try await runtime.currentNode()
         case "selectProxy": return try await runtime.selectProxy(group: string("group"), name: string("name"))
         case "setFailoverGroup": return try await runtime.setFailoverGroup(string("group"))
         case "testProxy": return try await runtime.testProxy(name: string("name"), profileID: args["profileId"] as? String)
-        case "connections": return try await runtime.connections()
+        case "connections": return try await runtime.connections(totalsOnly: args["totalsOnly"] as? Bool ?? false)
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
         case "rules": return try await runtime.rules()
         case "logs": return runtime.logs()
+        case "groupIcon":
+            let snapshot = runtime.status
+            return try await downloadGroupIcon(string("url"),
+                mixedPort: snapshot["running"] as? Bool == true ? snapshot["mixedPort"] as? Int : nil)
         case "fetchProfile":
             let snapshot = runtime.status
             return try await downloadSubscription(string("url"), ageSecretKey: args["ageSecretKey"] as? String,
