@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react"
+import { setSceneResizing } from "../../../../src/theme/sceneFrames.ts"
 
 // WebView2 reports the complete Win32 sizing loop. Maximize, snap and DPI
 // changes may only generate DOM resize events, so coalesce those too.
@@ -10,6 +11,7 @@ let timer = 0
 function publish(value: boolean) {
   if (sizing === value) return
   sizing = value
+  setSceneResizing(value)
   for (const listener of listeners) listener()
 }
 

@@ -2,11 +2,13 @@
 #include "WebCallback.h"
 #include <QApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QJsonDocument>
 #include <QPointer>
 #include <QTimer>
 #include <shlwapi.h>
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -189,14 +191,20 @@ void Shell::runResizeProbe() {
     const auto start = size();
     const auto scale = devicePixelRatioF();
     SendMessageW(hwnd, WM_ENTERSIZEMOVE, 0, 0);
-    connect(timer, &QTimer::timeout, this, [this, timer, hwnd, start, scale, step = 0]() mutable {
+    connect(timer, &QTimer::timeout, this, [this, timer, hwnd, start, scale, step = 0, costs = QList<double>()]() mutable {
         const int w = qRound((start.width() + 230 * sin(step * 0.088)) * scale);
         const int h = qRound((start.height() + 105 * cos(step * 0.097)) * scale);
+        QElapsedTimer timing;
+        timing.start();
         SetWindowPos(hwnd, nullptr, 0, 0, w, h, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        costs.append(timing.nsecsElapsed() / 1e6);
         if (++step < 160) return;
         timer->stop();
         timer->deleteLater();
-        web->ExecuteScript(L"window.__resizeProbe.running = false", nullptr);
+        std::sort(costs.begin(), costs.end());
+        const auto script = QString("window.__resizeProbe.running=false;window.__resizeProbe.p95NativeMs=%1")
+                                .arg(costs.at(151), 0, 'f', 3);
+        web->ExecuteScript(script.toStdWString().c_str(), nullptr);
         SendMessageW(hwnd, WM_EXITSIZEMOVE, 0, 0);
         QTimer::singleShot(800, this, &Shell::finishResizeProbe);
     });
@@ -210,7 +218,7 @@ void Shell::finishResizeProbe() {
         const fps = durations.length * 1000 / (t.frames.at(-1) - t.frames[0]);
         const area = document.querySelector('.app-shell').getBoundingClientRect();
         const max = document.querySelector('[data-command=maximize]').getBoundingClientRect();
-        return { steps: 160, layouts: t.layouts, frames: t.frames.length,
+        return { steps: 160, layouts: t.layouts, frames: t.frames.length, p95NativeMs: t.p95NativeMs,
             meanRafFps: Math.round(fps*10)/10, p95FrameMs: durations[Math.floor(durations.length*.95)],
             width: Math.round(area.width * devicePixelRatio), height: Math.round(area.height * devicePixelRatio),
             maxX: Math.round((max.x + max.width/2) * devicePixelRatio),

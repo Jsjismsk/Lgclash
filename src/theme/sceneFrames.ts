@@ -13,6 +13,7 @@ let next = 0;
 let blockedUntil = 0;
 let lastInput = 0;
 let background = false;
+let resizing = false;
 let listening = false;
 let paints = 0;
 export type MotionBudget = "eco" | "auto" | "smooth";
@@ -35,8 +36,17 @@ export function setMotionBudget(setting: MotionBudget) {
   resume();
 }
 
+// In composition mode the DOM itself gets only the final resize event.
+// Stop expensive draws on the native sizing signal, including on 120 Hz screens.
+export function setSceneResizing(value: boolean) {
+  if (resizing === value) return;
+  resizing = value;
+  if (value) stop();
+  else if (pending.size) resume();
+}
+
 function schedule() {
-  if (raf || timer || !pending.size || document.hidden) return;
+  if (raf || timer || resizing || !pending.size || document.hidden) return;
   const wait = blockedUntil - performance.now();
   if (wait > 1) {
     timer = window.setTimeout(() => {

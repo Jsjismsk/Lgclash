@@ -3,7 +3,7 @@ import test from "node:test"
 import { motionBudget, rendererName, summarizeFrames } from "../src/monitorSamples.ts"
 import { pacedScenes } from "../../../scripts/pacedScenes.ts"
 import {
-  cancelSceneFrame, requestSceneFrame, sceneFrameCount, sceneInterval, setMotionBudget,
+  cancelSceneFrame, requestSceneFrame, sceneFrameCount, sceneInterval, setMotionBudget, setSceneResizing,
 } from "../../../src/theme/sceneFrames.ts"
 
 test("report browser callbacks, P95 interval and decoration batches separately", () => {
@@ -74,6 +74,10 @@ test("one compositor batch, one-shot callbacks, hidden suspension, cancellation 
   assert.deepEqual(paints, ["first", "third"])
   tick(110)
   assert.equal(sceneFrameCount(), 1)
+  setSceneResizing(true)
+  assert.equal(raf.size, 0)
+  setSceneResizing(false)
+  assert.equal(raf.size, 1)
   doc.hidden = true
   doc.dispatchEvent(new Event("visibilitychange"))
   assert.equal(raf.size, 0)

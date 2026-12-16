@@ -71,8 +71,12 @@ jobs:
       - name: Android ARM64 compile and core tests
         if: runner.os == 'Linux'
         run: |
-          sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'ndk;29.0.14206865'
           export NDK_HOME="$ANDROID_HOME/ndk/29.0.14206865"
+          export ANDROID_NDK_HOME="$NDK_HOME"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          if [[ ! -d "$NDK_HOME" || ! -d "$ANDROID_HOME/build-tools/37.0.0" || (! -d "$ANDROID_HOME/platforms/android-37.0" && ! -d "$ANDROID_HOME/platforms/android-37") ]]; then
+            sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;29.0.14206865'
+          fi
           rustup target add aarch64-linux-android
           pnpm test:core
           pnpm android:core
