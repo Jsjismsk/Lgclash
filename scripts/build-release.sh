@@ -1,5 +1,5 @@
 #!/bin/bash
-# Both updaters read the same tag. Only stage the release once both builds pass.
+# Stage the two signed clients. The Windows host builds the ZIP for the same tag.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -27,4 +27,4 @@ else
   rm -f "$out/.commit"
   echo "Local preview only. Commit changes before building for publication." >&2
 fi
-echo "Unified release: $out"
+echo "Android and macOS staged in $out. For a new release, add the matching Windows ZIP, SHA-256 and .build.json."
