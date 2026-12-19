@@ -9,7 +9,7 @@ type Report = {
   results: { name: string; ms: number }[];
 };
 type Job = { id?: string; timer?: number };
-type Progress = { group: string; name: string; total: number; completed: number };
+type Progress = { group: string; name: string; subset?: Set<string>; total: number; completed: number };
 
 function cancel(job: Job) {
   clearTimeout(job.timer);
@@ -42,17 +42,18 @@ export function useDelayTest(status: Status) {
     setProgress(null);
   }, []);
 
-  const test = useCallback(async (group: string, name = "") => {
-    if (!group || current.current) return;
+  const test = useCallback(async (group: string, name = "", subset?: string[]) => {
+    if (!group || current.current || subset?.length === 0) return;
     const job: Job = {};
     current.current = job;
     setHasError(false);
-    setProgress({ group, name, total: 0, completed: 0 });
+    const target = { group, name, subset: subset ? new Set(subset) : undefined };
+    setProgress({ ...target, total: 0, completed: 0 });
     setDelays((old) => {
       if (!old.size || (name && !old.has(name))) return old;
       const next = new Map(old);
       if (name) next.delete(name);
-      else for (const key of status.groups.find((item) => item.name === group)?.options ?? []) next.delete(key);
+      else for (const key of subset ?? status.groups.find((item) => item.name === group)?.options ?? []) next.delete(key);
       return next;
     });
 
@@ -80,7 +81,7 @@ export function useDelayTest(status: Status) {
           // Empty native polls are common while a slow endpoint is pending.
           // Keep the same snapshot so they don't redraw the page.
           setProgress(old => old?.total === report.total && old.completed === report.completed
-            ? old : { group, name, total: report.total, completed: report.completed });
+            ? old : { ...target, total: report.total, completed: report.completed });
           job.timer = window.setTimeout(() => void poll(id), 200);
         }
       } catch {
@@ -89,7 +90,7 @@ export function useDelayTest(status: Status) {
     }
 
     try {
-      const { id } = await request<{ id: string }>({ action: "startDelayTest", group, name });
+      const { id } = await request<{ id: string }>({ action: "startDelayTest", group, name, subset });
       job.id = id;
       // The user can stop or switch groups while the native start is in flight.
       if (current.current !== job) cancel(job);

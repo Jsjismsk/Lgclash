@@ -144,7 +144,10 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             guard let enabled = args["enabled"] as? Bool else { throw MacError("缺少系统代理开关状态。") }
             return try runtime.setSystemProxy(enabled)
         case "proxies": return try await runtime.proxies()
-        case "selectProxy": return try await runtime.selectProxy(group: string("group"), name: string("name"))
+        case "savedSelections": return try runtime.savedSelections(profileID: string("profileId"))
+        case "selectProxy":
+            return try await runtime.selectProxy(group: string("group"), name: string("name"),
+                                                 profileID: args["profileId"] as? String)
         case "setFailoverGroup": return try await runtime.setFailoverGroup(string("group"))
         case "testProxy": return try await runtime.testProxy(name: string("name"), profileID: args["profileId"] as? String)
         case "connections": return try await runtime.connections()

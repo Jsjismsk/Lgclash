@@ -31,6 +31,7 @@ export interface RuntimeStatus {
 
 export interface Profile {
   pinned?: boolean
+  favoriteNodes?: string[]
   failoverGroup?: string
   id: string
   name: string
@@ -319,7 +320,9 @@ export const runtime = {
   setSystemProxy: (enabled: boolean): Promise<void> => invoke("setSystemProxy", { enabled }),
   proxies: (): Promise<{ proxies: Record<string, ProxyEntry> }> => invoke("proxies"),
   setFailoverGroup: (group: string): Promise<void> => invoke("setFailoverGroup", { group }),
-  selectProxy: (group: string, name: string): Promise<void> => invoke("selectProxy", { group, name }),
+  savedSelections: (profileId: string): Promise<{ selections: Record<string, string> }> => invoke("savedSelections", { profileId }),
+  selectProxy: (group: string, name: string, profileId?: string): Promise<void> =>
+    invoke("selectProxy", { group, name, ...(profileId ? { profileId } : {}) }),
   testProxy: (name: string, profileId?: string): Promise<{ delay: number }> =>
     invoke("testProxy", profileId ? { name, profileId } : { name }),
   connections: (): Promise<ConnectionSnapshot> => invoke("connections"),

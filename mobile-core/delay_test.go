@@ -163,6 +163,20 @@ proxies:
 	if Groups() != before || progressFor(t, live).Done {
 		t.Fatal("testing changed the running selector or blocked status reads")
 	}
+	for _, subset := range []string{"[]", "null", "not-json", `["REJECT","NotInGroup"]`} {
+		if _, err := StartFilteredDelayTest("", "", "Main", "", "", subset); err == nil {
+			t.Fatalf("expected invalid subset %q to fail closed", subset)
+		}
+	}
+	retry, err := StartFilteredDelayTest("", "", "Main", "", "", `["N1","N1","N3","NotInGroup","REJECT"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitStarted()
+	waitStarted()
+	if p := progressFor(t, retry); p.Total != 2 || p.Done || Groups() != before {
+		t.Fatalf("retry must only test the two requested eligible members: %+v", p)
+	}
 	Stop()
 	if p := progressFor(t, live); !p.Done || p.Total != 0 {
 		t.Fatalf("job outlived VPN: %+v", p)

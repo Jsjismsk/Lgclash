@@ -29,6 +29,7 @@ export type Profile = {
   updatedAt: number;
   pinned?: boolean;
   local?: boolean;
+  favoriteNodes?: string[];
   expiresAt?: number;
   remainingPercent?: number;
   overridden?: boolean;
@@ -74,6 +75,7 @@ type Command =
   | { action: "importProfile"; url: string; name?: string }
   | { action: "importLocalProfile"; content: string; encoded: boolean; name: string }
   | { action: "organizeProfile"; id: string; name?: string; pinned?: boolean }
+  | { action: "favoriteNode"; id: string; name: string; enabled: boolean }
   | { action: "selectProxy"; group: string; name: string }
   | { action: "setMode"; mode: Mode; compact?: boolean };
 
@@ -88,7 +90,7 @@ const initial: Status = {
 export const android = isTauri() && /Android/i.test(navigator.userAgent);
 
 type DelayCommand =
-  | { action: "startDelayTest"; group: string; name: string }
+  | { action: "startDelayTest"; group: string; name: string; subset?: string[] }
   | { action: "delayResults" | "cancelDelayTest"; id: string };
 
 export type RequestKind = "normal" | "dns";
@@ -210,6 +212,17 @@ export function useProxy(trafficVisible: boolean) {
     if (refreshing) setRefreshResult(undefined);
     if (command.action === "selectProfile" || command.action === "removeProfile") dismissRequestFailure();
     try {
+      if (command.action === "favoriteNode") {
+        await request(command);
+        setStatus(old => {
+          if (!old?.profile || old.profile.id !== command.id) return old;
+          const nodes = new Set(old.profile.favoriteNodes);
+          if (command.enabled) nodes.add(command.name);
+          else nodes.delete(command.name);
+          return { ...old, profile: { ...old.profile, favoriteNodes: [...nodes] } };
+        });
+        return true;
+      }
       if (command.action === "setMode") {
         // Changing the routing mode leaves the groups and their selections intact.
         const { mode } = await request<Pick<Status, "mode">>({ ...command, compact: true });
@@ -251,7 +264,7 @@ export function useProxy(trafficVisible: boolean) {
         notifyImportFailure(nativeMessage(message));
       } else if (refreshing || command.action === "selectProfile" || command.action === "removeProfile") {
         notifyRequestFailure(nativeMessage(message));
-      } else if (command.action === "setProfileOverrides" || command.action === "organizeProfile") {
+      } else if (command.action === "setProfileOverrides" || command.action === "organizeProfile" || command.action === "favoriteNode") {
         notifyFailure(nativeMessage(message));
       } else {
         setError(message);

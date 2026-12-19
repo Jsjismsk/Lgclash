@@ -35,10 +35,14 @@ final class PrivateStorage {
         }
     }
 
-    init() throws {
-        directory = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                                appropriateFor: nil, create: true)
-            .appendingPathComponent("Lgclash Apple", isDirectory: true)
+    convenience init() throws {
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                                  appropriateFor: nil, create: true)
+        try self.init(directory: support.appendingPathComponent("Lgclash Apple", isDirectory: true))
+    }
+
+    init(directory: URL) throws {
+        self.directory = directory
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)

@@ -76,7 +76,8 @@ pub enum Request {
         compact: bool,
     },
     SelectProxy { group: String, name: String },
-    StartDelayTest { group: String, name: String },
+    FavoriteNode { id: String, name: String, enabled: bool },
+    StartDelayTest { group: String, name: String, subset: Option<Vec<String>> },
     DelayResults { id: String },
     CancelDelayTest { id: String },
 }
@@ -157,8 +158,11 @@ pub async fn proxy_request(
         Stop => ("stop", json!({})),
         SetMode { mode, compact } => ("setMode", json!({ "mode": mode, "compact": compact })),
         SelectProxy { group, name } => ("selectProxy", json!({ "group": group, "name": name })),
-        StartDelayTest { group, name } => {
-            ("startDelayTest", json!({ "group": group, "name": name }))
+        FavoriteNode { id, name, enabled } => {
+            ("favoriteNode", json!({ "id": id, "name": name, "enabled": enabled }))
+        }
+        StartDelayTest { group, name, subset } => {
+            ("startDelayTest", json!({ "group": group, "name": name, "subset": subset }))
         }
         DelayResults { id } => ("delayResults", json!({ "id": id })),
         CancelDelayTest { id } => ("cancelDelayTest", json!({ "id": id })),

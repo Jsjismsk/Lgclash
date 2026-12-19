@@ -27,7 +27,8 @@ private data class Profile(
     val overrides: JSONObject? = null,
     val overrideRevision: Long = 0,
     val subscription: SubscriptionInfo = SubscriptionInfo(),
-    val pinned: Boolean = false
+    val pinned: Boolean = false,
+    val favoriteNodes: Set<String> = emptySet()
 ) {
     // Keep credentials and private storage paths out of all status responses.
     fun summary(): JSONObject = JSONObject().put("id", id)
@@ -39,7 +40,9 @@ private data class Profile(
     fun groupsFile(root: File) = AtomicFile(File(File(root, folder),
         "mihomo-groups-$overrideRevision.json"))
 
-    fun record(): JSONObject = summary().put("folder", folder)
+    fun withFavorites(): JSONObject = summary().put("favoriteNodes", JSONArray(favoriteNodes.toList()))
+
+    fun record(): JSONObject = withFavorites().put("folder", folder)
         .put("source", source).put("selections", selections).put("overrides", overrides)
 
     companion object {
@@ -53,8 +56,21 @@ private data class Profile(
                 id, folder, info.getString("name"), info.getLong("updatedAt"),
                 item.optString("source"), item.optJSONObject("selections") ?: JSONObject(),
                 item.optJSONObject("overrides")?.let { NetworkSettings.overrides(it) },
-                item.optLong("overrideRevision", 0L), SubscriptionInfo.read(info::opt), info.optBoolean("pinned")
+                item.optLong("overrideRevision", 0L), SubscriptionInfo.read(info::opt), info.optBoolean("pinned"),
+                readFavorites(item)
             )
+        }
+
+        fun readFavorites(record: JSONObject): Set<String> {
+            val names = record.optJSONArray("favoriteNodes") ?: return emptySet()
+            require(names.length() <= 4096)
+            return buildSet {
+                for (i in 0 until names.length()) {
+                    val name = names.get(i) as String
+                    require(name.isNotBlank() && name.length <= 1024)
+                    add(name)
+                }
+            }
         }
     }
 }
@@ -74,7 +90,7 @@ internal class ProfileStore(context: Context) {
     var mode: String = "rule"
         private set
     val profile: JSONObject?
-        get() = current?.summary()
+        get() = current?.withFavorites()
     private val active: File?
         get() = current?.let { File(root, it.folder) }
     private val selections: JSONObject
@@ -187,7 +203,7 @@ internal class ProfileStore(context: Context) {
             val file = File(root, "${item.folder}/config.yaml")
             bytes += file.length()
             if (bytes > BackupCodec.MAX_PAYLOAD) throw ProxyError("备份超过 16 MB，请减少配置后重试。")
-            items.put(item.summary().put("source", item.source).put("selections", item.selections)
+            items.put(item.withFavorites().put("source", item.source).put("selections", item.selections)
                 .put("overrides", item.overrides).put("yaml", file.readText()))
         }
         return JSONObject().put("profiles", items).put("id", current?.id ?: "").put("mode", mode)
@@ -224,7 +240,8 @@ internal class ProfileStore(context: Context) {
                 staged += folder
                 val overrides = if (record.has("overrides")) NetworkSettings.overrides(record.getJSONObject("overrides")) else null
                 val item = Profile(id, folder.name, name, record.getLong("updatedAt"), source, choices, overrides,
-                    subscription = SubscriptionInfo.read(record::opt), pinned = record.optBoolean("pinned"))
+                    subscription = SubscriptionInfo.read(record::opt), pinned = record.optBoolean("pinned"),
+                    favoriteNodes = Profile.readFavorites(record))
                 saveValidated(item, yaml, network)
                 item
             }
@@ -340,6 +357,15 @@ internal class ProfileStore(context: Context) {
         persist(entries.map { if (it.id == id) updated else it }, if (current?.id == id) updated else current)
     }
 
+    fun favorite(id: String, node: String, enabled: Boolean) {
+        val item = current?.takeIf { it.id == id } ?: throw ProxyError("请先导入配置。")
+        require(node.isNotBlank() && node.length <= 1024)
+        val favorites = if (enabled) item.favoriteNodes + node else item.favoriteNodes - node
+        require(favorites.size <= 4096)
+        val updated = item.copy(favoriteNodes = favorites)
+        persist(entries.map { if (it.id == id) updated else it }, updated)
+    }
+
     fun importLocal(content: String, encoded: Boolean, name: String) {
         val title = customName(name) ?: nextName("Local")
         val yaml = localProfileText(content, encoded)
@@ -374,7 +400,8 @@ internal class ProfileStore(context: Context) {
                     previous?.id ?: candidate.name, candidate.name,
                     name ?: previous?.name ?: nextName(url.host), System.currentTimeMillis(),
                     url.toString(), previous?.selections ?: JSONObject(), previous?.overrides,
-                    previous?.overrideRevision ?: 0, subscription, previous?.pinned ?: false
+                    previous?.overrideRevision ?: 0, subscription, previous?.pinned ?: false,
+                    previous?.favoriteNodes.orEmpty()
                 )
                 try {
                     saveValidated(item, yaml, NetworkSettings.read(app))
@@ -478,14 +505,14 @@ internal class ProfileStore(context: Context) {
         return items
     }
 
-    fun testDelay(group: String, name: String): String {
+    fun testDelay(group: String, name: String, subset: String): String {
         val folder = active ?: throw ProxyError("请先导入配置。")
         installGeoData(File(folder, "core"))
         Mobilecore.configureNetwork(options(checkNotNull(current)))
-        return Mobilecore.startDelayTest(
+        return Mobilecore.startFilteredDelayTest(
             File(folder, "config.yaml").readText(),
             File(folder, "core").absolutePath,
-            group, name, selections.toString()
+            group, name, selections.toString(), subset
         )
     }
 

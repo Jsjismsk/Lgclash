@@ -12,8 +12,12 @@ struct MacProxySelections {
         file = storage.directory.appendingPathComponent("selection-\(id.uuidString).json")
     }
 
+    func read() -> [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))) ?? [:]
+    }
+
     func save(group: String, name: String) throws {
-        var selections = (try? JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))) ?? [:]
+        var selections = read()
         selections[group] = name
         let data = try JSONEncoder().encode(selections)
         try data.write(to: file, options: .atomic)

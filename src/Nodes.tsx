@@ -1,14 +1,17 @@
-import { createContext, memo, useContext, useMemo, useRef, useState, type RefObject } from "react";
+import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type RefObject } from "react";
 import {
   Accordion, AccordionHeader, AccordionItem, AccordionPanel, AccordionTrigger,
 } from "@ui-sdk/react/accordion";
 import {
-  Activity, ChevronDown, CircleCheck, Globe2, Layers3, LocateFixed, Route, Shuffle, Square, Waypoints, Zap,
+  Activity, ChevronDown, CircleCheck, Globe2, Layers3, LocateFixed, RotateCw, Route, Shuffle, Square, Star, Waypoints, Zap,
 } from "lucide-react";
 import AnimatedList from "@/components/AnimatedList";
 import { useAppearance } from "@/theme/appearance";
 import { PageTitle } from "@/PageTitle";
 import { HeaderButton } from "@/Toolbar";
+import { Choices } from "@/SettingControls";
+import { Button } from "@/components/ui/button";
+import { groupResults, nodeViews, type NodeView } from "@/nodeLibrary";
 import {
   followGlass, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassLayer,
 } from "@/components/liquid-glass";
@@ -143,10 +146,19 @@ function Nodes({ group, open }: PanelProps) {
   const { options, selected } = group;
   const { progress, delays } = delay;
   const testing = progress?.group === group.name;
+  const profile = client.status.profile;
+  const favorites = useMemo(() => new Set(profile?.favoriteNodes), [profile?.favoriteNodes]);
+  const [view, setView] = useState<NodeView>("source");
+  const overview = useMemo(() => groupResults(options, name => group.types?.[name], delays, favorites, view),
+    [options, group.types, delays, favorites, view]);
+  const { rows, fastest, reachable, failures, favoriteCount } = overview;
+  const toggleFavorite = useCallback((name: string) => {
+    if (profile && !locked) void run({ action: "favoriteNode", id: profile.id, name, enabled: !favorites.has(name) });
+  }, [profile, locked, run, favorites]);
 
   function locate() {
     const node = list.current;
-    const index = options.indexOf(selected);
+    const index = rows.indexOf(selected);
     if (!node || index < 0) return;
     node.scrollTop = (index + .5) * rowHeight - node.clientHeight / 2;
   }
@@ -157,12 +169,14 @@ function Nodes({ group, open }: PanelProps) {
     <div className="node-browser">
       <div className="node-heading">
         <span className="node-progress" role="status">
-          {!testing ? t("统一延迟", "Latency") : progress.total ? (
+          {!testing ? reachable + failures.length > 0
+            ? t(`可用 ${reachable} · 失败 ${failures.length}`, `${reachable} up · ${failures.length} failed`)
+            : t("统一延迟", "Latency") : progress.total ? (
             <><span>{t("已测", "Tested")} </span>{progress.completed} / {progress.total}</>
           ) : t("正在准备…", "Preparing…")}
         </span>
         <GlassButtonGroup aria-label={t("代理节点", "Proxy nodes")} material="tinted" className="bg-glacier text-download">
-          {selected && (
+          {rows.includes(selected) && (
             <GlassButtonGroupItem
               aria-label={`${t("定位当前节点", "Locate selected proxy")} ${selected}`}
               className="px-2! text-accent"
@@ -171,38 +185,59 @@ function Nodes({ group, open }: PanelProps) {
               <LocateFixed />
             </GlassButtonGroupItem>
           )}
-          {selected && <GlassButtonGroupSeparator />}
+          {rows.includes(selected) && <GlassButtonGroupSeparator />}
           <GlassButtonGroupItem
             className="px-2.5! disabled:opacity-100! aria-disabled:opacity-100!"
-            disabled={progress ? !testing : locked}
-            onClick={() => testing ? delay.stop() : void delay.test(group.name)}
+            disabled={progress ? !testing : locked || (view === "favorites" && !rows.some(name => !nonEndpoints.has(name)))}
+            onClick={() => testing ? delay.stop() : void delay.test(group.name, "", view === "favorites" ? rows : undefined)}
           >
             {testing ? <Square /> : <Activity />}
-            {testing ? t("停止测试", "Stop test") : t("测试延迟", "Test all")}
+            {testing ? t("停止测试", "Stop test") : view === "favorites" ? t("测速收藏", "Test favorites") : t("测试延迟", "Test all")}
           </GlassButtonGroupItem>
         </GlassButtonGroup>
       </div>
-      <AnimatedList
+      <div className="node-tools">
+        <Choices label={t("节点视图", "Node view")} value={view} choices={nodeViews(t)}
+          onChange={setView} />
+        {!testing && ((fastest && group.selectable) || failures.length > 0) && <div className="node-shortcuts">
+          {fastest && group.selectable && <Button type="button" variant="ghost" size="sm"
+            aria-label={t(`选择最快节点 ${fastest}`, `Choose fastest proxy ${fastest}`)}
+            disabled={locked || !!progress || fastest === selected}
+            onClick={() => void run({ action: "selectProxy", group: group.name, name: fastest })}>
+            <Zap data-icon="inline-start" aria-hidden />
+            <span className="truncate">{t("最快", "Fastest")} · {fastest}</span>
+            <span>{delays.get(fastest)} ms</span>
+          </Button>}
+          {failures.length > 0 && <Button type="button" variant="ghost" size="sm"
+            disabled={locked || !!progress} onClick={() => void delay.test(group.name, "", failures)}>
+            <RotateCw data-icon="inline-start" aria-hidden />{t("重测失败", "Retry failed")}
+          </Button>}
+        </div>}
+      </div>
+      {!rows.length ? <p className="hint node-no-results" role="status">
+        {view === "favorites" && !favoriteCount ? t("点节点旁的星标添加收藏。", "Tap a star to save a favorite.")
+          : testing ? t("测速中…", "Testing…") : t("本组暂无失败的节点。", "No failed proxies in this group.")}
+      </p> : <AnimatedList key={view}
         label={t("代理节点", "Proxy nodes")}
         className="nodes"
         itemClassName="node-row"
         viewportRef={list}
-        items={options}
+        items={rows}
         selected={selected}
         open={open}
         reduceMotion={reduceMotion}
         rowHeight={rowHeight}
-        initialScrollTop={(offsets.current.get(group.name) ?? 0) * rowHeight}
-        onScrollTopChange={top => offsets.current.set(group.name, top / rowHeight)}
+        initialScrollTop={view === "source" ? (offsets.current.get(group.name) ?? 0) * rowHeight : 0}
+        onScrollTopChange={top => { if (view === "source") offsets.current.set(group.name, top / rowHeight); }}
         renderItem={(name, active) => (
           <NodeActions
             group={group.name} name={name} active={active} protocol={group.types?.[name]}
             selectable={!locked && group.selectable !== false} canTest={!locked && !progress}
-            ms={delays.get(name)} pending={testing && (!progress.name || progress.name === name)}
-            run={run} test={delay.test}
+            ms={delays.get(name)} pending={testing && (progress.subset ? progress.subset.has(name) : !progress.name || progress.name === name)}
+            favorite={favorites.has(name)} toggleFavorite={toggleFavorite} locked={locked} run={run} test={delay.test}
           />
         )}
-      />
+      />}
     </div>
   );
 }
@@ -210,11 +245,12 @@ function Nodes({ group, open }: PanelProps) {
 // Keep stable rows out of React reconciliation when their neighbours enter
 // the viewport or a batch of delay samples arrives.
 const NodeActions = memo(function NodeActions({
-  name, group, protocol, active, pending, selectable, canTest, ms, run, test,
+  name, group, protocol, active, pending, selectable, canTest, ms, run, test, favorite, toggleFavorite, locked,
 }: {
   name: string; group: string; protocol?: string; active: boolean; pending: boolean;
   selectable: boolean; canTest: boolean; ms?: number;
   run: ProxyClient["run"]; test: DelayTest["test"];
+  favorite: boolean; toggleFavorite: (name: string) => void; locked: boolean;
 }) {
   return (
     <>
@@ -236,6 +272,10 @@ const NodeActions = memo(function NodeActions({
             )}
           </span>
         </button>
+      </GlassButtonGroupItem>
+      <GlassButtonGroupItem aria-label={favorite ? t(`取消收藏 ${name}`, `Unfavorite ${name}`) : t(`收藏 ${name}`, `Favorite ${name}`)}
+        aria-pressed={favorite} disabled={locked} className="node-favorite px-2!" onClick={() => toggleFavorite(name)}>
+        <Star aria-hidden fill={favorite ? "currentColor" : "none"} />
       </GlassButtonGroupItem>
       {!nonEndpoints.has(name) && (
         <GlassButtonGroupItem

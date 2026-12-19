@@ -369,15 +369,24 @@
   padding: 0;
 }
 
-/* Two sibling buttons. The full-size choice includes the whitespace around
-   the gauge, while the gauge itself never selects the node. */
+.apple-node-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-block: 4px 12px;
+}
+.apple-node-tools button { max-width: 100%; }
+.apple-node-tools .apple-row-action { color: var(--primary); }
+
+/* Favorite and latency buttons must not change the selected proxy. */
 .apple-node-choice {
   display: flex;
   width: 100%;
   min-height: 58px;
   align-items: center;
   gap: 10px;
-  padding: 8px 52px 8px 12px;
+  padding: 8px 88px 8px 12px;
   border-radius: 15px;
   text-align: start;
   white-space: nowrap;
@@ -414,6 +423,16 @@
 
 .apple-node-test:disabled { pointer-events: auto; cursor: progress; }
 .apple-node-test:enabled:is(:hover, :focus-visible) { color: var(--primary); }
+.apple-node-favorite {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 46px;
+  margin-block: auto;
+  color: var(--muted-foreground);
+}
+.apple-node-favorite[aria-pressed="true"] { color: var(--primary); background: var(--accent); }
+.apple-node-choice:has(~ .apple-node-favorite:last-child) { padding-inline-end: 50px; }
+.apple-node-favorite:last-child { inset-inline-end: 8px; }
 
 .apple-row-copy {
   display: flex;
@@ -636,7 +655,7 @@
   .apple-group-header { padding-inline-end: 10px; }
   .apple-group-toggle { gap: 6px; padding-inline: 8px; }
   .apple-group-content { padding-inline: 8px; }
-  .apple-node-choice { gap: 6px; padding-inline: 8px 45px; }
+  .apple-node-choice { gap: 6px; padding-inline: 8px 84px; }
   .apple-node-selected { padding: 5px; }
   .apple-node-selected > span { display: none; }
   .apple-node-status { min-width: 53px; }

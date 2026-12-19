@@ -53,6 +53,23 @@ type delayTest struct {
 // Pass empty yaml and home for a running VPN. Only an offline profile uses
 // the saved JSON selections. It starts no listeners or provider updaters.
 func StartDelayTest(yaml, home, group, name, selections string) (string, error) {
+	return StartFilteredDelayTest(yaml, home, group, name, selections, "")
+}
+
+// StartFilteredDelayTest limits a batch to selected members of the named group.
+// Never interpret an explicitly empty or stale list as "test every node".
+func StartFilteredDelayTest(yaml, home, group, name, selections, subset string) (string, error) {
+	var include map[string]bool
+	if subset != "" {
+		var names []string
+		if name != "" || json.Unmarshal([]byte(subset), &names) != nil || len(names) == 0 {
+			return "", errors.New("没有可测试的节点")
+		}
+		include = make(map[string]bool, len(names))
+		for _, entry := range names {
+			include[entry] = true
+		}
+	}
 	mu.Lock()
 	defer mu.Unlock()
 	if active != nil && (yaml != "" || home != "") {
@@ -84,6 +101,15 @@ func StartDelayTest(yaml, home, group, name, selections string) (string, error) 
 		}
 	}
 	targets := delayTargets(cfg.Proxies, group, name)
+	if include != nil {
+		filtered := targets[:0]
+		for _, target := range targets {
+			if include[target.name] {
+				filtered = append(filtered, target)
+			}
+		}
+		targets = filtered
+	}
 	if len(targets) == 0 {
 		if offline != nil {
 			release(offline)

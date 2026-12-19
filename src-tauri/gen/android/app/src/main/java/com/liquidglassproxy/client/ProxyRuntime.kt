@@ -126,6 +126,8 @@ internal object ProxyRuntime {
 
     fun organizeProfile(id: String, name: String?, pinned: Boolean?) = profiles.organize(id, name, pinned)
 
+    fun favoriteNode(id: String, name: String, enabled: Boolean) = profiles.favorite(id, name, enabled)
+
     fun <T> editProfile(action: ProfileStore.() -> T): T =
         applyChange { restart -> profiles.edit(service != null, restart, action) }
 
@@ -167,10 +169,10 @@ internal object ProxyRuntime {
         }
     }
 
-    fun beginDelayTest(group: String, name: String): String {
+    fun beginDelayTest(group: String, name: String, subset: String): String {
         if (pending != null) throw ProxyError("代理正在启动，请稍后重试。")
-        return if (service != null) Mobilecore.startDelayTest("", "", group, name, "")
-            else profiles.testDelay(group, name)
+        return if (service != null) Mobilecore.startFilteredDelayTest("", "", group, name, "", subset)
+            else profiles.testDelay(group, name, subset)
     }
 
     fun changeMode(mode: String) {

@@ -288,6 +288,17 @@ export function useWorkspace() {
     })
   }
 
+  async function favoriteNode(id: string, name: string, enabled: boolean) {
+    return exclusive("change", async () => {
+      if (activeProfile?.id !== id) throw new Error(t("配置已更改。", "The active profile has changed."))
+      const favorites = new Set(activeProfile.favoriteNodes)
+      if (enabled) favorites.add(name)
+      else favorites.delete(name)
+      const updated = { ...activeProfile, favoriteNodes: [...favorites] }
+      await save({ ...data, profiles: data.profiles.map(profile => profile.id === id ? updated : profile) })
+    })
+  }
+
   async function deleteProfile(id: string) {
     await exclusive("change", async () => {
       const profiles = data.profiles.filter((profile) => profile.id !== id)
@@ -364,6 +375,6 @@ export function useWorkspace() {
     }),
     stop: () => exclusive("stop", disconnect),
     setMode: (mode: Mode) => savePreferences({ ...data.preferences, mode }),
-    setFailoverGroup, savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, organizeProfile, deleteProfile, previewOverrides, saveOverrides,
+    setFailoverGroup, favoriteNode, savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, organizeProfile, deleteProfile, previewOverrides, saveOverrides,
   }
 }

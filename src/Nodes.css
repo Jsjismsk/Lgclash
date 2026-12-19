@@ -58,6 +58,16 @@
   gap: 8px;
 }
 .node-heading > [role="toolbar"] { margin-inline-start: auto; }
+.node-tools { display: grid; gap: 6px; min-width: 0; }
+.node-tools .settings-choices { min-height: 38px; padding: 3px; }
+.node-tools .settings-choices [data-slot="toggle-group-item"] { font-size: var(--text-xs); min-height: 32px; }
+.node-shortcuts { display: flex; align-items: center; gap: 4px; min-width: 0; flex-wrap: wrap; }
+.node-shortcuts button { max-width: 100%; min-height: 36px; font-size: var(--text-xs); color: var(--color-accent); }
+.node-shortcuts button:disabled { opacity: .7; }
+.node-shortcuts button:last-child:not(:first-child) { margin-inline-start: auto; }
+.node-row .node-favorite { color: var(--color-muted); min-width: 40px; }
+.node-row .node-favorite[aria-pressed="true"] { color: var(--color-accent); }
+.node-no-results { text-align: center; padding: 20px 0; }
 .node-progress {
   font-size: var(--text-sm);
   color: var(--color-muted);

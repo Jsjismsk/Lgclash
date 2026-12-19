@@ -1,4 +1,4 @@
-import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, SearchX } from "lucide-react";
+import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, RotateCw, SearchX, Star, Zap } from "lucide-react";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
 import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
 import { canTestLatency, createLatencyQueue } from "./proxyLatency";
 import { useRuntimeResource } from "./useRuntimeResource";
+import { groupResults, nodeViews, type NodeView } from "../../../../src/nodeLibrary";
 
 const perPage = 40;
 const selectableTypes = new Set(["selector", "select", "urltest", "fallback"]);
@@ -42,7 +43,10 @@ function globalSelection(nodes: Record<string, ProxyEntry>) {
   return [...path];
 }
 
-function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, inactive, reload, latency }: {
+type FavoriteAction = (id: string, name: string, enabled: boolean) => Promise<void>;
+
+function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, inactive, reload, latency,
+  favorites, onFavorite, profileID, offlineId, busy }: {
   group: CatalogEntry;
   nodes: Record<string, ProxyEntry>;
   testNodes: Record<string, ProxyEntry>;
@@ -52,6 +56,11 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   inactive: boolean;
   reload: () => void;
   latency: ReturnType<typeof createLatencyQueue>;
+  favorites: Set<string>;
+  onFavorite: FavoriteAction;
+  profileID: string;
+  offlineId?: string;
+  busy: boolean;
 }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(initiallyOpen);
@@ -59,7 +68,9 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   const [limit, setLimit] = useState(perPage);
   const [selecting, setSelecting] = useState("");
   const [error, setError] = useState("");
-  const canSelect = running && selectableTypes.has(typeKey(group.type));
+  const [view, setView] = useState<NodeView>("source");
+  const kind = typeKey(group.type);
+  const canSelect = !busy && (running ? selectableTypes.has(kind) : !!offlineId && (kind === "select" || kind === "selector"));
   const expanded = open || !!query;
   const all = group.all ?? [];
   const groupId = group.type === "catalog" ? "catalog" : `group:${group.name}`;
@@ -68,14 +79,20 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   const canTest = (name: string) => canTestLatency(testNodes, name);
   const translatedType = groupLabels[typeKey(group.type)];
   const groupLabel = translatedType ? t(...translatedType) : group.type || t("策略组", "Policy group");
-  const visible = matchesSearch(query, group.name) ? all : all.filter((name) => matchesSearch(query, name, nodes[name]?.type));
+  const matching = matchesSearch(query, group.name) ? all : all.filter((name) => matchesSearch(query, name, nodes[name]?.type));
+  const { rows: visible, fastest, failures } = groupResults(matching, name => {
+    const entry = Object.hasOwn(testNodes, name) ? testNodes[name] : undefined;
+    return entry && !entry.all && !latency.pending.has(name) ? entry.type : undefined;
+  }, latency.delays, favorites, view);
+  const targets = view === "favorites" ? visible : all;
+  const fastestLabel = fastest && t(`选择最快节点 ${fastest}`, `Choose fastest proxy ${fastest}`);
 
   async function select(name: string) {
     if (!canSelect || name === group.now || selecting) return;
     setSelecting(name);
     setError("");
     try {
-      await runtime.selectProxy(group.name, name);
+      await runtime.selectProxy(group.name, name, offlineId);
       reload();
     } catch (error) {
       setError(messageOf(error));
@@ -111,11 +128,12 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
         <CardAction className="apple-group-action">
           <GlassButton size="sm" material="tinted" className="apple-glass-button apple-group-test"
             icon={measuring ? <Activity /> : <Gauge />} iconPosition="start"
-            disabled={measuring || !all.some(canTest)} aria-busy={measuring}
-            aria-label={t(`${group.name} 一键测速`, `Test all in ${group.name}`)}
-            title={t("测试本组全部可用节点", "Test all available nodes in this group")}
-            onClick={() => latency.test(all.filter(canTest), groupId)}>
-            {t("一键测速", "Test all")}
+            disabled={busy || measuring || !targets.some(canTest)} aria-busy={measuring}
+            aria-label={view === "favorites" ? t(`${group.name} 测速收藏`, `Test favorites in ${group.name}`)
+              : t(`${group.name} 一键测速`, `Test all in ${group.name}`)}
+            title={view === "favorites" ? t("测试收藏节点", "Test favorites") : t("测试本组全部可用节点", "Test all available nodes in this group")}
+            onClick={() => latency.test(targets.filter(canTest), groupId)}>
+            {view === "favorites" ? t("测速收藏", "Test favorites") : t("一键测速", "Test all")}
           </GlassButton>
         </CardAction>
       </CardHeader>
@@ -123,6 +141,28 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
         <CardContent className="apple-group-content">
           <ViewEffect effect={openedByUser.current ? "fade-content" : "none"}>
             <ViewError message={error} />
+            <div className="apple-node-tools">
+              <Select value={view} onValueChange={value => { setView(value as NodeView); setLimit(perPage); }}>
+                <SelectTrigger aria-label={t(`${group.name} 节点视图`, `Node view for ${group.name}`)}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent position="popper" align="start">
+                  <SelectGroup>{nodeViews(t).map(([key, label]) =>
+                    <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectGroup>
+                </SelectContent>
+              </Select>
+              {!measuring && fastest && canSelect && <Button type="button" className="apple-row-action"
+                variant="ghost" size="sm" aria-label={fastestLabel} disabled={!!selecting || fastest === group.now}
+                onClick={() => void select(fastest)}>
+                <Zap data-icon="inline-start" />
+                <span className="truncate">{t("最快", "Fastest")} · {fastest}</span>
+                <span>{latency.delays.get(fastest)} ms</span>
+              </Button>}
+              {!measuring && failures.length > 0 && <Button type="button" variant="ghost" size="sm" className="apple-row-action"
+                disabled={busy} onClick={() => latency.test(failures, groupId)}>
+                <RotateCw data-icon="inline-start" />{t("重测失败", "Retry failed")} · {failures.length}
+              </Button>}
+            </div>
             {inactive && <p className="apple-view-note">{t(
               "GLOBAL 当前未使用此组。请先在 GLOBAL 中选择此组或对应的上级策略组。",
               "GLOBAL is not using this group. Select this group or its parent in GLOBAL first.",
@@ -136,6 +176,7 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
                   const delay = measured ?? node?.history?.at(-1)?.delay;
                   const isTesting = latency.pending.has(name);
                   const testable = canTest(name);
+                  const favorite = favorites.has(name);
                   return (
                     <li className="apple-view-row apple-node-row" key={name}>
                       <button type="button" className="apple-node-choice" aria-label={name} title={name}
@@ -159,6 +200,15 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
                           )}
                         </span>
                       </button>
+                      <Button type="button" variant="ghost" size="icon-sm" className="apple-row-action apple-node-favorite"
+                        disabled={busy || !profileID} aria-pressed={favorite}
+                        aria-label={favorite ? t(`取消收藏 ${name}`, `Unfavorite ${name}`) : t(`收藏 ${name}`, `Favorite ${name}`)}
+                        onClick={() => {
+                          setError("");
+                          void onFavorite(profileID, name, !favorite).catch(error => setError(messageOf(error)));
+                        }}>
+                        <Star fill={favorite ? "currentColor" : "none"} />
+                      </Button>
                       {testable && <Button type="button" variant="ghost" size="icon-sm" className="apple-row-action apple-node-test"
                         disabled={isTesting} aria-label={t(`测试 ${name} 延迟`, `Test latency for ${name}`)}
                         onClick={() => latency.test([name])}><Gauge /></Button>}
@@ -166,7 +216,10 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
                   );
                 })}
               </ul>
-            ) : !group.pendingMembers && <p className="apple-view-note">{t("此策略组当前没有匹配的节点。", "This group has no matching nodes.")}</p>}
+            ) : !group.pendingMembers && <p className="apple-view-note">{view === "favorites"
+              ? t("点节点旁的星标添加收藏。", "Click the star beside a node to add a favorite.")
+              : view === "failed" ? t("暂无失败的节点。", "No failed proxies.")
+                : t("此策略组当前没有匹配的节点。", "This group has no matching nodes.")}</p>}
             {group.pendingMembers && <p className="apple-view-note">{t("连接后由内核加载剩余的节点和筛选条件。", "Mihomo resolves remaining nodes and filters after connection.")}</p>}
             <MoreRows remaining={visible.length - limit} showMore={() => setLimit((value) => value + perPage)} />
           </ViewEffect>
@@ -176,14 +229,18 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   );
 }
 
-export function ProxiesView({ status, profile, mode, busy, onFailover }: {
+export function ProxiesView({ status, profile, mode, busy, onFailover, onFavorite }: {
   status: RuntimeStatus; profile?: Profile; mode?: Mode; busy: boolean; onFailover: (group: string) => Promise<void>;
+  onFavorite: FavoriteAction;
 }) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const [changeError, setChangeError] = useState("");
   const scope = `${profile?.id ?? ""}:${profile?.updatedAt ?? ""}:${status.startedAt ?? ""}`;
   const offlineId = !status.running && status.platform === "macos" ? profile?.id : undefined;
+  const favorites = useMemo(() => new Set(profile?.favoriteNodes), [profile?.favoriteNodes]);
+  const readSaved = useMemo(() => () => runtime.savedSelections(offlineId!), [offlineId]);
+  const saved = useRuntimeResource(readSaved, !!offlineId, 0, scope);
   const latency = useMemo(() => createLatencyQueue((name) => runtime.testProxy(name, offlineId)),
     [scope, status.running, offlineId, profile?.content]);
   useSyncExternalStore(latency.subscribe, latency.snapshot);
@@ -272,7 +329,7 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
           </Select>
         </div>
       )}
-      <ViewError message={changeError || error} />
+      <ViewError message={changeError || error || saved.error} />
       {global && live && !error && <p className="apple-view-note wrap-anywhere" role="status">
         {!liveNodes.GLOBAL?.all ? t("内核未返回 GLOBAL 策略组，无法确认全局出口。", "Mihomo did not return the GLOBAL group. The global route is unknown.") : (
           <>
@@ -285,7 +342,7 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
         )}
       </p>}
       {!status.running && Boolean(cards.length) && <p className="apple-view-note">{offlineId
-        ? t("未连接时也能测速。连接后可切换节点。", "Test latency now. Connect to switch nodes.")
+        ? t("未连接时也能测速和预选手动组的节点。", "Test latency or preselect a node in a manual group while offline.")
         : status.platform === "web" ? t("请在应用中测试延迟。", "Open the app to test latency.")
           : t("连接后可切换可用节点并测试延迟。", "Connect to select proxies and test latency.")}</p>}
       <ViewEffect effect="animated-content">
@@ -304,10 +361,14 @@ export function ProxiesView({ status, profile, mode, busy, onFailover }: {
             {filtered.map((group, index) => {
               const inPath = path.includes(group.name);
               const catalog = group.type === "catalog";
+              const choices = saved.data?.selections;
+              const preferred = choices && Object.hasOwn(choices, group.name) ? choices[group.name] : undefined;
+              const shown = !catalog && preferred && group.all?.includes(preferred) ? { ...group, now: preferred } : group;
               return (
-                <GroupCard key={`${scope}:${inPath}:${catalog ? "catalog" : group.name}`} group={group} nodes={proxies}
+                <GroupCard key={`${scope}:${inPath}:${catalog ? "catalog" : group.name}`} group={shown} nodes={proxies}
+                  favorites={favorites} onFavorite={onFavorite} busy={busy} profileID={profile?.id ?? ""} offlineId={offlineId}
                   testNodes={offlineId ? configured.proxies : liveNodes} query={query} running={live} inactive={resolvedGlobal && !catalog && !inPath}
-                  initiallyOpen={index === 0 || catalog || inPath} reload={reload} latency={latency} />
+                  initiallyOpen={index === 0 || catalog || inPath} reload={offlineId ? saved.reload : reload} latency={latency} />
               );
             })}
           </div>

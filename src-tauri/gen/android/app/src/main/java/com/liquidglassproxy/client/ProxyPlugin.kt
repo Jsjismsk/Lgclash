@@ -262,6 +262,13 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun favoriteNode(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val args = invoke.getArgs()
+        favoriteNode(args.getString("id"), args.getString("name"), args.getBoolean("enabled"))
+        invoke.resolve(JSObject())
+    }
+
+    @Command
     fun selectProfile(invoke: Invoke) = command(invoke) {
         editProfile { activate(invoke.getArgs().getString("id")) }
     }
@@ -356,7 +363,8 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     fun startDelayTest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         val args = invoke.getArgs()
         Mobilecore.setDelayTimeout(NetworkSettings.read(app).getInt("timeout").toLong())
-        val id = beginDelayTest(args.getString("group"), args.getString("name"))
+        val subset = args.optJSONArray("subset")?.toString().orEmpty()
+        val id = beginDelayTest(args.getString("group"), args.getString("name"), subset)
         invoke.resolve(JSObject().put("id", id))
     }
 

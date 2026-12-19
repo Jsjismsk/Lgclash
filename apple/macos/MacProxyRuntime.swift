@@ -184,7 +184,26 @@ final class MacProxyRuntime {
         return try await api("GET", "/proxies", run: run)
     }
 
-    func selectProxy(group: String, name: String) async throws -> Any {
+    func savedSelections(profileID: String) throws -> Any {
+        guard storage.activeProfile?.id == profileID,
+              let stored = MacProxySelections(storage: storage, profileID: profileID) else {
+            throw MacError("配置或连接状态已更改。")
+        }
+        return ["selections": stored.read()]
+    }
+
+    func selectProxy(group: String, name: String, profileID: String?) async throws -> Any {
+        if let profileID {
+            // The probe-only core validates membership before a selection is
+            // persisted. It never takes over routes or opens a mixed port.
+            return try await withProbe(profileID) { run in
+                let result = try await self.api("PUT", "/proxies/\(self.pathSegment(group))", run: run, body: ["name": name])
+                guard self.probes?.run === run, self.storage.activeProfile == self.probes?.profile,
+                      let selection = run.selection else { throw MacError("配置或连接状态已更改。") }
+                try selection.save(group: group, name: name)
+                return result
+            }
+        }
         let run = try connected()
         let result = try await api("PUT", "/proxies/\(pathSegment(group))", run: run, body: ["name": name])
         guard child === run, state == "connected" else { throw MacError("代理已断开。") }
@@ -206,7 +225,10 @@ final class MacProxyRuntime {
     func testProxy(name: String, profileID: String?) async throws -> Any {
         let path = "/proxies/\(try pathSegment(name))/delay"
         guard let profileID else { return try await measure(path, run: connected()) }
+        return try await withProbe(profileID) { run in try await self.measure(path, run: run) }
+    }
 
+    private func withProbe(_ profileID: String, operation: (CoreProcess) async throws -> Any) async throws -> Any {
         // Offline requests must never cross over into a newly started connection.
         guard child == nil, state != "disconnecting", let profile = storage.activeProfile,
               profile.id == profileID else { throw MacError("配置或连接状态已更改。") }
@@ -236,7 +258,7 @@ final class MacProxyRuntime {
         guard session === probes, profile == storage.activeProfile, session.run.process.isRunning else {
             throw MacError("配置或连接状态已更改。")
         }
-        let result = try await measure(path, run: session.run)
+        let result = try await operation(session.run)
         guard session === probes, profile == storage.activeProfile else { throw MacError("配置或连接状态已更改。") }
         return result
     }
