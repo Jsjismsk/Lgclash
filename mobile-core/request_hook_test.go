@@ -49,13 +49,41 @@ func TestRequestTCP(t *testing.T) {
 
 func TestRequestClearActive(t *testing.T) {
 	localConnect(t, func() {
+		active := (*readRequests(t, "normal", 0).Items)[0]
 		ClearRequestLog("normal")
+		if CloseRequest(active.ID, active.Time) {
+			t.Fatal("cleared entry could still close its connection")
+		}
 		if statistic.DefaultManager.Snapshot().Connections == nil {
 			t.Fatal("clearing history closed an active connection")
 		}
 	})
 	if readRequests(t, "normal", 0).NormalCount != 0 {
 		t.Fatal("closing a cleared connection restored its history")
+	}
+}
+
+func TestCloseRequestOnlyMatchesALiveRecord(t *testing.T) {
+	var id string
+	var started int64
+	localConnect(t, func() {
+		items := *readRequests(t, "normal", 0).Items
+		if len(items) != 1 || items[0].Status != "active" {
+			t.Fatal("no live request")
+		}
+		id, started = items[0].ID, items[0].Time
+		if CloseRequest("", started) || CloseRequest("unknown", started) || CloseRequest(id, started+1) {
+			t.Fatal("unrelated request was closed")
+		}
+		if !CloseRequest(id, started) || statistic.DefaultManager.Get(id) != nil {
+			t.Fatal("active request was not disconnected")
+		}
+	})
+	if CloseRequest(id, started) {
+		t.Fatal("closed request accepted twice")
+	}
+	if got := (*readRequests(t, "normal", 0).Items)[0]; got.Status != "closed" || got.ID != id {
+		t.Fatal("the connection's original history entry was lost")
 	}
 }
 

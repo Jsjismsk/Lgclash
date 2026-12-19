@@ -216,6 +216,14 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         edit.addItem(withTitle: localized("复制", "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: localized("粘贴", "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: localized("全选", "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let find = edit.addItem(withTitle: localized("在当前列表中搜索", "Find in Current List"),
+                                action: #selector(findInList), keyEquivalent: "f")
+        find.target = self
+    }
+
+    @objc private func findInList() {
+        guard let view = window?.contentView as? WKWebView, isLocalPage(view.url) else { return }
+        view.evaluateJavaScript("window.dispatchEvent(new Event('lgclash:find'))")
     }
 
     @objc private func checkForUpdates() {

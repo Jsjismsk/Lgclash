@@ -6,6 +6,8 @@
 
 Android 与 macOS 的版本由仓库根目录统一维护。同步版本、生成两个安装包及发布流程见[统一发布说明](releases.md)。
 
+两端的连接汇总算法见 [connectionInsights.ts](../src/connectionInsights.ts)。Android 汇总当前日志列表，Mac 汇总当前活跃连接快照。测试时建立两条同域名连接与一条不同域名连接，确认按目标聚合、筛选与清空筛选均使用完整结果。Android 按连接 ID 和开始时间核对当前会话中的活动记录后才允许单独断开。
+
 使用 mise 安装项目工具。Android SDK 需包含 Platform 37、Build Tools 37、Platform Tools 和 NDK 29.0.14206865。当前工作区已生成 Android 工程，原生代码位于 `src-tauri/gen/android/app/src/main`，请保留该目录。
 
 ```sh

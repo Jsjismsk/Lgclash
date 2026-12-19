@@ -50,6 +50,7 @@ pub enum Request {
     Stats,
     RequestLog { kind: LogKind, revision: i64 },
     ClearRequestLog { kind: LogKind },
+    CloseRequest { id: String, time: i64 },
     ReadClipboard,
     AddProxyTile,
     ImportProfile {
@@ -120,6 +121,7 @@ pub async fn proxy_request(
             ("requestLog", json!({ "kind": kind, "revision": revision }))
         }
         ClearRequestLog { kind } => ("clearRequestLog", json!({ "kind": kind })),
+        CloseRequest { id, time } => ("closeRequest", json!({ "id": id, "time": time })),
         ReadClipboard => ("readClipboard", json!({})),
         AddProxyTile => ("addProxyTile", json!({})),
         ImportProfile { url, name } => ("importProfile", json!({ "url": url, "name": name })),

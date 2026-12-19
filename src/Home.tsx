@@ -177,6 +177,8 @@ export function Home({
 }) {
   const { status, busy, locked, run, reload } = client;
   const active = status.phase === "running";
+  const [tapToConnect] = useState(() => localStorage.getItem("tapToConnect") === "on");
+  const connecting = busy === "start" || status.phase === "starting";
   const label = busy === "start" ? t("等待授权", "Awaiting permission") : busy === "stop" ? phases.stopping : phases[status.phase];
   return (
     <section className="home" data-active={active} data-stagger="">
@@ -202,7 +204,7 @@ export function Home({
         {traffic && (
           <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />
         )}
-        {status.profile && !active ? (
+        {status.profile && !active && !tapToConnect ? (
           <GlassSlideToConfirm
             key={status.profile.id + (status.phase === "error" ? "-failed" : "")}
             size="lg"
@@ -226,12 +228,17 @@ export function Home({
             size="lg"
             material="tinted"
             className="connection-action my-1 bg-graphite text-white disabled:opacity-100! aria-disabled:opacity-100!"
-            icon={busy === "stop" ? <LoaderCircle className="animate-spin" /> : !active ? <CloudDownload /> : undefined}
+            icon={connecting || busy === "stop" ? <LoaderCircle className="animate-spin" /> : !status.profile ? <CloudDownload /> : undefined}
             iconPosition="start"
             disabled={locked}
-            onClick={() => active ? void run({ action: "stop" }) : openProfile()}
+            onClick={() => {
+              if (active) void run({ action: "stop" });
+              else if (status.profile) void run({ action: "start" });
+              else openProfile();
+            }}
           >
-            {active ? t("断开代理", "Disconnect") : t("添加配置", "Add profile")}
+            {active ? t("断开代理", "Disconnect") : !status.profile ? t("添加配置", "Add profile")
+              : connecting ? label : t("启动代理", "Connect")}
           </GlassButton>
         )}
       </div>

@@ -93,6 +93,10 @@ export interface Connection {
     network?: string
     type?: string
     sourceIP?: string
+    sourcePort?: string | number
+    remoteDestination?: string
+    process?: string
+    dnsMode?: string
   }
   upload: number
   download: number

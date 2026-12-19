@@ -184,6 +184,13 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun closeRequest(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val args = invoke.getArgs()
+        val closed = Mobilecore.closeRequest(args.getString("id"), args.getLong("time"))
+        invoke.resolve(JSObject().put("closed", closed))
+    }
+
+    @Command
     fun clearRequestLog(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         Mobilecore.clearRequestLog(invoke.getArgs().getString("kind"))
         invoke.resolve(JSObject())

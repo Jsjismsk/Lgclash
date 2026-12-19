@@ -15,18 +15,19 @@ export function collectPreferences(appearance: object) {
     interval: localStorage.getItem("interval") ?? "1000",
     language: language(),
     motion: localStorage.getItem("motion") ?? "on",
+    tapToConnect: localStorage.getItem("tapToConnect") ?? "off",
   });
 }
 
 export function parsePreferences(json: string) {
   const prefs = JSON.parse(json);
-  const { appearance, traffic, interval, language, motion } = prefs;
+  const { appearance, traffic, interval, language, motion, tapToConnect = "off" } = prefs;
   // Backups from before 0.1.21 lack typography fields.
   const { mode, colors, background, intensity, font = "system", fontScale = scale.initial } = appearance;
   const { glassTransparency = defaultGlassTransparency } = appearance;
   const graphicsAcceleration = normalizeGraphicsAcceleration(appearance.graphicsAcceleration);
   const toggle = (value: unknown) => value === "on" || value === "off";
-  if (!toggle(traffic) || !toggle(motion) || !intervals.some(item => item.value === interval)
+  if (!toggle(traffic) || !toggle(motion) || !toggle(tapToConnect) || !intervals.some(item => item.value === interval)
     || !["system", "zh", "en"].includes(language) || !["system", "light", "dark"].includes(mode)
     || ![...effects, "solid", "photo"].includes(background) || !Array.isArray(colors)
     || colors.length < 1 || colors.length > 7 || !colors.every(isHex)
@@ -36,7 +37,7 @@ export function parsePreferences(json: string) {
     || typeof appearance.motion !== "boolean") throw new Error("invalid backup settings");
   return {
     appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
-    traffic, interval, language, motion,
+    traffic, interval, language, motion, tapToConnect,
   } satisfies Record<string, string>;
 }
 

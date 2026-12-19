@@ -1,5 +1,5 @@
 import { CircleAlert, Search, type LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassLayer } from "@/components/liquid-glass/glass-layer";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -84,10 +84,27 @@ export function ViewGlassField({ children, className }: { children: ReactNode; c
 export function ViewSearch({ query, setQuery, label }: {
   query: string; setQuery: (value: string) => void; label: string;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    function focusSearch() {
+      if (!document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+        input.current?.focus();
+        input.current?.select();
+      }
+    }
+    window.addEventListener("lgclash:find", focusSearch);
+    return () => window.removeEventListener("lgclash:find", focusSearch);
+  }, []);
   return (
     <ViewGlassField className="apple-view-search">
       <Search aria-hidden />
-      <Input type="search" aria-label={label} placeholder={label} value={query}
+      <Input ref={input} type="search" aria-label={label} placeholder={label} value={query}
+        onKeyDown={event => {
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          if (query) setQuery("");
+          else input.current?.blur();
+        }}
         autoComplete="off" onChange={(event) => setQuery(event.currentTarget.value)} />
     </ViewGlassField>
   );

@@ -212,6 +212,28 @@ func ClearRequestLog(kind string) {
 	}
 }
 
+// CloseRequest targets an active tracker from the current visible history. A
+// delayed tap on an evicted entry must not affect a later session or another
+// request to the same destination. Close outside the history lock because
+// the relay's completion hook updates the same ring.
+func CloseRequest(id string, startedAt int64) bool {
+	if id == "" || startedAt <= 0 {
+		return false
+	}
+	var tracker statistic.Tracker
+	history.Lock()
+	if history.running {
+		for _, row := range history.normal.slots[:history.normal.size] {
+			if row.ID == id && row.Time == startedAt && row.Status == "active" {
+				tracker = statistic.DefaultManager.Get(id)
+				break
+			}
+		}
+	}
+	history.Unlock()
+	return tracker != nil && tracker.Close() == nil
+}
+
 // Bound user-controlled profile labels, rule payloads and DNS names. Avoid
 // retaining a backing string containing a whole config or a subscription URL.
 func logLabel(s string) string {

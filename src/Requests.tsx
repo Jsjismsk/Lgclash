@@ -1,9 +1,11 @@
 import { t } from "@/locale";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDownWideNarrow, ArrowUpNarrowWide, AppWindow, ArrowUpToLine, Globe2, Pause, Play, Search, Trash2, Unplug } from "lucide-react";
+import { Activity, ArrowDownWideNarrow, ArrowUpNarrowWide, AppWindow, ArrowUpToLine, ChartNoAxesColumn, ChevronRight, Globe2, Pause, Play, Search, Trash2, Unplug, X } from "lucide-react";
 import { DnsCacheButton } from "@/DnsCacheButton";
 import { DetailHeader } from "@/Detail";
-import { android, type RequestKind } from "@/proxy";
+import { android, request, type RequestKind } from "@/proxy";
+import { breakdown, canonicalHost, meanDuration, type BreakdownOrder } from "@/connectionInsights";
+import { notifyRequestFailure } from "@/feedback";
 import { useRequestLog, type RequestEntry } from "@/requestLog";
 import { useAppearance } from "@/theme/appearance";
 import {
@@ -19,7 +21,7 @@ import {
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { compareTraffic, trafficValue, type TrafficOrder } from "@/connectionRates";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ClearableInput } from "@/SettingControls";
+import { Choices, ClearableInput } from "@/SettingControls";
 import { Item } from "@/components/ui/item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import "./requests.css";
@@ -142,7 +144,97 @@ function AppIcon({ item }: { item: RequestEntry }) {
   );
 }
 
-function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
+type GroupBy = "host" | "app" | "rule" | "outbound" | "query" | "response";
+type DrillDown = { group: GroupBy; key: string; label: string };
+type QuickFilter = "all" | "active" | "issues" | "closed" | "slow" | "ipv6";
+
+function issue(item: RequestEntry) {
+  if (item.queryType) return item.status !== "NOERROR";
+  const status = state(item);
+  return status === "failed" || status === "rejected";
+}
+
+function quickMatch(item: RequestEntry, filter: QuickFilter) {
+  switch (filter) {
+    case "all": return true;
+    case "active": return state(item) === "active";
+    case "issues": return issue(item);
+    case "closed": return state(item) === "closed";
+    case "slow": return (item.duration ?? 0) >= 250;
+    case "ipv6": return item.queryType === "AAAA";
+  }
+}
+
+function groupKey(item: RequestEntry, group: GroupBy) {
+  switch (group) {
+    case "host": return canonicalHost(item.host);
+    case "app": return item.uid ? String(item.uid) : "";
+    case "query": return item.queryType ?? "";
+    case "response": return item.status;
+    case "rule": return matchedRule(item);
+    case "outbound": return item.chains?.[item.chains.length - 1] ?? "";
+  }
+}
+
+function RequestBreakdown({ rows, dns, drill }: {
+  rows: RequestEntry[]; dns: boolean; drill: (focus: DrillDown) => void;
+}) {
+  const [group, setGroup] = useState<GroupBy>("host");
+  const [order, setOrder] = useState<BreakdownOrder>(dns ? "count" : "traffic");
+  const choices: [GroupBy, string][] = [["host", t("目标", "Host")], ["app", t("应用", "App")]];
+  if (dns) choices.push(["query", t("类型", "Type")], ["response", t("返回码", "RCODE")]);
+  else choices.push(["rule", t("规则", "Rule")], ["outbound", t("出口", "Exit")]);
+  const { ranked, total } = useMemo(() => breakdown(rows, item => groupKey(item, group), item => ({
+    upload: item.upload, download: item.download, failed: issue(item), duration: dns ? item.duration : undefined,
+  }), order), [rows, group, order, dns]);
+  const apps = new Map(rows.filter(row => row.uid).map(row => [String(row.uid), ownerName(row)]));
+  const traffic = total.download + total.upload;
+  const mean = meanDuration(total);
+  return <>
+    <DialogHeader>
+      <DialogTitle>{dns ? t("DNS 分析", "DNS insights") : t("连接分析", "Connection insights")}</DialogTitle>
+      <DialogDescription>
+        {t(`当前筛选 ${total.count} 条 · 异常 ${total.failures} 条`, `${total.count} matching · ${total.failures} issues`)}
+        {dns ? mean != null && t(` · 平均 ${duration(mean)}`, ` · Avg ${duration(mean)}`) : ` · ${bytes(traffic)}`}
+      </DialogDescription>
+    </DialogHeader>
+    <div className="grid min-w-0 gap-2">
+      <Choices label={t("汇总维度", "Group by")} value={group} choices={choices} onChange={setGroup} />
+      <Choices<BreakdownOrder> label={t("汇总排序", "Rank by")} value={order} onChange={setOrder}
+        choices={[["count", t("按数量", "By count")], dns
+          ? ["duration", t("按平均耗时", "By mean time")] : ["traffic", t("按总流量", "By traffic")]]} />
+    </div>
+    <div key={group + order} className="request-breakdown">
+      {ranked.map(row => {
+        const label = group === "app" && row.key ? apps.get(row.key) || `UID ${row.key}`
+          : row.key || t("未知", "Unknown");
+        const flow = row.download + row.upload;
+        const average = meanDuration(row);
+        const percent = order === "traffic" && traffic > 0 ? 100 * flow / traffic : 100 * row.count / total.count;
+        return <Button key={row.key} type="button" variant="ghost" onClick={() => drill({ group, key: row.key, label })}>
+          <span className="min-w-0 grid gap-1 text-left">
+            <span className="truncate">{label}</span>
+            <span className="hint">
+              {t(`${row.count} 条`, `${row.count} records`)}
+              {dns ? average != null && t(` · 平均 ${duration(average)}`, ` · Avg ${duration(average)}`)
+                : ` · ↓ ${bytes(row.download)} · ↑ ${bytes(row.upload)}`}
+              {row.failures > 0 && t(` · 异常 ${row.failures}`, ` · ${row.failures} issues`)}
+            </span>
+            <span className="insight-track" aria-hidden><span style={{ width: `${percent}%` }} /></span>
+          </span>
+          <ChevronRight aria-hidden />
+        </Button>;
+      })}
+    </div>
+    <DialogFooter>
+      <DialogClose asChild><Button type="button" variant="outline">{t("关闭", "Close")}</Button></DialogClose>
+    </DialogFooter>
+  </>;
+}
+
+function Details({ item, dns, disconnect, closing }: {
+  item: RequestEntry; dns: boolean; disconnect: () => void; closing: boolean;
+}) {
   const time = date.format(item.time) + " " + clock.format(item.time) + "." + String(item.time % 1000).padStart(3, "0");
   const note = ownerNote(item);
   const failedDial = item.failureKind || item.endReason === "failed" || (item.status === "failed" && !item.endReason);
@@ -216,8 +308,12 @@ function Details({ item, dns }: { item: RequestEntry; dns: boolean }) {
         )}
       </div>
       <DialogFooter>
+        {!dns && item.status === "active" &&
+          <Button type="button" variant="outline" disabled={closing} onClick={disconnect}>
+            <Unplug data-icon="inline-start" />{t("断开此连接", "Disconnect this flow")}
+          </Button>}
         <DialogClose asChild>
-          <Button type="button" className="w-full">{t("关闭", "Close")}</Button>
+          <Button type="button">{t("关闭", "Close")}</Button>
         </DialogClose>
       </DialogFooter>
     </>
@@ -320,13 +416,18 @@ export function Requests({ back }: { back: () => void }) {
   const [order, setOrder] = useState<TrafficOrder>("start");
   const [descending, setDescending] = useState(true);
   const [sorting, setSorting] = useState(false);
+  const [filter, setFilter] = useState<QuickFilter>("all");
+  const [insights, setInsights] = useState(false);
+  const [focus, setFocus] = useState<DrillDown>();
+  const [closeTarget, setCloseTarget] = useState<RequestEntry>();
+  const [closing, setClosing] = useState(false);
   const [paused, setPaused] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [position, setPosition] = useState(0);
   const [detail, setDetail] = useState<RequestEntry>();
   const [confirm, setConfirm] = useState(false);
   const [clearFailed, setClearFailed] = useState(false);
-  const { snapshot, problem, clearing, clear, reload } = useRequestLog(kind, paused || browsing || confirm);
+  const { snapshot, problem, clearing, clear, reload } = useRequestLog(kind, paused || browsing || confirm || insights);
   const dns = kind === "dns";
   const labels = { normal: t("普通请求", "Connections"), dns: t("DNS 请求", "DNS queries") };
   const ready = snapshot?.kind === kind;
@@ -336,6 +437,9 @@ export function Requests({ back }: { back: () => void }) {
     if (!snapshot?.running) {
       setDetail(undefined);
       setConfirm(false);
+      setCloseTarget(undefined);
+      setInsights(false);
+      setFocus(undefined);
     } else if (detail) {
       const current = items.find(item => item.id === detail.id);
       if (current && current !== detail) setDetail(current);
@@ -346,13 +450,16 @@ export function Requests({ back }: { back: () => void }) {
   }, [snapshot?.running, items, detail]);
   const search = query.trim().toLowerCase();
   const rows = useMemo(() => {
-    const filtered = search ? items.filter(row => matches(row, search)) : items;
+    const filtered = items.filter(row => quickMatch(row, filter) &&
+      (!focus || groupKey(row, focus.group) === focus.key) && (!search || matches(row, search)));
     if (dns || (order === "start" && descending)) return filtered;
     return [...filtered].sort((a, b) => compareTraffic(metric(a, order), metric(b, order), descending));
-  }, [items, search, dns, order, descending]);
+  }, [items, search, dns, order, descending, filter, focus]);
+  const filtering = !!search || !!focus || filter !== "all";
   const dismiss = useCallback(() => {
     setConfirm(false);
     setDetail(undefined);
+    setInsights(false);
   }, []);
 
   function changeKind(next: string) {
@@ -361,6 +468,8 @@ export function Requests({ back }: { back: () => void }) {
     setKind(next);
     setClearFailed(false);
     setQuery("");
+    setFocus(undefined);
+    setFilter("all");
     follow();
   }
 
@@ -377,6 +486,7 @@ export function Requests({ back }: { back: () => void }) {
   async function clearSelected() {
     setConfirm(false);
     if (await clear()) {
+      setFocus(undefined);
       top();
       setClearFailed(false);
     } else {
@@ -384,18 +494,39 @@ export function Requests({ back }: { back: () => void }) {
     }
   }
 
+  async function disconnect(target: RequestEntry) {
+    setClosing(true);
+    try {
+      const { closed } = await request<{ closed: boolean }>({ action: "closeRequest", id: target.id, time: target.time });
+      if (!closed) notifyRequestFailure(t("这条连接已结束或记录已失效。", "This connection has ended or its record expired."));
+      dismiss();
+      follow();
+      reload();
+    } catch {
+      notifyRequestFailure(t("无法断开这条连接。", "Could not disconnect this flow."));
+    } finally {
+      setClosing(false);
+    }
+  }
+
   const message = !android ? t("请在安卓应用中查看请求", "Open the Android app to view requests")
     : !ready ? problem ? t("暂时无法读取请求", "Requests unavailable") : t("正在读取请求…", "Loading requests…")
     : !snapshot.running ? t("代理未启动", "Proxy is off")
-    : search ? t("没有匹配的请求", "No matching requests")
+    : filtering ? t("没有匹配的请求", "No matching requests")
     : paused ? t("刷新已暂停", "Updates paused") : dns ? t("等待 DNS 查询", "Waiting for DNS queries") : t("等待新连接", "Waiting for connections");
   const EmptyIcon = search ? Search : !snapshot?.running ? Unplug : dns ? Globe2 : Activity;
   const action = paused ? t("继续刷新", "Resume updates") : t("暂停刷新", "Pause updates");
 
   return (
     <section className="page requests settings-ui" data-stagger="">
-      <DetailHeader title={t("请求", "Requests")} back={sorting ? () => setSorting(false) : detail || confirm ? dismiss : back}>
+      <DetailHeader title={t("请求", "Requests")} back={sorting ? () => setSorting(false) : closeTarget
+        ? () => setCloseTarget(undefined) : detail || confirm || insights ? dismiss : back}>
         <HeaderButtonGroup aria-label={t("记录操作", "Log actions")}>
+          <GlassButtonGroupItem aria-label={dns ? t("DNS 分析", "DNS insights") : t("连接分析", "Connection insights")}
+            aria-haspopup="dialog" disabled={!rows.length || clearing} onClick={() => setInsights(true)}>
+            <ChartNoAxesColumn />
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
           <GlassButtonGroupItem aria-label={action} disabled={!snapshot?.running || clearing}
             onClick={() => paused ? follow() : setPaused(true)}>
             {paused ? <Play /> : <Pause />}
@@ -419,6 +550,15 @@ export function Requests({ back }: { back: () => void }) {
             placeholder={dns ? t("搜索应用、域名或 IP", "Apps, DNS or IP") : t("搜索应用、域名或错误", "Apps, hosts or errors")}
             onValueChange={text => { setQuery(text); top(); }}
             onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }} />
+          <Choices<QuickFilter> label={t("筛选请求", "Filter requests")} value={filter}
+            choices={dns ? [["all", t("全部", "All")], ["issues", t("异常", "Issues")], ["slow", "≥250 ms"], ["ipv6", "AAAA"]]
+              : [["all", t("全部", "All")], ["active", t("活跃", "Active")], ["issues", t("异常", "Issues")], ["closed", t("结束", "Closed")]]}
+            onChange={next => { setFilter(next); top(); }} />
+          {focus && <Button type="button" variant="outline" className="request-focus"
+            aria-label={t(`取消筛选 ${focus.label}`, `Clear filter ${focus.label}`)}
+            onClick={() => { setFocus(undefined); top(); }}>
+            <span className="truncate">{focus.label}</span><X aria-hidden />
+          </Button>}
           <div className="request-feed">
             <div className="request-summary-line">
               <div className="request-summary">
@@ -430,7 +570,7 @@ export function Requests({ back }: { back: () => void }) {
                 {browsing ? <Button type="button" size="sm" variant="ghost" onClick={follow}>
                   <ArrowUpToLine data-icon="inline-start" />{t("回到最新", "Latest")}
                 </Button>
-                  : <span>{search ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
+                  : <span>{filtering ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
               </div>
               {!dns && <div className="flex items-center gap-1">
                 <Select open={sorting} onOpenChange={setSorting} value={order} onValueChange={value => {
@@ -467,11 +607,31 @@ export function Requests({ back }: { back: () => void }) {
           </div>
         </TabsContent>
       </Tabs>
-      <Dialog open={!!detail} onOpenChange={show => { if (!show) setDetail(undefined); }}>
-        {detail && <DialogContent showCloseButton={false} className="settings-popup request-dialog">
-          <Details item={detail} dns={dns} />
+      <Dialog open={insights} onOpenChange={setInsights}>
+        {insights && <DialogContent showCloseButton={false} className="settings-popup request-insights">
+          <RequestBreakdown rows={rows} dns={dns} drill={next => { setFocus(next); setInsights(false); top(); }} />
         </DialogContent>}
       </Dialog>
+      <Dialog open={!!detail} onOpenChange={show => { if (!show) setDetail(undefined); }}>
+        {detail && <DialogContent showCloseButton={false} className="settings-popup request-dialog">
+          <Details item={detail} dns={dns} closing={closing} disconnect={() => setCloseTarget(detail)} />
+        </DialogContent>}
+      </Dialog>
+      <AlertDialog open={!!closeTarget} onOpenChange={open => { if (!open) setCloseTarget(undefined); }}>
+        <AlertDialogContent className="settings-popup">
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t("断开此连接？", "Disconnect this flow?")}</AlertDialogTitle>
+            <AlertDialogDescription className="wrap-anywhere">
+              {closeTarget?.destination || closeTarget?.host}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t("取消", "Cancel")}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={closing}
+              onClick={() => { if (closeTarget) void disconnect(closeTarget); }}>{t("断开", "Disconnect")}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent className="settings-popup">
           <AlertDialogHeader>

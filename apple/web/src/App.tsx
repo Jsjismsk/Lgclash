@@ -205,7 +205,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     ),
     proxies: <ProxiesView status={status} profile={routingProfile} mode={preferences.mode}
       busy={!!pending} onFailover={workspace.setFailoverGroup} onFavorite={workspace.favoriteNode} />,
-    connections: <ConnectionsView status={status} />,
+    connections: <ConnectionsView key={status.running ? status.startedAt ?? "live" : "off"} status={status} />,
     logs: <LogsView status={status} />,
     rules: <RulesView status={status} profile={routingProfile} />,
     appearance: <AppearanceView preferences={preferences} dark={dark} busy={!ready || Boolean(pending)}

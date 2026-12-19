@@ -147,8 +147,15 @@ function LanguagePanel() {
 
 function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
   const [motion, setMotion] = useState(() => localStorage.getItem("motion") !== "off");
+  const [tapToConnect, setTapToConnect] = useState(() => localStorage.getItem("tapToConnect") === "on");
   return <FieldGroup className="tool-fields preferences" data-stagger="">
     {android && <QuickSettingsTile />}
+    <Toggle label={t("轻点启动代理", "Tap to connect")}
+      description={t("开启后，主页用单击按钮代替滑动确认。", "Use a single tap on Home in place of the slide gesture.")}
+      checked={tapToConnect} set={enabled => {
+        localStorage.setItem("tapToConnect", enabled ? "on" : "off");
+        setTapToConnect(enabled);
+      }} />
     <Toggle label={t("主页显示实时流量", "Show live traffic")} checked={traffic} set={setTraffic} />
     <Field className="tool-field" data-disabled={!traffic}>
       <FieldTitle>{t("流量刷新频率", "Traffic refresh rate")}</FieldTitle>

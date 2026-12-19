@@ -548,6 +548,60 @@
 }
 
 .apple-connection-row { grid-template-columns: minmax(0, 1fr) minmax(72px, 0.33fr) auto auto; }
+.apple-view-row > button.apple-flow-target {
+  justify-self: stretch;
+  align-self: stretch;
+  justify-content: center;
+  padding: 5px 6px;
+  border-radius: 12px;
+  text-align: start;
+  cursor: pointer;
+}
+.apple-flow-target:is(:focus-visible, :hover) { background: var(--glass-control); }
+.apple-flow-target:is(:focus-visible, :hover) .apple-row-name { color: var(--primary); }
+.apple-flow-details {
+  display: grid;
+  grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  gap: 8px 12px;
+  max-height: 50vh;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  text-align: start;
+  padding: 4px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.apple-flow-details dt { color: var(--muted-foreground); }
+.apple-flow-details dd { text-align: end; overflow-wrap: anywhere; }
+.apple-breakdown-options { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.apple-breakdown-options [data-slot="select-trigger"] { min-width: 120px; }
+.apple-breakdown-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  justify-content: stretch;
+  gap: 12px;
+  min-height: 68px;
+  height: auto;
+  padding-inline: 8px;
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+}
+.apple-breakdown-track {
+  width: 100%;
+  margin-block-start: 4px;
+  border-radius: 999px;
+  background: var(--glass-hairline);
+}
+.apple-breakdown-track > span {
+  display: block;
+  height: 5px;
+  border-radius: inherit;
+  background: var(--primary);
+}
+.apple-breakdown-row .apple-row-caption { white-space: normal; overflow-wrap: anywhere; }
 
 .apple-connection-route,
 .apple-connection-bytes {
