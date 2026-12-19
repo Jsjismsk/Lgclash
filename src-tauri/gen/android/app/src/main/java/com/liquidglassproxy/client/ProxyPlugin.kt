@@ -250,6 +250,18 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun importLocalProfile(invoke: Invoke) = command(invoke) {
+        val args = invoke.getArgs()
+        editProfile { importLocal(args.getString("content"), args.getBoolean("encoded"), args.optString("name")) }
+    }
+
+    @Command
+    fun organizeProfile(invoke: Invoke) = command(invoke) {
+        val args = invoke.getArgs()
+        organizeProfile(args.getString("id"), args.opt("name") as? String, args.opt("pinned") as? Boolean)
+    }
+
+    @Command
     fun selectProfile(invoke: Invoke) = command(invoke) {
         editProfile { activate(invoke.getArgs().getString("id")) }
     }
@@ -264,7 +276,8 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
         val failed = editProfile { refreshAll() }
         val result = status()
         if (failed.isNotEmpty()) {
-            val updated = result.getJSONArray("profiles").length() - failed.size
+            val items = result.getJSONArray("profiles")
+            val updated = (0 until items.length()).count { !items.getJSONObject(it).optBoolean("local") } - failed.size
             result.put("failedProfileIds", JSONArray(failed))
             result.put("warning", "已更新 $updated 份配置，${failed.size} 份更新失败，已保留原配置。")
         }

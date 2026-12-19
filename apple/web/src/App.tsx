@@ -194,6 +194,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         supportsAge={status.platform !== "web"}
         controlColor={preferences.colors[0]}
         onImport={workspace.importProfile}
+        onOrganize={workspace.organizeProfile}
         onRefresh={workspace.refreshProfile}
         onRefreshAll={workspace.refreshAll}
         onSelect={workspace.selectProfile}

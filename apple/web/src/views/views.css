@@ -28,6 +28,18 @@
   border-radius: 999px;
 }
 
+.apple-profile-filters, .apple-profile-name-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.apple-profile-name-edit h2 { flex: 1; min-width: 0; }
+.apple-profile-filters { flex-wrap: wrap; }
+.apple-profile-filters [data-slot="select-trigger"] { min-height: 40px; }
+.reflective-profile-head button[aria-pressed="true"] { background: var(--glass-highlight); color: var(--primary); }
+.apple-profile-alert { margin-top: 5px; color: var(--destructive); font-size: 13px; font-weight: 600; }
+
 .apple-view-action-effect:has(> .dashboard-effect-surface > button:disabled) {
   pointer-events: none;
 }

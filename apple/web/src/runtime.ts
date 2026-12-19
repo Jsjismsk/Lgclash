@@ -30,6 +30,7 @@ export interface RuntimeStatus {
 }
 
 export interface Profile {
+  pinned?: boolean
   failoverGroup?: string
   id: string
   name: string

@@ -47,7 +47,7 @@ export default function App() {
   const [{ page, shown }, setRoute] = useState<{ page: Route; shown: Route }>({
     page: "home", shown: "home",
   });
-  const [profileDraft, setProfileDraft] = useState({ name: "", url: "" });
+  const [profileDraft, setProfileDraft] = useState({ name: "", url: "", local: false });
   const [expanded, setExpanded] = useState<string[]>([]);
   const offsets = useRef(new Map<Route, number>());
   const nodeOffsets = useRef(new Map<string, number>());
@@ -99,7 +99,10 @@ export default function App() {
   const viewSource = useCallback((id: string) => navigate(`source:${id}`), [navigate]);
   const editOverrides = useCallback((id: string) => navigate(`overrides:${id}`), [navigate]);
   const openSettings = useCallback(() => navigate("settings"), [navigate]);
-  const addProfile = useCallback(() => navigate("add"), [navigate]);
+  const addProfile = useCallback((local = false) => {
+    setProfileDraft(previous => ({ ...previous, local }));
+    navigate("add");
+  }, [navigate]);
   const changeTraffic = useCallback((next: boolean) => {
     setTraffic(next);
     localStorage.setItem("traffic", next ? "on" : "off");

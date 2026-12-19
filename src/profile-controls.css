@@ -1,4 +1,20 @@
 .profile-caption { container-type: inline-size; }
+.profile-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.profile-tools [data-slot="select-trigger"] { max-width: 44vw; }
+.profile-alert { display: block; color: var(--danger-ink); font-size: var(--text-xs); font-weight: 550; }
+.profile-facts { display: grid; grid-template-columns: max-content 1fr; gap: 8px; font-size: var(--text-sm); }
+.profile-facts dt { color: var(--color-muted); }
+.profile-facts dd { text-align: end; font-variant-numeric: tabular-nums; }
+.add-profile [data-slot="textarea"] {
+  min-height: 128px;
+  max-height: 32dvh;
+  overflow: auto;
+  user-select: text;
+  background: var(--glass-control-surface);
+  border-color: var(--glass-line);
+  font-family: monospace;
+  resize: none;
+}
 .add-profile [data-slot="field"] { min-width: 0; gap: 9px; }
 .add-profile [data-slot="field-label"] { font-size: var(--text-15); }
 .add-profile [data-slot="input-group"] {

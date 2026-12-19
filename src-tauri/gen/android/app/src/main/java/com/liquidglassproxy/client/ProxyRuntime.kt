@@ -124,6 +124,8 @@ internal object ProxyRuntime {
 
     fun profileSource(id: String): String = profiles.readSource(id)
 
+    fun organizeProfile(id: String, name: String?, pinned: Boolean?) = profiles.organize(id, name, pinned)
+
     fun <T> editProfile(action: ProfileStore.() -> T): T =
         applyChange { restart -> profiles.edit(service != null, restart, action) }
 

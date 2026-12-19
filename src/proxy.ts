@@ -27,6 +27,8 @@ export type Profile = {
   id: string;
   name: string;
   updatedAt: number;
+  pinned?: boolean;
+  local?: boolean;
   expiresAt?: number;
   remainingPercent?: number;
   overridden?: boolean;
@@ -70,6 +72,8 @@ type Command =
   | { action: "refreshProfile" | "removeProfile" | "selectProfile"; id: string }
   | { action: "setProfileOverrides"; id: string; options: ProfileOverrides }
   | { action: "importProfile"; url: string; name?: string }
+  | { action: "importLocalProfile"; content: string; encoded: boolean; name: string }
+  | { action: "organizeProfile"; id: string; name?: string; pinned?: boolean }
   | { action: "selectProxy"; group: string; name: string }
   | { action: "setMode"; mode: Mode; compact?: boolean };
 
@@ -202,6 +206,7 @@ export function useProxy(trafficVisible: boolean) {
     setBusy(command);
     setError("");
     const refreshing = command.action === "refreshProfile" || command.action === "refreshAllProfiles";
+    const importing = command.action === "importProfile" || command.action === "importLocalProfile";
     if (refreshing) setRefreshResult(undefined);
     if (command.action === "selectProfile" || command.action === "removeProfile") dismissRequestFailure();
     try {
@@ -223,13 +228,13 @@ export function useProxy(trafficVisible: boolean) {
         return true;
       }
       const work = request<Status>(command);
-      const animate = refreshing || command.action === "importProfile" || command.action === "setProfileOverrides";
+      const animate = refreshing || importing || command.action === "setProfileOverrides";
       const next = await (animate ? withPendingFeedback(work) : work);
       setStatus(next);
       if (refreshing) {
         const all = command.action === "refreshAllProfiles";
         const failed = new Set(next.failedProfileIds);
-        const targets = command.action === "refreshProfile" ? [command.id] : next.profiles.map(profile => profile.id);
+        const targets = command.action === "refreshProfile" ? [command.id] : next.profiles.filter(profile => !profile.local).map(profile => profile.id);
         // Older native builds only report a warning. Never claim that an
         // unknown subset of a batch succeeded.
         if (!next.warning || failed.size) {
@@ -242,11 +247,11 @@ export function useProxy(trafficVisible: boolean) {
       return true;
     } catch (cause) {
       const message = typeof cause === "string" ? cause : "操作失败，请重试。";
-      if (command.action === "importProfile") {
+      if (importing) {
         notifyImportFailure(nativeMessage(message));
       } else if (refreshing || command.action === "selectProfile" || command.action === "removeProfile") {
         notifyRequestFailure(nativeMessage(message));
-      } else if (command.action === "setProfileOverrides") {
+      } else if (command.action === "setProfileOverrides" || command.action === "organizeProfile") {
         notifyFailure(nativeMessage(message));
       } else {
         setError(message);

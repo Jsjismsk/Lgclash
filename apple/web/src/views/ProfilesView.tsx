@@ -1,7 +1,7 @@
 import { translateCurrent, useI18n } from "@/i18n";
 import { subscriptionUsage } from "@/subscription";
-import { CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Plus, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { Check, CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Pencil, Pin, PinOff, Plus, RefreshCw, SearchX, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassLens } from "@/components/liquid-glass/glass-lens";
@@ -14,12 +14,14 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { libraryFilters, listProfiles, type LibraryFilter } from "../../../../src/profileLibrary";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { ProfileOverrides } from "@/profileOverrides";
 import { cleanProfileURL, messageOf, type Profile, type ProfileInput } from "@/runtime";
 import { ProfileWorkbench, type ProfileWorkbenchPage } from "./ProfileWorkbench";
-import { formatBytes, formatTimestamp, ViewEmpty, ViewError, ViewGlassField } from "./common";
+import { formatBytes, formatTimestamp, ViewEmpty, ViewError, ViewGlassField, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
 
 
@@ -30,6 +32,7 @@ type ProfilesProps = {
   controlColor?: string;
   onImport: (input: ProfileInput, button: Element | null, close: () => void) => Promise<void>;
   onSelect: (id: string) => Promise<void>;
+  onOrganize: (id: string, edit: { name?: string; pinned?: boolean }) => Promise<void>;
   onRefresh: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onRefreshAll?: () => Promise<void>;
@@ -201,7 +204,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
 }
 
 export function ProfilesView({
-  profiles, activeId, supportsAge, controlColor, onImport, onSelect, onRefresh, onDelete, onRefreshAll, onSaveOverrides, onPreviewOverrides,
+  profiles, activeId, supportsAge, controlColor, onImport, onSelect, onOrganize, onRefresh, onDelete, onRefreshAll, onSaveOverrides, onPreviewOverrides,
 }: ProfilesProps) {
   const { t, language } = useI18n();
   const { colors } = useVisualEffects();
@@ -209,6 +212,24 @@ export function ProfilesView({
   const [workbench, setWorkbench] = useState<{ id: string; page: ProfileWorkbenchPage }>();
   const openedProfile = profiles.find((profile) => profile.id === workbench?.id);
   const [removing, setRemoving] = useState<Profile>();
+  const [renaming, setRenaming] = useState<{ id: string; name: string }>();
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<LibraryFilter>("all");
+  const [now, setNow] = useState(Date.now);
+  const labels = libraryFilters(t);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const summaries = useMemo(() => profiles.map(profile => {
+    const usage = subscriptionUsage(profile.userInfo);
+    return {
+      profile, usage, name: profile.name, updatedAt: profile.updatedAt, pinned: profile.pinned,
+      local: !profile.source, overridden: profile.overrides?.enabled, expiresAt: usage.expiresAt,
+      remainingPercent: usage.total > 0 ? Math.max(0, usage.total - usage.used) / usage.total * 100 : undefined,
+    };
+  }), [profiles]);
+  const { visible, attention } = listProfiles(summaries, filter, query, now, t);
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
 
@@ -251,23 +272,42 @@ export function ProfilesView({
         </div>
       </div>
       <ViewError message={error} />
-      {importing && <ImportProfile onImport={onImport} supportsAge={supportsAge} cancel={() => setImporting(false)} />}
+      {importing && <ImportProfile onImport={async (input, button, close) => {
+        await onImport(input, button, close);
+        setQuery("");
+        setFilter("all");
+      }} supportsAge={supportsAge} cancel={() => setImporting(false)} />}
+      {(profiles.length > 1 || query || filter !== "all") && (
+        <div className="apple-profile-filters">
+          <ViewSearch query={query} setQuery={setQuery} label={t("搜索配置名称", "Find profiles")} />
+          <Select value={filter} onValueChange={next => setFilter(next as LibraryFilter)}>
+            <SelectTrigger aria-label={t("筛选配置", "Filter profiles")}><SelectValue /></SelectTrigger>
+            <SelectContent position="popper" align="end">
+              <SelectGroup>{Object.entries(labels).map(([key, label]) =>
+                <SelectItem key={key} value={key}>{label}{key === "attention" ? ` (${attention})` : ""}</SelectItem>)}</SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       {!profiles.length && !importing && <ViewEffect effect="spotlight-card">
         <ViewEmpty icon={Files} title={t("还没有配置", "No profiles yet")}>
           {t("导入订阅链接、配置文件或节点列表后即可开始连接。", "Import a subscription link, profile file, or node list to get started.")}
         </ViewEmpty>
       </ViewEffect>}
-      {profiles.length > 0 && (
+      {profiles.length > 0 && !visible.length && <ViewEmpty icon={SearchX} title={t("没有匹配的配置", "No matching profiles")}>
+        <Button variant="outline" onClick={() => { setFilter("all"); setQuery(""); }}>{t("显示全部", "Show all")}</Button>
+      </ViewEmpty>}
+      {visible.length > 0 && (
         <div className="apple-profile-grid">
-          {profiles.map((profile) => {
+          {visible.map(({ item: { profile, usage }, notice }) => {
             const active = activeId === profile.id;
-            const usage = subscriptionUsage(profile.userInfo);
             const expires = formatTimestamp(usage.expiresAt, true, language);
             const updated = formatTimestamp(profile.updatedAt, false, language);
             const locked = !!pending || importing;
             const refreshing = !!profile.source && (pending === `refresh:${profile.id}` || pending === "refresh-all");
             const sourceLabel = profile.source ? t("远程订阅", "Remote subscription") : t("本地配置", "Local profile");
             const primaryName = active ? t("使用中", "Active") : t("正在更新", "Updating");
+            const pinLabel = profile.pinned ? t("取消置顶", "Unpin") : t("置顶", "Pin");
 
             return (
               <article className="reflective-profile-tile" data-active={active} aria-label={profile.name} key={profile.id}>
@@ -275,6 +315,11 @@ export function ProfilesView({
                   <header className="reflective-profile-head">
                     <span className="reflective-profile-icon">{profile.source ? <Link2 aria-hidden /> : <FileCode2 aria-hidden />}</span>
                     <div className="apple-view-actions">
+                      <Button variant="ghost" size="icon-sm" className="apple-row-action" disabled={locked}
+                        title={pinLabel} aria-pressed={!!profile.pinned} aria-label={`${pinLabel} ${profile.name}`}
+                        onClick={() => void run(`pin:${profile.id}`, () => onOrganize(profile.id, { pinned: !profile.pinned }))}>
+                        {profile.pinned ? <PinOff /> : <Pin />}
+                      </Button>
                       {profile.overrides?.enabled && <Badge variant="outline">{t("已覆写", "Overrides")}</Badge>}
                       {(active || refreshing) && (
                         <MicroEffect effect="status-mark" status={refreshing ? "running" : "done"} className="reflective-profile-status">
@@ -285,10 +330,33 @@ export function ProfilesView({
                   </header>
 
                   <div>
-                    <h2 className="reflective-profile-name">
-                      <AnimatedTitle text={profile.name} effect="shiny-text" colors={colors} />
-                    </h2>
+                    {renaming?.id === profile.id ?
+                      <form className="apple-profile-name-edit" onSubmit={event => {
+                        event.preventDefault();
+                        void run(`name:${profile.id}`, async () => {
+                          await onOrganize(profile.id, { name: renaming.name });
+                          setRenaming(undefined);
+                        });
+                      }}>
+                        <Input aria-label={t("配置名称", "Profile name")} autoFocus maxLength={128} value={renaming.name}
+                          disabled={locked} autoComplete="off" spellCheck={false}
+                          onChange={event => setRenaming({ id: profile.id, name: event.target.value })}
+                          onKeyDown={event => { if (event.key === "Escape") setRenaming(undefined); }} />
+                        <Button aria-label={t("保存名称", "Save name")} type="submit" variant="secondary" size="icon-sm"
+                          disabled={locked || !renaming.name.trim()}><Check /></Button>
+                        <Button aria-label={t("取消", "Cancel")} type="button" variant="ghost" size="icon-sm" disabled={locked}
+                          onClick={() => setRenaming(undefined)}><X /></Button>
+                      </form>
+                      : <div className="apple-profile-name-edit">
+                        <h2 className="reflective-profile-name">
+                          <AnimatedTitle text={profile.name} effect="shiny-text" colors={colors} />
+                        </h2>
+                        <Button variant="ghost" size="icon-sm" disabled={locked} className="apple-row-action"
+                          title={t("重命名", "Rename")} aria-label={`${t("重命名", "Rename")} ${profile.name}`}
+                          onClick={() => setRenaming({ id: profile.id, name: profile.name })}><Pencil /></Button>
+                      </div>}
                     <p className="reflective-profile-source">{sourceLabel}</p>
+                    {notice && <p className="apple-profile-alert">{notice}</p>}
                   </div>
 
                   {(updated || expires) && (

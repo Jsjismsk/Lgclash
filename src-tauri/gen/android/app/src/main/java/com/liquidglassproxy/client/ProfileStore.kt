@@ -26,11 +26,13 @@ private data class Profile(
     val selections: JSONObject,
     val overrides: JSONObject? = null,
     val overrideRevision: Long = 0,
-    val subscription: SubscriptionInfo = SubscriptionInfo()
+    val subscription: SubscriptionInfo = SubscriptionInfo(),
+    val pinned: Boolean = false
 ) {
     // Keep credentials and private storage paths out of all status responses.
     fun summary(): JSONObject = JSONObject().put("id", id)
         .put("name", name).put("updatedAt", updatedAt)
+        .put("local", source.isEmpty()).put("pinned", pinned)
         .put("overridden", overrides?.optBoolean("enabled") == true).put("overrideRevision", overrideRevision)
         .putOpt("remainingPercent", subscription.remainingPercent).putOpt("expiresAt", subscription.expiresAt)
 
@@ -51,7 +53,7 @@ private data class Profile(
                 id, folder, info.getString("name"), info.getLong("updatedAt"),
                 item.optString("source"), item.optJSONObject("selections") ?: JSONObject(),
                 item.optJSONObject("overrides")?.let { NetworkSettings.overrides(it) },
-                item.optLong("overrideRevision", 0L), SubscriptionInfo.read(info::opt)
+                item.optLong("overrideRevision", 0L), SubscriptionInfo.read(info::opt), info.optBoolean("pinned")
             )
         }
     }
@@ -222,7 +224,7 @@ internal class ProfileStore(context: Context) {
                 staged += folder
                 val overrides = if (record.has("overrides")) NetworkSettings.overrides(record.getJSONObject("overrides")) else null
                 val item = Profile(id, folder.name, name, record.getLong("updatedAt"), source, choices, overrides,
-                    subscription = SubscriptionInfo.read(record::opt))
+                    subscription = SubscriptionInfo.read(record::opt), pinned = record.optBoolean("pinned"))
                 saveValidated(item, yaml, network)
                 item
             }
@@ -302,12 +304,14 @@ internal class ProfileStore(context: Context) {
 
     fun refresh(id: String) {
         val item = find(id)
+        if (item.source.isEmpty()) throw ProxyError("本地配置无需同步。")
         replace(secureSubscriptionUrl(item.source), item, current?.id == id)
     }
 
     fun refreshAll(): List<String> {
         if (entries.isEmpty()) throw ProxyError("请先导入配置。")
-        val ids = entries.map { it.id }
+        val ids = entries.filter { it.source.isNotEmpty() }.map { it.id }
+        if (ids.isEmpty()) return emptyList()
         val failed = mutableListOf<String>()
         for (id in ids) {
             try {
@@ -320,13 +324,38 @@ internal class ProfileStore(context: Context) {
         return failed
     }
 
-    fun download(source: String, name: String) {
-        val url = secureSubscriptionUrl(source)
+    private fun customName(name: String): String? {
         val custom = name.trim().ifBlank { null }
         if (custom != null && (custom.length > 128 || custom.any { it.isISOControl() })) {
             throw ProxyError("配置名称不能包含控制字符，长度不能超过 128 个字符。")
         }
-        replace(url, entries.find { it.source == url.toString() }, true, custom)
+        return custom
+    }
+
+    // Metadata edits use the same atomic index and leave the live connection alone.
+    fun organize(id: String, name: String?, pinned: Boolean?) {
+        val item = find(id)
+        val title = if (name == null) item.name else customName(name) ?: throw ProxyError("请输入配置名称。")
+        val updated = item.copy(name = title, pinned = pinned ?: item.pinned)
+        persist(entries.map { if (it.id == id) updated else it }, if (current?.id == id) updated else current)
+    }
+
+    fun importLocal(content: String, encoded: Boolean, name: String) {
+        val title = customName(name) ?: nextName("Local")
+        val yaml = localProfileText(content, encoded)
+        val folder = File(root, UUID.randomUUID().toString())
+        val item = Profile(folder.name, folder.name, title, System.currentTimeMillis(), "", JSONObject())
+        try {
+            saveValidated(item, yaml, networkSettings())
+            persist(entries + item, item)
+        } finally {
+            if (entries.none { it.folder == folder.name }) folder.deleteRecursively()
+        }
+    }
+
+    fun download(source: String, name: String) {
+        val url = secureSubscriptionUrl(source)
+        replace(url, entries.find { it.source == url.toString() }, true, customName(name))
     }
 
     private fun nextName(host: String): String {
@@ -345,7 +374,7 @@ internal class ProfileStore(context: Context) {
                     previous?.id ?: candidate.name, candidate.name,
                     name ?: previous?.name ?: nextName(url.host), System.currentTimeMillis(),
                     url.toString(), previous?.selections ?: JSONObject(), previous?.overrides,
-                    previous?.overrideRevision ?: 0, subscription
+                    previous?.overrideRevision ?: 0, subscription, previous?.pinned ?: false
                 )
                 try {
                     saveValidated(item, yaml, NetworkSettings.read(app))

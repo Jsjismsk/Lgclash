@@ -275,6 +275,19 @@ export function useWorkspace() {
     })
   }
 
+  async function organizeProfile(id: string, edit: { name?: string; pinned?: boolean }) {
+    return exclusive("change", async () => {
+      const item = data.profiles.find(profile => profile.id === id)
+      if (!item) throw new Error(t("配置已不存在。", "This profile no longer exists."))
+      const name = edit.name?.trim() ?? item.name
+      if (edit.name !== undefined && (!name || name.length > 128 || /[\u0000-\u001f\u007f-\u009f]/.test(name))) {
+        throw new Error(t("请输入 1 到 128 个字符的配置名称。", "Use 1 to 128 characters for the profile name."))
+      }
+      const updated = { ...item, name, pinned: edit.pinned ?? item.pinned }
+      await save({ ...data, profiles: data.profiles.map(profile => profile.id === id ? updated : profile) })
+    })
+  }
+
   async function deleteProfile(id: string) {
     await exclusive("change", async () => {
       const profiles = data.profiles.filter((profile) => profile.id !== id)
@@ -351,6 +364,6 @@ export function useWorkspace() {
     }),
     stop: () => exclusive("stop", disconnect),
     setMode: (mode: Mode) => savePreferences({ ...data.preferences, mode }),
-    setFailoverGroup, savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, deleteProfile, previewOverrides, saveOverrides,
+    setFailoverGroup, savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, organizeProfile, deleteProfile, previewOverrides, saveOverrides,
   }
 }

@@ -1,5 +1,6 @@
 package com.liquidglassproxy.client
 
+import android.util.Base64
 import mobilecore.Mobilecore
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -36,6 +37,28 @@ internal fun secureSubscriptionUrl(value: String): URL {
 
 internal class SubscriptionValidationError :
     ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
+
+internal fun localProfileText(content: String, encoded: Boolean): String {
+    val decoded = if (encoded) {
+        if (content.length > ((subscriptionSizeLimit + 2) / 3) * 4) throw ProxyError(fileTooLarge)
+        try {
+            val bytes = Base64.decode(content, Base64.NO_WRAP)
+            decodeSubscriptionText(readSubscriptionBytes(bytes.inputStream()), null)
+        } catch (error: ProxyError) {
+            throw error
+        } catch (_: Exception) {
+            throw ProxyError("无法读取本地配置，请检查文件格式和编码。")
+        }
+    } else content
+    val yaml = try {
+        Mobilecore.normalizeProfile(decoded, false)
+    } catch (error: Exception) {
+        if (error.message == "subscription:too-large") throw ProxyError(fileTooLarge)
+        throw ProxyError("本地配置无效，请检查 YAML、JSON 或节点列表。")
+    }
+    if (yaml.toByteArray().size > subscriptionSizeLimit) throw ProxyError(fileTooLarge)
+    return yaml
+}
 
 // Go uses the running core's in-process tunnel, or a direct HTTPS client if
 // stopped. Keep responses as bytes until both compression and charset are known.

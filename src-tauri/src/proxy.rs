@@ -57,6 +57,8 @@ pub enum Request {
         #[serde(default)]
         name: String,
     },
+    ImportLocalProfile { content: String, encoded: bool, name: String },
+    OrganizeProfile { id: String, name: Option<String>, pinned: Option<bool> },
     SelectProfile { id: String },
     RefreshProfile { id: String },
     RefreshAllProfiles,
@@ -120,6 +122,14 @@ pub async fn proxy_request(
         ReadClipboard => ("readClipboard", json!({})),
         AddProxyTile => ("addProxyTile", json!({})),
         ImportProfile { url, name } => ("importProfile", json!({ "url": url, "name": name })),
+        ImportLocalProfile { content, encoded, name } => (
+            "importLocalProfile",
+            json!({ "content": content, "encoded": encoded, "name": name }),
+        ),
+        OrganizeProfile { id, name, pinned } => (
+            "organizeProfile",
+            json!({ "id": id, "name": name, "pinned": pinned }),
+        ),
         SelectProfile { id } => ("selectProfile", json!({ "id": id })),
         RefreshProfile { id } => ("refreshProfile", json!({ "id": id })),
         RefreshAllProfiles => ("refreshAllProfiles", json!({})),

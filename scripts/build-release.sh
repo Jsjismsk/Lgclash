@@ -12,7 +12,15 @@ dmg="Lgclash-$version-macOS-universal.dmg"
 android="src-tauri/gen/android/app/build/outputs/apk/universal/release"
 apple=apple/artifacts
 commit="$(git rev-parse HEAD)"
-pnpm android:release
+# Rust panic locations can otherwise include the build account's home directory.
+(
+  flags=(-C link-arg=-Wl,-z,max-page-size=16384
+    "--remap-path-prefix=$HOME=/build/home" "--remap-path-prefix=$PWD=/build/lgclash")
+  IFS=$'\x1f'
+  export CARGO_ENCODED_RUSTFLAGS="${flags[*]}"
+  unset IFS
+  pnpm android:release
+)
 ./apple/scripts/build-mac.sh "$@"
 "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$android/$apk" | grep -F "versionCode='$build_number' versionName='$version'" >/dev/null
 (cd "$android" && shasum -a 256 -c "$apk.sha256")
