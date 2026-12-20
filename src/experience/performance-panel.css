@@ -9,3 +9,4 @@
 .frame-distribution i{display:block;width:min(90%,34px);margin-inline:auto;background:var(--studio-tone);border-radius:6px 6px 3px 3px}
 .frame-distribution>div:nth-child(n+5) i{background:color-mix(in srgb,#dc6739 76%,var(--studio-tone))}
 .frame-distribution small{font-size:clamp(9px,3.2cqi,12px)}
+.design-panel .frame-runs [aria-pressed=true][data-slot=button]{background:var(--studio-wash);color:var(--studio-tone);border:1px solid var(--studio-tone)}

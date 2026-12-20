@@ -109,11 +109,11 @@ function createSurface(image: HTMLImageElement) {
   return { canvas, prepare };
 }
 
-export function MetallicPaint() {
+export function MetallicPaint({staticIcon=false}:{staticIcon?:boolean}) {
   const image = useRef<HTMLImageElement>(null);
   useEffect(() => {
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    if (document.hidden || reduced.matches || localStorage.getItem("motion") === "off") return;
+    if (staticIcon || document.hidden || reduced.matches || localStorage.getItem("motion") === "off") return;
     const icon = image.current!;
     let frame = 0;
     let stopped = false;
@@ -154,7 +154,7 @@ export function MetallicPaint() {
       if (!stopped) frame = requestAnimationFrame(paint);
     }, stop);
     return stop;
-  }, []);
+  }, [staticIcon]);
 
   return <img ref={image} className="size-full" src={appIcon} width={44} height={44} draggable={false} alt="Lgclash" />;
 }

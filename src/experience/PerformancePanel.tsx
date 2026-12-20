@@ -29,8 +29,8 @@ export function PerformancePanel({t,graphics,automatic}:{t:Translate;graphics:st
   {!!seconds&&<progress value={seconds-left} max={seconds} aria-label={t("检测进度","Progress")}/>}
   {interrupted&&<p role="status" className="design-note">{t("界面退到后台或没有采集到连续帧，本次结果已丢弃。","Interrupted or too few frames. This run was discarded.")}</p>}
   {result&&<>
-    <div className="quality-actions">{records.map((r,i)=><Button type="button" size="sm" key={r.stamp} disabled={!!seconds} aria-pressed={r===result}
-      variant={r===result?"secondary":"outline"} onClick={()=>select(r.stamp)}>{i?new Date(r.stamp).toLocaleTimeString():t("最近一次","Latest")}</Button>)}</div>
+    <div className="quality-actions frame-runs">{records.map((r,i)=><Button type="button" size="sm" key={r.stamp} disabled={!!seconds} aria-pressed={r===result}
+      variant="outline" onClick={()=>select(r.stamp)}>{i?new Date(r.stamp).toLocaleTimeString():t("最近一次","Latest")}</Button>)}</div>
     <div className="frame-result">
       <div className="route-line"><strong>{result.fps.toFixed(1)} FPS</strong><small>{result.count} {t("次采样","samples")} · {(result.elapsed/1000).toFixed(1)} s</small></div>
       <div className="frame-stat-grid">{stats.map(([label,value])=><div key={label}><small>{label}</small><b>{value}</b></div>)}</div>

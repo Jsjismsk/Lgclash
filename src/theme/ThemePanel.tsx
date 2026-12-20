@@ -45,7 +45,7 @@ export function ThemePanel({ back }: { back: () => void }) {
   }, [photo, update]);
 
   return (
-    <section className="page theme-panel settings-ui" data-stagger="">
+    <section className="page theme-panel settings-ui" data-stagger="" data-glass-skip="">
       <DetailHeader title={t("主题", "Theme")} back={editor ? () => setEditor(null) : back}>
         <HeaderButton icon={<RotateCcw aria-hidden />} iconPosition="start" className="px-3!"
           onClick={() => { select(0); reset(); }} disabled={pending}>

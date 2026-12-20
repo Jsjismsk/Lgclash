@@ -185,7 +185,7 @@ export function Home({
   live: boolean;
 }) {
   const { status, busy, locked, run, reload } = client;
-  const { budget } = useAppearance();
+  const { budget,graphics } = useAppearance();
   const active = status.phase === "running";
   const [tapToConnect] = useState(() => localStorage.getItem("tapToConnect") === "on");
   const connecting = busy === "start" || status.phase === "starting";
@@ -195,7 +195,7 @@ export function Home({
   return (
     <section className="home" data-connecting={connecting} data-active={active} data-stagger="">
       <header className="topbar page-header">
-        <h1 className="relative -my-0.5 -ml-0.5 size-11"><button type="button" className="quick-brand" onClick={openCommands} aria-label={t("快速前往","Quick open")}><MetallicPaint /></button></h1>
+        <h1 className="relative -my-0.5 -ml-0.5 size-11"><button type="button" className="quick-brand" onClick={openCommands} aria-label={t("快速前往","Quick open")}><MetallicPaint staticIcon={graphics==="static"} /></button></h1>
         <div className="page-header-actions">
           {status.profile && (
             <HeaderButton
