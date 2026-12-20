@@ -58,6 +58,9 @@
 }
 
 .wallpaper-preview {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   position: relative;
   aspect-ratio: 3.8;
   min-height: 136px;
@@ -101,9 +104,12 @@
   font-weight: 500;
 }
 
-.wallpaper-search {
+.wallpaper-picker-content .wallpaper-search {
   position: relative;
-  max-width: 320px;
+  display:block;
+  align-self:stretch;
+  width:100%;
+  max-width:none;
   border-radius: 11px;
   background: var(--glass-control);
 }
@@ -118,6 +124,7 @@
 }
 
 .wallpaper-search input {
+  appearance: none;
   padding-inline-start: 34px;
   background: transparent;
 }

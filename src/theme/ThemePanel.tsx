@@ -3,6 +3,8 @@ import { HaloPanel } from "../experience/Halo";
 import { ColorLibrary } from "../experience/ColorLibrary";
 import { GlyphPanel } from "../experience/GlyphPanel";
 import { ScenePanel } from "../experience/ScenePanel";
+import { useHours } from "../experience/useDaylight";
+import { Looks } from "../experience/Looks";
 import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
@@ -34,6 +36,7 @@ export function ThemePanel({ back }: { back: () => void }) {
   const [index, select] = useState(0);
   const [editor, setEditor] = useState<"font" | "color" | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const schedule=useHours();
   const selected = prefs.background;
   const choose = useCallback((background: Background) => {
     if (background === "photo" && !photo) file.current?.click();
@@ -48,14 +51,16 @@ export function ThemePanel({ back }: { back: () => void }) {
           {t("恢复默认", "Reset")}
         </HeaderButton>
       </DetailHeader>
-      <ToggleGroup type="single" className="settings-choices theme-modes" aria-label={t("外观", "Appearance")}
+      <ToggleGroup disabled={schedule.enabled} type="single" className="settings-choices theme-modes" aria-label={t("外观", "Appearance")}
         value={prefs.mode} onValueChange={mode => {
           if (mode === "light" || mode === "dark" || mode === "system") update({ mode });
         }}>
         {modes.map(({ value, label, Icon }) =>
           <ToggleGroupItem key={value} value={value}><Icon aria-hidden />{label}</ToggleGroupItem>)}
       </ToggleGroup>
+      {schedule.enabled && <p className="hint">{t("正在按日夜时间表切换，请在「外观方案与日夜」管理。","Scheduled appearance is enabled. Update it in Looks and daylight.")}</p>}
       <MotionPanel t={t}/>
+      <Looks t={t} value={prefs.background} colors={prefs.colors} apply={look=>{select(0);update({background:look.background,colors:look.colors})}}/>
       <ScenePanel t={t} value={prefs.background} choose={choose} colors={prefs.colors} dark={dark} animate={prefs.motion && graphics!=="static" && !reduceMotion}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={prefs.colors} apply={colors=>{select(0);update({colors})}}/>

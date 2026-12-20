@@ -14,6 +14,7 @@ import { DashboardEffect } from "@/effects/library/dashboard"
 import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
 import { useAppFont } from "@/fonts"
+import {useDaylight} from "../../../src/experience/useDaylight"
 import { useStyleRoot } from "../../../src/experience/preferencesReact";
 import { useMotionSurface } from "../../../src/experience/Studio";
 import { AppearanceView } from "@/effects/AppearanceView"
@@ -90,7 +91,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const liveGlass = graphics === "full" && !reduced && preferences.background !== "solid" && glassTransparency < 100
   useEffect(() => animate ? warmActionSweep() : undefined, [animate])
   const { savePreferences } = workspace
-  const dark = preferences.appearance === "dark" || (preferences.appearance === "system" && systemDark)
+  const activeAppearance=useDaylight()??preferences.appearance
+  const dark = activeAppearance === "dark" || (activeAppearance === "system" && systemDark)
   const pageItem = [...mainPages, ...toolPages].find(({ key }) => key === page)!
   const title = t(pageItem.label, pageItem.english)
   const connectionLabel = pending === "start" ? t("正在连接", "Connecting")

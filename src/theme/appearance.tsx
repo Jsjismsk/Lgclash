@@ -1,3 +1,4 @@
+import {useDaylight} from "../experience/useDaylight";
 import { useFrameBudget } from "../experience/useFrameBudget";
 import { t } from "@/locale";
 import {
@@ -65,7 +66,8 @@ function useSettings() {
   const [photo, setPhoto] = useState<string>();
   const [pending, setPending] = useState(true);
   const [error, setError] = useState("");
-  const dark = prefs.mode === "system" ? deviceDark : prefs.mode === "dark";
+  const activeMode = useDaylight() ?? prefs.mode;
+  const dark = activeMode === "system" ? deviceDark : activeMode === "dark";
   const ink = readableColor(prefs.colors[0], dark);
   const update = useCallback((next: Partial<Preference>) => setPrefs(prev => ({ ...prev, ...next })), []);
 
@@ -101,16 +103,16 @@ function useSettings() {
     const sync = () => {
       if (document.hidden) return;
       if (!android) return setDeviceDark(scheme.matches);
-      void request<{ dark: boolean; hardwareAccelerated?: boolean }>({ action: "setAppearance", mode: prefs.mode })
+      void request<{ dark: boolean; hardwareAccelerated?: boolean }>({ action: "setAppearance", mode: activeMode })
         .then(result => {
           if (active && typeof result.hardwareAccelerated === "boolean") setAccelerated(result.hardwareAccelerated);
-          if (active && prefs.mode === "system" && typeof result.dark === "boolean") setDeviceDark(result.dark);
+          if (active && activeMode === "system" && typeof result.dark === "boolean") setDeviceDark(result.dark);
         })
         .catch(() => { if (active) setDeviceDark(scheme.matches); });
     };
     const onNativeChange = (event: Event) => {
       const next = (event as CustomEvent).detail?.dark;
-      if (prefs.mode === "system" && typeof next === "boolean") setDeviceDark(next);
+      if (activeMode === "system" && typeof next === "boolean") setDeviceDark(next);
     };
     const onMotion = () => setReduced(reduced.matches);
     sync();
@@ -125,7 +127,7 @@ function useSettings() {
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("appearancechange", onNativeChange);
     };
-  }, [prefs.mode]);
+  }, [activeMode]);
 
   useEffect(() => {
     let active = true;

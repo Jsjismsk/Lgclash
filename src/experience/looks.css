@@ -1,0 +1,8 @@
+.look-row {display:grid;min-width:0;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px}
+.look-row>button:first-child {justify-content:start;padding:6px;height:auto}
+.look-row i {width:34px;height:34px;border-radius:50%;flex-shrink:0;border:1px solid var(--studio-frame)}
+.look-row span {display:grid;gap:2px;text-align:start;min-width:0}
+.look-row strong {font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.look-row small {font-size:.75rem;color:var(--studio-muted)}
+.look-row .route-line {grid-column:1/-1}
+[data-panel=looks] input {border-radius:14px;min-height:40px;min-width:0;max-width:100%}

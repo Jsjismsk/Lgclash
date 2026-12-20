@@ -3,6 +3,7 @@ import { HaloPanel } from "../../../../src/experience/Halo"
 import { ColorLibrary } from "../../../../src/experience/ColorLibrary"
 import { GlyphPanel } from "../../../../src/experience/GlyphPanel"
 import { ScenePanel } from "../../../../src/experience/ScenePanel"
+import { Looks } from "../../../../src/experience/Looks"
 import { MotionPanel } from "../../../../src/experience/Studio"
 import { Check, MousePointer2, SlidersHorizontal } from "lucide-react"
 import { useId, useState } from "react"
@@ -49,6 +50,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
   return (
     <div className="appearance-page">
       <MotionPanel t={t}/>
+      <Looks t={t} value={preferences.background} colors={preferences.colors} busy={busy} apply={async look=>{await onChange({background:look.background,colors:look.colors})}}/>
       <ScenePanel t={t} value={preferences.background} choose={background=>void commit({background})} colors={preferences.colors} dark={dark} animate={graphics!=="static"} disabled={busy}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={preferences.colors} busy={busy} apply={colors=>void commit({colors})}/>

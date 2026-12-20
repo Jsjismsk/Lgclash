@@ -18,6 +18,7 @@ import { ViewError, ViewGlassField } from "./common";
 import { BusinessStatusMark } from "./BusinessEffects";
 import { ViewEffect } from "./ViewEffect";
 
+import { useHours } from "../../../../src/experience/useDaylight";
 import { Sharing } from "../../../../src/routing/Sharing";
 import { Help } from "../../../../src/routing/Help";
 
@@ -70,6 +71,7 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
   const [switchRevision, setSwitchRevision] = useState(0);
   const updating = updates.phase === "checking" || updates.phase === "downloading" || updates.phase === "opening";
   const draft = { ...preferences, ...overrides };
+  const autoHours=useHours();
   const port = portInput ?? String(preferences.mixedPort);
   const platform = { macos: "macOS", ios: "iOS", web: t("网页预览", "Web preview") }[status.platform];
   const mixedPort = /^\d+$/.test(port) ? Number(port) : 0;
@@ -212,9 +214,9 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
             <CardHeader><CardTitle>{t("外观", "Appearance")}</CardTitle></CardHeader>
             <CardContent>
               <Field orientation="horizontal" className="flex-wrap">
-                <FieldTitle className="flex-auto">{t("界面主题", "Theme")}</FieldTitle>
+                <FieldTitle className="flex-auto">{autoHours.enabled?t("日夜切换中，请在外观页管理","Scheduled via Appearance"):t("界面主题", "Theme")}</FieldTitle>
                 <GlassTabs aria-label={t("界面主题", "Theme")} className="apple-glass-segments" highlightClassName="bg-glass-highlight" options={appearance.map(({ english, ...option }) => ({ ...option, label: t(option.label, english) }))}
-                  value={draft.appearance} onValueChange={(appearance) => { if (!pending) setOverrides((value) => ({ ...value, appearance })); }} />
+                  value={draft.appearance} onValueChange={(appearance) => { if (!pending && !autoHours.enabled) setOverrides((value) => ({ ...value, appearance })); }} />
               </Field>
               <Separator className="my-3" />
               <Field orientation="horizontal" className="flex-wrap">
