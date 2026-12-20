@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CometDial } from "@/components/CometDial";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
 import { SaveActionButton, successDuration } from "@/SaveButton";
+import { ManualProfile } from "./experience/ManualProfile";
 import { HealthBoard } from "./experience/HealthBoard";
 import { HeaderButton, HeaderButtonGroup } from "@/Toolbar";
 import {
@@ -512,6 +513,11 @@ export function AddProfile({ client, back, draft, setDraft }: {
   return (
     <section className="page add-profile" data-stagger="">
       <DetailHeader title={t("添加配置", "Add profile")} back={back} />
+      <ManualProfile t={t} disabled={disabled} store={async p=>{
+        const ok=await run({action:"importLocalProfile",...p,encoded:false})
+        if(ok){setDraft({name:"",url:"",local:false});back()}
+        return ok
+      }}/>
       <form ref={form} className="min-w-0" data-stagger="" noValidate onSubmit={event => event.preventDefault()}>
         <FieldGroup data-stagger="">
           <Choices label={t("配置来源", "Profile source")} value={draft.local ? "local" : "remote"}

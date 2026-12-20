@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { libraryFilters, listProfiles, type LibraryFilter } from "../../../../src/profileLibrary";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { ManualProfile } from "../../../../src/experience/ManualProfile";
 import { HealthBoard } from "../../../../src/experience/HealthBoard";
 import type { ProfileOverrides } from "@/profileOverrides";
 import { cleanProfileURL, messageOf, type Profile, type ProfileInput } from "@/runtime";
@@ -115,6 +116,10 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
         <CardDescription>{t("添加远程订阅、Clash 配置或节点分享链接。", "Add a remote subscription, a Clash profile, or node share links.")}</CardDescription>
       </CardHeader>
       <CardContent>
+        <ManualProfile t={t} disabled={pending} store={async (profile,button)=>{
+          await onImport(profile,button,cancel)
+          return true
+        }}/>
         <form id={formId} onSubmit={(event) => void submit(event)}>
           <FieldGroup className="gap-4">
             <Tabs value={kind} onValueChange={(value) => {
