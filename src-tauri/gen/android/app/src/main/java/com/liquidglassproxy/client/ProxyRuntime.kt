@@ -35,6 +35,8 @@ internal object ProxyRuntime {
     private var service: ProxyVpnService? = null
     private var error: String? = null
     private var startedAt = 0L
+    private var limitCheck: ScheduledFuture<*>? = null
+    private var stoppedBy: String? = null
 
     // The first command after process death may come from SystemUI. Keep
     // disk access on the same queue as all profile and tunnel mutations.
@@ -106,6 +108,7 @@ internal object ProxyRuntime {
         val result = if (service != null) JSObject(Mobilecore.stats()).put("startedAt", startedAt)
             else JSObject().put("upTotal", 0L).put("downTotal", 0L)
         error?.let { result.put("error", it) }
+        stoppedBy?.let { result.put("stoppedBy", it) }
         return result.put("phase", phase().name.lowercase())
     }
 
@@ -117,6 +120,29 @@ internal object ProxyRuntime {
     }
 
     private fun groups() = if (service == null) profiles.groups() else JSONArray(Mobilecore.groups())
+
+    // The service worker survives the Activity. Serialize checks with
+    // reconnects and edits so an old plan can never close a new tunnel.
+    fun sessionLimits(query: JSONObject): JSObject {
+        val vpn = service ?: throw ProxyError("请先启动代理。")
+        val result = JSObject(Mobilecore.sessionLimits(query.toString()))
+        if (query.getString("operation") != "read") {
+            limitCheck?.cancel(false)
+            limitCheck = null
+            if (result.getBoolean("active")) {
+                limitCheck = worker.scheduleWithFixedDelay({
+                    if (service === vpn) {
+                        val due = Mobilecore.dueLimit()
+                        if (due == "time" || due == "volume") {
+                            stoppedBy = due
+                            disconnect()
+                        }
+                    }
+                }, 1L, 1L, TimeUnit.SECONDS)
+            }
+        }
+        return result
+    }
 
     fun inspectRules(query: JSONObject): JSObject {
         val encoded = query.toString()
@@ -316,6 +342,7 @@ internal object ProxyRuntime {
 
     private fun openSession(vpn: ProxyVpnService) {
         vpn.open(profiles)
+        stoppedBy = null
         startedAt = System.currentTimeMillis()
         history.start()
         sample = worker.scheduleWithFixedDelay({
@@ -324,6 +351,8 @@ internal object ProxyRuntime {
     }
 
     private fun closeSession(vpn: ProxyVpnService, restarting: Boolean) {
+        limitCheck?.cancel(false)
+        limitCheck = null
         sample?.cancel(false)
         sample = null
         if (startedAt != 0L) runCatching { history.record(JSObject(Mobilecore.stats())) }

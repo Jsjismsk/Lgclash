@@ -107,3 +107,18 @@
   @keyframes orb-echo {from {opacity:.78;transform:scale(.8)} to {opacity:0;transform:scale(1.24)}}
   @keyframes orb-wait {0%,100% {opacity:.08;transform:scale(.9)} 50% {opacity:.62;transform:scale(1.14)}}
 }
+.sharing-clients,.share-confirm {display:grid;grid-template-columns:minmax(0,1fr);gap:9px;min-width:0}
+.sharing-clients,.share-peer {padding-top:10px;border-top:1px solid var(--border,var(--color-rule))}
+.share-confirm {border-radius:14px;padding:12px;background:color-mix(in srgb,currentColor 6%,transparent)}
+.share-peer {display:flex;align-items:center;gap:8px;justify-content:space-between}
+.share-peer > div {display:grid;min-width:0;gap:3px}
+.share-peer small {color:var(--muted-foreground,var(--color-muted));font-size:.78rem}
+.share-peer strong {font-weight:550;font-variant-numeric:tabular-nums}
+.sharing-clients button {min-height:35px;border-radius:14px}
+.hop-list .hop-start {display:grid;place-items:center;min-height:56px;font-size:.85rem;background:transparent;border:1px dashed var(--border,var(--color-rule));color:var(--muted-foreground,var(--color-muted))}
+.hop-list li[data-before=true]{box-shadow:0 -3px 0 var(--primary,var(--color-accent))}
+.hop-list li[data-after=true]{box-shadow:0 3px 0 var(--primary,var(--color-accent))}
+.hop-list[data-adding=true]{outline:1px dashed var(--primary,var(--color-accent));outline-offset:4px;border-radius:15px}
+.route-line.hop-palette > .hop-grip {flex:0 0 34px;color:var(--primary,var(--color-accent))}
+.route-line.hop-palette [data-slot=select-trigger] {flex:1;min-width:0}
+.hop-palette {gap:4px}

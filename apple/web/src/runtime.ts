@@ -26,6 +26,7 @@ export interface RuntimeStatus {
   version: string
   error?: string
   mode?: Mode
+  stoppedBy?: "time" | "volume"
   startedAt?: number
 }
 
@@ -270,6 +271,7 @@ export interface AppUpdate {
 }
 
 export const runtime = {
+  sessionLimits: (query: object) => invoke<import("../../../src/SessionLimits").LimitState>("sessionLimits", {query}),
   trafficWindow: (query: object) => invoke<import("../../../src/timeline").WindowData>("trafficWindow", { query }),
   inspectRules: <T>(query: object) => invoke<T>("inspectRules", { query }),
   sharing: (operation: string, address: string, port: number) =>

@@ -1,7 +1,7 @@
 import { t } from "@/locale";
 import {
   ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined,
-  CloudDownload, LoaderCircle, Shield, ShieldCheck, Waypoints,
+  CloudDownload, LoaderCircle, Shield, ShieldCheck, Timer, Waypoints,
 } from "lucide-react";
 import { MetallicPaint } from "@/components/MetallicPaint";
 import { useEffect, useState } from "react";
@@ -18,8 +18,11 @@ import {
   GlassDialogTitle,
   GlassDialogTrigger,
 } from "@/components/liquid-glass/glass-dialog";
+import { SessionLimits, type LimitState } from "./SessionLimits";
 import { TrafficTimeline } from "./TrafficTimeline";
-import { modes, readWindow, trafficLabel, useTraffic, type ProxyClient, type Status } from "@/proxy";
+import { modes, readWindow, request, trafficLabel, useTraffic, type ProxyClient, type Status } from "@/proxy";
+
+const sessionLimits = (query: object) => request<LimitState>({ action:"sessionLimits",query });
 
 const phases = {
   get stopped() { return t("未连接", "Disconnected"); },
@@ -183,7 +186,9 @@ export function Home({
   const active = status.phase === "running";
   const [tapToConnect] = useState(() => localStorage.getItem("tapToConnect") === "on");
   const connecting = busy === "start" || status.phase === "starting";
-  const label = busy === "start" ? t("等待授权", "Awaiting permission") : busy === "stop" ? phases.stopping : phases[status.phase];
+  const label = busy === "start" ? t("等待授权", "Awaiting permission") : busy === "stop" ? phases.stopping :
+    status.phase === "stopped" && status.stoppedBy === "time" ? t("计时结束，已断开","Timer ended · disconnected") :
+    status.phase === "stopped" && status.stoppedBy === "volume" ? t("达到流量上限，已断开","Data limit reached · disconnected") : phases[status.phase];
   return (
     <section className="home" data-active={active} data-stagger="">
       <header className="topbar page-header">
@@ -200,6 +205,11 @@ export function Home({
               <span className="block min-w-0 truncate">{status.profile.name}</span>
             </HeaderButton>
           )}
+          {active && <SessionLimits t={t} key={status.startedAt} call={sessionLimits}>
+            {armed=><HeaderButton iconOnly aria-label={t("自动断开", "Auto disconnect")}
+              title={armed?t("自动断开已开启","Auto disconnect enabled"):t("自动断开","Auto disconnect")}
+              icon={<Timer aria-hidden className={armed?"limit-active":undefined}/>}/>}
+          </SessionLimits>}
           <ConnectionDetails status={status} />
         </div>
       </header>

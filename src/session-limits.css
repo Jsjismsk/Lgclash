@@ -1,0 +1,27 @@
+[data-slot=dialog-content].limit-dialog {
+  --plan-tint:var(--primary,var(--color-accent));
+  --plan-soft:color-mix(in srgb,var(--plan-tint) 7%,transparent);
+  display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);
+  padding:21px 0 0;gap:16px;width:min(450px,calc(100vw - 30px));max-height:88dvh;
+  background:var(--background,var(--color-paper));color:var(--foreground,var(--color-ink));
+  border-radius:24px;border:1px solid var(--border,var(--color-rule));font-size:.93rem
+}
+.limit-dialog [data-slot=dialog-header]{text-align:start;padding:0 48px 0 20px;gap:9px}
+.limit-dialog [data-slot=dialog-close]{padding:6px;border-radius:50%;background:var(--plan-soft)}
+.limit-dialog [data-slot=dialog-description],.limit-dialog small {font-size:.8rem;line-height:1.55;color:var(--muted-foreground,var(--color-muted))}
+.limit-stack {display:grid;grid-template-columns:minmax(0,1fr);gap:15px;padding:0 20px 21px;grid-auto-rows:max-content;overflow-y:auto;overscroll-behavior:contain}
+.limit-stack [data-slot=button],.limit-stack input {border-radius:14px;min-height:38px}
+.limit-stack input {font-variant-numeric:tabular-nums}
+.limit-presets {display:flex;flex-wrap:wrap;gap:6px}
+.limit-presets [data-slot=button] {flex:auto;min-width:0;padding-inline:7px;font-size:.8rem}
+.limit-presets [aria-pressed=true] {color:var(--plan-tint);background:var(--plan-soft);outline:1px solid currentColor;outline-offset:-1px}
+.limit-status {display:grid;gap:7px;border-radius:18px;background:var(--plan-soft);padding:14px;font-variant-numeric:tabular-nums}
+.limit-status strong {font-weight:620;font-size:1.6rem;letter-spacing:-.03em;color:var(--plan-tint)}
+.limit-status .route-line span {display:flex;align-items:center;gap:6px;font-size:.88rem}
+.limit-status .route-line svg {width:17px;height:17px}
+.limit-status progress {width:100%;height:8px;accent-color:var(--plan-tint)}
+.limit-status progress::-webkit-progress-bar {border-radius:999px;background:var(--plan-soft)}
+.limit-status progress::-webkit-progress-value {background:var(--plan-tint);border-radius:999px}
+.limit-dialog [role=alert]{color:var(--destructive,var(--danger-ink))}
+.limit-active {color:var(--primary,var(--color-accent));fill:color-mix(in srgb,currentColor 22%,transparent)}
+@media (prefers-reduced-motion:reduce){.limit-dialog {animation:none!important}}

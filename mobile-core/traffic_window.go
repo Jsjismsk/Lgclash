@@ -25,6 +25,7 @@ type meter struct {
 	ring       [maxCounters]counter
 	size, next int
 	mark       *counter
+	limit      *sessionLimit
 }
 type meterView struct {
 	Session string    `json:"session"`

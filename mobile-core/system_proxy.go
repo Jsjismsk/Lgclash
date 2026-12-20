@@ -54,6 +54,8 @@ type systemProxyServer struct {
 	clients  map[net.Conn]struct{}
 	network  netip.Prefix
 	auth     credentials.AuthStore
+	peers    map[netip.Addr]*lanPeer
+	relays   map[net.Conn]netip.Addr
 }
 
 func (p *systemProxyServer) serve() {
@@ -71,12 +73,15 @@ func (p *systemProxyServer) serve() {
 			continue
 		}
 		if !p.track(c) {
-			return
+			continue
 		}
+		p.mu.Lock()
+		credential := p.auth
+		p.mu.Unlock()
 		go func() {
 			defer p.done(c)
-			if p.auth != nil {
-				http.HandleConn(c, p, p.auth, inbound.WithInName("LAN-HTTP"))
+			if credential != nil {
+				http.HandleConn(c, p, credential, inbound.WithInName("LAN-HTTP"))
 			} else {
 				http.HandleConn(c, p, auth.Nil, inbound.WithInName("DEFAULT-HTTP"))
 			}
@@ -92,6 +97,13 @@ func (p *systemProxyServer) HandleTCPConn(c net.Conn, metadata *C.Metadata) {
 		}
 		defer p.done(c)
 	}
+	if p.network.IsValid() {
+		if !p.beginPeer(c, metadata.SrcIP.Unmap()) {
+			_ = c.Close()
+			return
+		}
+		defer p.endPeer(c)
+	}
 	p.Tunnel.HandleTCPConn(c, metadata)
 }
 
@@ -101,6 +113,15 @@ func (p *systemProxyServer) track(c net.Conn) bool {
 	if p.clients == nil {
 		_ = c.Close()
 		return false
+	}
+	if p.network.IsValid() {
+		if addr, ok := c.RemoteAddr().(*net.TCPAddr); ok {
+			peer := p.peers[addr.AddrPort().Addr().Unmap()]
+			if len(p.clients) >= 256 || peer != nil && peer.Blocked {
+				_ = c.Close()
+				return false
+			}
+		}
 	}
 	p.clients[c] = struct{}{}
 	p.workers.Add(1)

@@ -15,6 +15,8 @@ final class MacProxyRuntime {
     private var mode: RoutingMode = .rule
     private var mixedPort = 7897
     private var startedAt: Double?
+    private var limitWatcher: Task<Void, Never>?
+    private var stoppedBy: String?
     private var lastError: String?
     private var entries: [[String: Any]] = []
     private var coreVersion = "Mihomo v1.19.35"
@@ -54,6 +56,7 @@ final class MacProxyRuntime {
             "version": coreVersion,
         ]
         result["startedAt"] = startedAt
+        result["stoppedBy"] = stoppedBy
         result["error"] = lastError
         result["routeWarning"] = child?.routeWarning
         return result
@@ -122,6 +125,7 @@ final class MacProxyRuntime {
             guard child === run, run.process.isRunning else { throw MacError("连接已取消。") }
             if args["systemProxy"] as? Bool == true { try systemProxy.enable(port: port) }
             state = "connected"
+            stoppedBy = nil
             startedAt = Date().timeIntervalSince1970 * 1000
             return status
         } catch {
@@ -144,6 +148,8 @@ final class MacProxyRuntime {
             lastError = error.localizedDescription
             throw error
         }
+        limitWatcher?.cancel()
+        limitWatcher = nil
         let run = child
         child = nil
         state = "disconnecting"
@@ -289,6 +295,44 @@ final class MacProxyRuntime {
         return try await api("DELETE", path, run: connected())
     }
 
+    func sessionLimits(_ query: [String: Any]) async throws -> Any {
+        let run = try connected()
+        let result = try await api("POST", "/session-limits", run: run, body: query)
+        guard child === run, state == "connected" else { throw MacError("连接已改变。") }
+        if query["operation"] as? String != "read" {
+            limitWatcher?.cancel()
+            limitWatcher = nil
+            if let plan = result as? [String: Any], plan["active"] as? Bool == true {
+                // This task belongs to the native process, independent of
+                // WebKit throttling, visibility or the current page.
+                limitWatcher = Task { [weak self, weak run] in
+                    while !Task.isCancelled {
+                        do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+                        guard let self, let run, self.child === run, self.state == "connected" else { return }
+                        guard let live = try? await self.api("POST", "/session-limits", run: run,
+                                                           body: ["operation": "read"]) as? [String: Any] else { continue }
+                        guard !Task.isCancelled, self.child === run, self.state == "connected" else { return }
+                        guard live["active"] as? Bool == true else { return }
+                        guard let due = live["due"] as? String, due == "time" || due == "volume" else { continue }
+                        self.limitWatcher = nil
+                        do {
+                            _ = try await self.stop(interactive: false)
+                            if self.child == nil { self.stoppedBy = due }
+                        } catch {
+                            // Keep the proxy alive if restoring the previous
+                            // macOS proxy settings needs user authorization.
+                            _ = try? await self.api("POST", "/session-limits", run: run,
+                                body: ["operation": "cancel", "session": live["session"] as? String ?? ""])
+                            self.lastError = "无法自动恢复系统代理，请手动断开并确认系统授权。"
+                        }
+                        return
+                    }
+                }
+            }
+        }
+        return result
+    }
+
     func trafficWindow(_ query: [String: Any]) async throws -> Any {
         try await api("POST", "/traffic-window", run: connected(), body: query)
     }
@@ -334,6 +378,8 @@ final class MacProxyRuntime {
     }
 
     private func unexpectedExit(_ run: CoreProcess) {
+        limitWatcher?.cancel()
+        limitWatcher = nil
         child = nil
         state = "error"
         startedAt = nil

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import {
   Activity, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, AudioLines, Clock3,
-  FileText, GitBranch, Globe2, Power, Server, Shield, Unplug,
+  FileText, GitBranch, Globe2, Power, Server, Shield, Timer, Unplug,
 } from "lucide-react"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { AnimatedTitle } from "@/effects/library/text-micro"
@@ -25,6 +25,7 @@ import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { runtime, type Mode, type Profile, type RuntimeStatus } from "@/runtime"
+import { SessionLimits } from "../../../src/SessionLimits"
 import { TrafficTimeline } from "../../../src/TrafficTimeline"
 import { Button } from "@/components/ui/button"
 import { useConnections } from "@/views/ConnectionsProvider"
@@ -270,6 +271,8 @@ export function Dashboard({
       : status.systemProxy
         ? t("系统代理已启用。", "System proxy is enabled.")
         : t("系统流量未接管。可在下方开启系统代理或 TUN。", "Enable System Proxy or TUN below to route Mac traffic.")
+    : status.stoppedBy==="volume" ? t("达到新增流量上限，代理已自动断开。","The proxy disconnected at the data limit.")
+    : status.stoppedBy==="time" ? t("倒计时结束，代理已自动断开。","The timer expired and the proxy disconnected.")
     : !profile ? t("导入 Clash 配置后即可开始连接。", "Import a Clash profile to get started.")
     : localOnly && localOnlyConfirmed ? t("只开放本地 HTTP / SOCKS 端口。", "Only the local HTTP / SOCKS port will open.")
     : localOnly ? t("连接时选择系统代理、TUN 或仅本地端口。", "Choose System Proxy, TUN or a local port when connecting.")
@@ -316,6 +319,12 @@ export function Dashboard({
             >
               {interim ? stateLabel : action}
             </GlassButton>
+            {running && platform==="macos" && <SessionLimits t={t} key={startedAt} call={runtime.sessionLimits}>
+              {armed=><GlassButton type="button" size="md" material="tinted" className="apple-glass-button"
+                icon={<Timer aria-hidden className={armed?"limit-active":undefined}/>} iconPosition="start">
+                {armed?t("断开计划","Limits active"):t("自动断开","Auto disconnect")}
+              </GlassButton>}
+            </SessionLimits>}
             <span className="hero-uptime"><Clock3 size={16} aria-hidden="true" /><Uptime startedAt={running ? startedAt : undefined} /></span>
           </div>
         </div>

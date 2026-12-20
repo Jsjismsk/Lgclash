@@ -44,17 +44,36 @@ function Chain({draft:{chain}, catalog, update, disabled, t}:Props) {
     })
     return distance.indexOf(Math.min(...distance))
   }
+  function insertion(e:PointerEvent) {
+    const rail=list.current
+    if (!rail) return -1
+    const bounds=rail.getBoundingClientRect()
+    if(e.clientX<bounds.left-6 || e.clientX>bounds.right+6 || e.clientY<bounds.top-8 || e.clientY>bounds.bottom+6)return -1
+    for(let i=0;i<chain.length;i++){
+      const row=rail.children[i].getBoundingClientRect()
+      if(e.clientY<row.top+row.height/2)return i
+    }
+    return chain.length
+  }
+  function insert(i:number) {
+    if(disabled || !chosen || i<0 || i>chain.length || chain.length>=8 || chain.includes(chosen))return
+    update({chain:[...chain.slice(0,i),chosen,...chain.slice(i)]})
+    setPicked("")
+  }
   function reorder(source:number,index:number) { update({chain: move(chain,source,index)}) }
   return <details className="routing-panel route-chain">
     <summary><Network aria-hidden /><span>{label}</span><small>{chain.length ? t(chain.length+" 跳",chain.length+" hops") : t("未启用","Off")}</small><ChevronDown aria-hidden /></summary>
     <div className="route-body">
       <div className="route-subtitle"><strong>{t("从入口到出口","Entry to exit")}</strong><Help t={t} label={label} topic="chain"/></div>
       <FieldDescription>{disabled ? t("启用本配置覆写后可编辑。","Enable overrides to edit.") :
-        t("拖动手柄排序。保存后选用最后一跳，连接会经过上方各跳。","Drag to reorder. After saving, select the final hop to use the whole chain.")}</FieldDescription>
+        t("拖入候选节点或拖动手柄排序。保存后选用最后一跳，连接会经过上方各跳。","Drag a candidate into the chain, then reorder with the handles. Select the exit after saving.")}</FieldDescription>
       <fieldset disabled={disabled} className="route-stack">
         {catalog.nodes.length < 2 && <FieldDescription>{t("至少需要两个未绑定前置代理的静态节点。","Two static nodes without a dialer are required.")}</FieldDescription>}
-        {chain.length>0 && <ol ref={list} className="hop-list">
-          {chain.map((name,i) => <li key={name} data-origin={drag?.source===i} data-drop={drag?.index===i}
+        {(chain.length>0 || !!chosen) && <ol ref={list} className="hop-list" data-adding={drag?.source===-1}>
+          {!chain.length && <li className="hop-start" data-drop={drag?.index===0}>{t("把入口节点拖到这里","Drop the entry node here")}</li>}
+          {chain.map((name,i) => <li key={name} data-origin={drag?.source===i} data-drop={drag?.source!==-1 && drag?.index===i}
+            data-before={drag?.source===-1 && drag.index===i}
+            data-after={drag?.source===-1 && drag.index===chain.length && i===chain.length-1}
             data-missing={!catalog.nodes.includes(name)}>
             <Button type="button" variant="ghost" size="icon" className="hop-grip" aria-label={t("拖动排序 ","Drag to sort ")+name}
               onPointerDown={e => {
@@ -89,9 +108,27 @@ function Chain({draft:{chain}, catalog, update, disabled, t}:Props) {
             <Button type="button" size="icon-sm" variant="ghost" aria-label={t("移除 ","Remove ")+name} onClick={()=>update({chain:chain.filter(n=>n!==name)})}><Trash2 /></Button>
           </li>)}
         </ol>}
-        {chosen && chain.length < 8 && <div className="route-line">
+        {chosen && chain.length < 8 && <div className="route-line hop-palette">
+          <Button type="button" size="icon" variant="ghost" className="hop-grip" aria-label={t("拖入 ","Drag in ")+chosen}
+            onPointerDown={e=>{
+              if(disabled || !e.isPrimary || e.button!==0)return
+              e.currentTarget.setPointerCapture(e.pointerId)
+              setDrag({source:-1,index:-1})
+            }}
+            onPointerMove={e=>{
+              if(!e.currentTarget.hasPointerCapture(e.pointerId))return
+              const index=insertion(e)
+              setDrag(prev=>prev && prev.index!==index?{source:-1,index}:prev)
+            }}
+            onPointerUp={e=>{
+              if(!e.currentTarget.hasPointerCapture(e.pointerId))return
+              e.currentTarget.releasePointerCapture(e.pointerId)
+              insert(insertion(e));setDrag(null)
+            }}
+            onPointerCancel={()=>setDrag(null)} onLostPointerCapture={()=>setDrag(null)}
+            onClick={e=>{if(!e.detail)insert(chain.length)}}><GripVertical aria-hidden/></Button>
           <Pick label={t("选择节点","Choose node")} value={chosen} options={remaining.slice(0,limit).map(n=>[n,n])} set={setPicked}/>
-          <Button type="button" variant="outline" onClick={()=>{update({chain:[...chain,chosen]});setPicked("")}}>
+          <Button type="button" variant="outline" onClick={()=>insert(chain.length)}>
             <Plus data-icon="inline-start"/>{t("加一跳","Add hop")}</Button>
         </div>}
         {remaining.length>limit && chain.length<8 && <Button type="button" variant="ghost" onClick={()=>setLimit(remaining.length)}>

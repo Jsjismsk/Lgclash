@@ -17,6 +17,7 @@ export const modes = [
 
 type Mode = (typeof modes)[number]["value"];
 export type Stats = {
+  stoppedBy?: "time" | "volume";
   phase: "stopped" | "starting" | "running" | "stopping" | "error";
   error?: string;
   startedAt?: number;
@@ -158,7 +159,7 @@ type Query =
   | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
-  | { action: "inspectRules" | "trafficWindow"; query: object }
+  | { action: "inspectRules" | "trafficWindow" | "sessionLimits"; query: object }
   | { action: "sharing"; operation: string; address: string; port: number }
   | { action: "closeRequest"; id: string; time: number }
   | { action: "stats" | "status" | "readClipboard" | "addProxyTile" }

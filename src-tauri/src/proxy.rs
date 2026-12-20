@@ -30,6 +30,7 @@ pub enum Request {
     InstalledApps,
     AppIcons { packages: Vec<String> },
     RequestApps { uids: Vec<u32> },
+    SessionLimits { query: Value },
     TrafficWindow { query: Value },
     InspectRules { query: Value },
     Sharing { operation: String, address: String, port: u16 },
@@ -98,6 +99,7 @@ pub async fn proxy_request(
         InstalledApps => ("installedApps", json!({})),
         AppIcons { packages } => ("appIcons", json!({ "packages": packages })),
         RequestApps { uids } => ("requestApps", json!({ "uids": uids })),
+        SessionLimits { query } => ("sessionLimits", json!({ "query": query })),
         TrafficWindow { query } => ("trafficWindow", json!({ "query": query })),
         InspectRules { query } => ("inspectRules", json!({ "query": query })),
         Sharing { operation, address, port } => (

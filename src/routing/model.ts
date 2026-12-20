@@ -12,7 +12,8 @@ export type RuleSource = {
 
 export type RouteEdits = { ruleSources: RuleSource[]; chain: string[] }
 export type Catalog = { nodes: string[]; targets: string[]; sources: string[] }
-export type SharingState = { addresses: string[]; address?: string; username?: string; password?: string; port?: number }
+export type SharePeer = {ip:string;active:number;seen:number;blocked:boolean}
+export type SharingState = { peers?: SharePeer[]; addresses: string[]; address?: string; username?: string; password?: string; port?: number }
 
 export function routeCatalog(config: {
   proxies?: {name: string; type?: string; "dialer-proxy"?: string}[]

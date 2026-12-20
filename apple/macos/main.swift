@@ -152,6 +152,9 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         case "testProxy": return try await runtime.testProxy(name: string("name"), profileID: args["profileId"] as? String)
         case "connections": return try await runtime.connections()
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
+        case "sessionLimits":
+            guard let query = args["query"] as? [String: Any] else { throw MacError("自动断开参数无效。") }
+            return try await runtime.sessionLimits(query)
         case "trafficWindow":
             guard let query = args["query"] as? [String: Any] else { throw MacError("缺少流量查询参数。") }
             return try await runtime.trafficWindow(query)

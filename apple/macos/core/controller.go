@@ -120,6 +120,19 @@ func startController(secret string, selectors *selectorSet) (int, func(), error)
 		statistic.DefaultManager.Range(func(c statistic.Tracker) bool { _ = c.Close(); return true })
 		w.WriteHeader(http.StatusNoContent)
 	})
+	mux.HandleFunc("POST /session-limits", func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 512))
+		if selectors == nil || err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		result, err := mobilecore.SessionLimits(string(data))
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		respond(w, json.RawMessage(result))
+	})
 	mux.HandleFunc("POST /traffic-window", func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256))
 		if selectors == nil || err != nil {
