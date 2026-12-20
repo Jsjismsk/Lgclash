@@ -41,7 +41,7 @@ export function spatialPainter(name,thumbnail,detail){
   return ({ctx:c,width:w,height:h,colors:palette,time:t,dark,touchX,touchY,pulse,depth,turn})=>{
     const ridge=name==="GlassRidge"
     const min=Math.min(w,h)
-    const colors=palette.length>1?palette:[palette[0],dark?"#86f0df":"#187db3"]
+    const colors=palette
     const tilt=turn==="left"?-1:1
     view.aspect=w/h
     view.position.z=ridge?5.7:5

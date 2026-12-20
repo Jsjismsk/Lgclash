@@ -18,6 +18,7 @@ export const schema={
   sceneSpeed:["normal","slow","fast"],
   sceneDetail:["normal","light","rich"],
   sceneTouch:["yes","no"],
+  sceneAim:["tap","follow"],
   zeros:["normal","slash"],
 } as const
 export type VisualSettings={ [K in keyof typeof schema]:typeof schema[K][number] }

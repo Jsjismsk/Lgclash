@@ -5,7 +5,7 @@ export function lightForms(name:Original):Paint|undefined {
   const tau=Math.PI*2
   return ({ctx:c,width:w,height:h,colors:palette,dark,time:t,detail,thumbnail,touchX,touchY,pulse,direction,contrast})=>{
     const a=Math.max(w,h),s=Math.min(w,h),n=Math.floor((thumbnail?12:32)*detail)
-    const colors=palette.length>1?palette:[palette[0],dark?"#55ebd5":"#47a6cc",dark?"#fe947a":"#c97534"]
+    const colors=palette
     const stop=(i:number)=>colors[i%colors.length]
     const cx=w*(.52+.19*Math.sin(t*.25)+(touchX-.52)*pulse*.63)
     const cy=h*(.41+.15*Math.cos(t*.34)+(touchY-.41)*pulse*.68)

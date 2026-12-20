@@ -1,4 +1,7 @@
 export const originals={
+  FluxField:"磁极流线",
+  PrismRose:"棱镜花窗",
+  MeteorRain:"碎星雨",
   CrystalShell:"晶格星体",
   ArcKnot:"三叶光结",
   GlassRidge:"晶面山脉",

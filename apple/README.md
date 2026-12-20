@@ -10,7 +10,7 @@ macOS 和 Android 均嵌入 [MetaCubeX/Mihomo v1.19.35](https://github.com/MetaC
 
 macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjismsk/Lgclash/releases/latest)，支持 Apple 芯片和 Intel。打开 DMG，将 Lgclash 拖到「应用程序」。此版本使用本地签名，未经 Apple 公证。发布页附有 SHA-256 校验文件。
 
-从浏览器下载的测试版可能在首次打开时收到 macOS 的「无法验证开发者」提示。请先确认来源并核对校验和，参见 [Apple 的应用安全说明](https://support.apple.com/zh-cn/102445)。系统对应用的验证和安装 TUN 服务时的管理员授权是两次独立检查。
+从浏览器下载的测试版可能在首次打开时收到 macOS 的「无法验证开发者」提示。先确认来源并核对校验和。若已尝试打开且确定可信，在「系统设置 → 隐私与安全性」里选择「仍要打开」，参见 [Apple 的应用安全说明](https://support.apple.com/zh-cn/102445)。系统对应用的验证和安装 TUN 服务时的管理员授权是两次独立检查。
 
 在「设置 → 应用更新」或菜单栏「Lgclash → 检查更新」手动检查。默认开启「自动检查并下载更新」，应用在前台时每 6 小时检查一次。关闭后仍可手动检查和下载。自 v0.1.43 起，Android 和 macOS 统一使用 `vX.Y.Z` 标签，Mac 更新器只下载通用 DMG。旧的 v0.9.1 及更早版本需要从发布页手动安装一次统一版，之后可以正常自动更新。
 
@@ -20,7 +20,9 @@ macOS 13 及以上可下载 [Lgclash 通用安装包](https://github.com/Jsjisms
 
 从侧栏「外观」或主界面右上角的调节按钮进入。玻璃透明度拖动时立即预览，停下后自动保存。概览使用 Strands 光球显示连接状态，并将流量、网络设置与代理模式分区排列。外观页可以创建 1–7 色的主题配色，第一位为主色，应用的玻璃材质、光标、仪表、动态背景、流量图和通知会随之更新。设置页可以随时切换简体中文或 English。
 
-动态背景收录 67 款可无素材运行的 React Bits 效果。可见预览使用当前配色实时绘制，最多同时准备两张，等待时显示 Lattice Loader。已绘制的缩略图在当前外观页保留，滚动或筛选后可以继续使用。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
+使用 ⌘K 可直接前往外观方案、动态场景、光球外环和流畅度检测。在「外观方案与日夜」可生成与 Android 互通的外观码。
+
+动态背景收录 12 款原创场景和 67 款可无素材运行的 React Bits 效果。可见预览使用当前配色实时绘制，最多同时准备两张，等待时显示 Lattice Loader。已绘制的缩略图在当前外观页保留，滚动或筛选后可以继续使用。 [React Bits 背景目录](https://reactbits.dev/c/backgrounds) · [React Bits 动画目录](https://reactbits.dev/c/animations)
 
 在「设置 → 外观 → 硬件加速」切换渲染模式。「自动」检测 WebGL 2，按窗口大小限制背景绘制量，悬停时播放预览。「开启」优先高分辨率和实时玻璃折射。「关闭」将背景、光球和反射改为静态效果。系统仍由 WebKit 负责图形合成。
 

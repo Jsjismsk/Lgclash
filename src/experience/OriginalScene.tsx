@@ -1,6 +1,8 @@
 import { memo, useEffect, useRef } from "react"
 import { useVisual } from "./preferencesReact"
 import { clamp,pixelRatio,type Original,type SceneTick } from "./sceneTypes"
+import { skyScene } from "./skyScene"
+import { scenePalette } from "./skyPalette"
 import { lightForms } from "./lightForms"
 import { starfield } from "./starfield"
 import "./original-scenes.css"
@@ -8,21 +10,22 @@ import "./original-scenes.css"
 type Props={name:Original;colors:string[];dark:boolean;animated:boolean;small?:boolean;balanced?:boolean}
 export const OriginalScene=memo(function OriginalScene({name,colors,dark,animated,small=false,balanced=false}:Props){
   const element=useRef<HTMLCanvasElement>(null)
-  const {sceneSpeed,sceneDetail,sceneTouch,lightAxis,lightContrast,depth,turn}=useVisual()
+  const {sceneSpeed,sceneDetail,sceneTouch,sceneAim,lightAxis,lightContrast,depth,turn}=useVisual()
   useEffect(()=>{
     const canvas=element.current
     if(!canvas)return
     const ctx=canvas.getContext("2d",{alpha:false})
     if(!ctx)return
-    let paint=lightForms(name)??starfield(name)
+    let paint=skyScene(name)??lightForms(name)??starfield(name)
     let loadSpace=["CrystalShell","ArcKnot","GlassRidge"].includes(name)
     const query=matchMedia("(prefers-reduced-motion: reduce)")
-    const frame:SceneTick={ctx,width:0,height:0,ratio:1,dark,colors,time:1.8,touchX:.5,touchY:.5,pulse:0,
+    const frame:SceneTick={ctx,width:0,height:0,ratio:1,dark,colors:scenePalette(colors,dark),time:1.8,touchX:.5,touchY:.5,pulse:0,
       depth,turn,direction:lightAxis==="reverse"?-.78:lightAxis==="vertical"?Math.PI/2:lightAxis==="diagonal"?.56:0,
       contrast:lightContrast==="soft"?.57:lightContrast==="high"?1.21:.88,
       detail:sceneDetail==="rich"?1.45:sceneDetail==="light"||balanced?.65:1,thumbnail:small}
     const speed=sceneSpeed==="fast"?1.7:sceneSpeed==="slow"?.48:1
     let tick=0,last=0,visible=!small,paused=false
+    let cursorX=.5,cursorY=.5,moved=false
     const canDraw=()=>visible && !paused && !document.hidden && frame.width>0 && frame.height>0
     const motion=()=>animated && !query.matches
     const render=()=>{
@@ -48,6 +51,12 @@ export const OriginalScene=memo(function OriginalScene({name,colors,dark,animate
       const dt=last?clamp(now-last,0,small?160:58)/1000:0
       frame.time+=speed*dt
       frame.pulse*=Math.exp(-dt*2.35)
+      if(sceneAim==="follow"){
+        const amount=1-Math.exp(-dt*12)
+        frame.touchX+=(cursorX-frame.touchX)*amount
+        frame.touchY+=(cursorY-frame.touchY)*amount
+        if(moved){frame.pulse=Math.max(frame.pulse,.7);moved=false}
+      }
       last=now
       render()
     }
@@ -69,8 +78,15 @@ export const OriginalScene=memo(function OriginalScene({name,colors,dark,animate
     }
     function hit(e:PointerEvent){
       if(!canDraw()||!motion()||e.button!==0||!e.isPrimary)return
-      frame.touchX=clamp(e.clientX/frame.width);frame.touchY=clamp(e.clientY/frame.height)
+      cursorX=frame.touchX=clamp(e.clientX/frame.width)
+      cursorY=frame.touchY=clamp(e.clientY/frame.height)
       frame.pulse=1
+    }
+    function track(e:PointerEvent){
+      if(!e.isPrimary||!canDraw()||!motion())return
+      cursorX=clamp(e.clientX/frame.width)
+      cursorY=clamp(e.clientY/frame.height)
+      moved=true
     }
     const watch=new IntersectionObserver(([entry])=>{
       visible=entry.isIntersecting
@@ -81,7 +97,10 @@ export const OriginalScene=memo(function OriginalScene({name,colors,dark,animate
     size()
     query.addEventListener("change",sync)
     document.addEventListener("visibilitychange",sync)
-    if(!small&&sceneTouch==="yes")document.addEventListener("pointerdown",hit,{passive:true})
+    if(!small&&sceneTouch==="yes"){
+      document.addEventListener("pointerdown",hit,{passive:true})
+      if(sceneAim==="follow")document.addEventListener("pointermove",track,{passive:true})
+    }
     return ()=>{
       paused=true
       resize.disconnect();watch.disconnect()
@@ -89,7 +108,8 @@ export const OriginalScene=memo(function OriginalScene({name,colors,dark,animate
       query.removeEventListener("change",sync)
       document.removeEventListener("visibilitychange",sync)
       document.removeEventListener("pointerdown",hit)
+      document.removeEventListener("pointermove",track)
     }
-  },[name,colors,dark,small,balanced,animated,sceneDetail,sceneSpeed,sceneTouch,lightAxis,lightContrast,depth,turn])
+  },[name,colors,dark,small,balanced,animated,sceneDetail,sceneSpeed,sceneTouch,sceneAim,lightAxis,lightContrast,depth,turn])
   return <canvas aria-hidden data-glass-skip="" className="original-art" data-scene={name} ref={element}/>
 })
