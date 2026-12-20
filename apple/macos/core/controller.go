@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"io"
 	mobilecore "liquidglassproxy/mobilecore"
 	"net"
 	"net/http"
@@ -116,6 +117,19 @@ func startController(secret string, selectors *selectorSet) (int, func(), error)
 	mux.HandleFunc("DELETE /connections", func(w http.ResponseWriter, r *http.Request) {
 		statistic.DefaultManager.Range(func(c statistic.Tracker) bool { _ = c.Close(); return true })
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /inspect-rules", func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16384))
+		if selectors == nil || err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		result, err := mobilecore.RuleDiagnostics(string(body))
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		respond(w, json.RawMessage(result))
 	})
 	mux.HandleFunc("GET /rules", func(w http.ResponseWriter, r *http.Request) {
 		source := tunnel.Rules()

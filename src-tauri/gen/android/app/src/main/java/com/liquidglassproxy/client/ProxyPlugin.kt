@@ -138,6 +138,11 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun inspectRules(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(inspectRules(invoke.getArgs().getJSONObject("query")))
+    }
+
+    @Command
     fun resources(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         invoke.resolve(resources(app))
     }

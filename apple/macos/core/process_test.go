@@ -153,7 +153,20 @@ func TestMihomoProcessForwarding(t *testing.T) {
 	api("GET", "/version", "", false, 401)
 	api("GET", "/rules", "", true, 200)
 	api("GET", "/connections", "", true, 200)
+	api("POST", "/inspect-rules", `{"operation":"page"}`, false, 401)
+	api("POST", "/inspect-rules", `{"operation":"trace","host":"bad address"}`, true, 400)
+	view := func() []byte { return api("POST", "/inspect-rules", `{"operation":"page"}`, true, 200) }
+	before := view()
+	test := api("POST", "/inspect-rules", `{"operation":"trace","host":"https://test.invalid/?never=publish"}`, true, 200)
+	if !bytes.Contains(test, []byte(`"path":["PROXY","working"]`)) || bytes.Contains(test, []byte("publish")) || !bytes.Equal(before, view()) {
+		t.Fatalf("invalid decision or modified metadata: %s", test)
+	}
+	api("POST", "/sharing", `{"operation":"status"}`, true, 200)
+	api("POST", "/sharing", `{"operation":"start","address":"0.0.0.0/0","port":7891}`, true, 400)
 	check("relay")
+	if bytes.Equal(view(), before) {
+		t.Fatal("real requests did not reach rule counters")
+	}
 	api("PUT", "/failover", `{"group":"PROXY"}`, false, 401)
 	api("PUT", "/failover", `{"group":"removed-group"}`, true, 400)
 	api("PUT", "/failover", `{"group":"PROXY"}`, true, 204)

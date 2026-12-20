@@ -1,0 +1,61 @@
+.rule-desk {
+  --desk-soft:color-mix(in srgb,currentColor 5%,transparent);
+  --desk-border:var(--border,var(--color-rule));
+  --desk-tone:var(--primary,var(--color-accent));
+  --desk-dim:var(--muted-foreground,var(--color-muted));
+  min-width:0;display:grid;align-items:start;grid-template-columns:minmax(0,1fr);gap:13px;
+  font-size:.91rem;container-type:inline-size;
+}
+.rule-desk [hidden]{display:none}
+.rule-desk :is([data-slot="select-trigger"],input) {width:100%;min-width:0;min-height:40px;border-radius:14px}
+.rule-desk [data-slot="button"]{border-radius:16px}
+.rule-desk small {font-size:.76rem;color:var(--desk-dim);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.desk-summary,.rule-rows,.rule-probe,.rule-sources {
+  border-radius:20px; border:1px solid var(--desk-border);
+  background:var(--glass-surface,var(--color-list)); min-width:0;
+}
+.desk-summary {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; align-items:center;gap:6px;padding:15px}
+.desk-summary > div{display:grid;gap:5px;align-self:stretch}
+.desk-summary strong{font-size:1.35rem;font-weight:570;line-height:1.25;align-self:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.desk-summary div:nth-child(2) strong,.rule-answer strong {color:var(--desk-tone)}
+.rule-desk [data-slot="tabs-list"]{padding:3px;border-radius:16px;display:flex;min-height:42px;background:var(--desk-soft)}
+.rule-desk [data-slot="tabs-trigger"]{border-radius:14px;flex:1}
+.rule-desk [data-slot="tabs-trigger"][data-state="active"]{background:var(--glass-surface,var(--color-paper));color:var(--desk-tone)}
+.rule-probe,.rule-sources,.rule-answer,.rule-full,.rule-history {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:16px;overflow-wrap:anywhere}
+.rule-probe details[open] summary {margin-bottom:12px}
+.rule-probe summary {cursor:pointer;color:var(--desk-tone)}
+.rule-answer {border-radius:16px;background:var(--desk-soft);font-size:.83rem}
+.rule-answer strong {font-size:1rem;line-height:1.5}
+.rule-history {padding:0;gap:3px}
+.rule-history [data-slot=button] {justify-content:space-between}
+.desk-empty {color:var(--desk-dim);text-align:center;padding:24px 12px}
+.desk-pages,.set-card {display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.desk-pages {color:var(--desk-dim);font-variant-numeric:tabular-nums;font-size:.8rem}
+.set-card {padding:10px 0;border-top:1px solid var(--desk-border)}
+.set-card > div {flex:1;min-width:0;display:grid;gap:3px}
+.rule-rows {list-style:none;margin:0;padding:0 14px}
+.rule-rows li + li {border-top:1px solid var(--desk-border)}
+.rule-rows summary {display:grid;grid-template-columns:auto minmax(0,1fr) fit-content(35%);align-items:center;cursor:pointer;gap:11px;padding:13px 0;list-style:none}
+.rule-rows summary::-webkit-details-marker{display:none}
+.rule-rows summary span {display:grid;min-width:0;gap:3px}
+.rule-rows summary b,.rule-rows summary strong {font-weight:560;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.rule-rows summary strong {max-width:100%;background:var(--desk-soft);color:var(--desk-tone);padding:5px 9px;border-radius:10px;font-size:.78rem}
+.rule-full {font-size:.82rem;padding:4px 0 14px;user-select:text}
+.rule-full [data-slot=button]{white-space:normal;height:auto}
+.rule-desk .route-columns {grid-template-columns:repeat(2,minmax(0,1fr))}
+@container (max-width:300px) {
+  .desk-summary {padding:10px}
+  .desk-summary strong {font-size:1rem}
+  .rule-desk .route-columns {grid-template-columns:1fr}
+  .set-card {flex-wrap:wrap}
+  .set-card>div {flex-basis:100%}
+}
+.probe-form,.probe-results {display:grid;min-width:0;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px}
+.rule-examples {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.rule-examples small {width:100%}
+.rule-examples button {font-size:.78rem}
+@container (min-width:680px) {
+  .rule-probe {grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:22px;padding:22px}
+  .rule-examples {padding:20px;background:var(--desk-soft);border-radius:16px;gap:10px}
+  .rule-answer strong {font-size:1.24rem}
+}

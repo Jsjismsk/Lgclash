@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Archive, ArrowUpDown, ChartPie, ChevronRight, CloudCog,
+  Archive, ArrowUpDown, ChartPie, Route, ChevronRight, CloudCog,
   Gavel, Info, Languages, ListChecks, LoaderCircle, Paintbrush, Plus, Settings2, Wrench,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
@@ -16,6 +16,7 @@ import { android, intervals, request, type ProxyClient } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
 import { ThemePanel } from "@/theme/ThemePanel";
 import { Requests } from "@/Requests";
+import { RuleDesk } from "./routing/RuleDesk";
 import { Backup } from "@/Backup";
 import { NetworkPanel } from "@/NetworkPanel";
 import { Resources, Usage } from "@/Tools";
@@ -23,11 +24,13 @@ import { Choices, Toggle } from "@/SettingControls";
 import { chooseLanguage, language, t, type Language } from "@/locale";
 import "./settings.css";
 
+const inspect = <T,>(query: object) => request<T>({action: "inspectRules", query});
 const menu = () => [
   {
     title: t("工具", "Tools"),
     items: [
       { id: "requests", label: t("请求", "Requests"), Icon: ArrowUpDown },
+      { id: "rules", label: t("分流规则", "Routing rules"), Icon: Route },
       { id: "resources", label: t("资源", "Resources"), Icon: Archive },
       { id: "usage", label: t("流量使用情况", "Data usage"), Icon: ChartPie },
     ],
@@ -87,6 +90,9 @@ export function Settings({ detail, client, open, back, updates, ...preferences }
   if (entry) return (
     <section className="page tools-page settings-ui" data-stagger="">
       <DetailHeader title={entry.label} back={overlay ? () => setOverlay(false) : back} />
+      {detail === "rules" && (client.status.profile
+        ? <RuleDesk key={client.status.startedAt ?? "offline"} t={t} call={inspect} running={running}/>
+        : <p className="hint">{t("请先在配置页添加配置。", "Add a profile to inspect its rules.")}</p>)}
       {detail === "resources" && <Resources client={client} open={overlay} onOpenChange={setOverlay} />}
       {detail === "usage" && <Usage running={running} open={overlay} onOpenChange={setOverlay} />}
       {detail === "language" && <LanguagePanel />}

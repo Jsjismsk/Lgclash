@@ -4,6 +4,7 @@ package mobilecore
 
 import (
 	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -106,5 +107,61 @@ func TestSharedHTTPAuthentication(t *testing.T) {
 		if err != nil || !strings.Contains(line, " "+part.status+" ") {
 			t.Fatalf("%v %s", err, line)
 		}
+	}
+}
+
+func TestPreviewMatchesActiveRulesWithoutTraffic(t *testing.T) {
+	reserveTestProxy(t, false)
+	profile := strings.Replace(sample, "  - MATCH,自动选择", `  - DOMAIN,pass.invalid,DIRECT
+  - RULE-SET,Ads,REJECT
+  - IP-CIDR,192.0.2.0/24,DIRECT
+  - PROCESS-NAME,test.pkg,REJECT
+  - DST-PORT,8081,DIRECT
+  - NETWORK,udp,REJECT
+  - MATCH,自动选择
+rule-providers: {Ads: {type: inline, behavior: domain, payload: ['+.block.invalid']}}`, 1)
+	if err := Start(profile, t.TempDir(), int64(vpnPair(t)[0]), guardFunc(func(int64) bool { return true }), "rule"); err != nil {
+		t.Fatal(err)
+	}
+	get := func(q string) string {
+		t.Helper()
+		data, err := RuleDiagnostics(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	initial := get(`{"operation":"page"}`)
+	for _, item := range []struct {
+		query   string
+		index   int
+		missing bool
+		route   string
+	}{
+		{`"host":"https://pass.invalid/view?token=secret"`, 1, false, "DIRECT"},
+		{`"host":"sub.block.invalid"`, 2, false, "REJECT"},
+		{`"host":"service.invalid","ip":"192.0.2.8"`, 3, false, "DIRECT"},
+		{`"host":"service.invalid","process":"test.pkg"`, 4, true, "REJECT"},
+		{`"host":"host.invalid","port":8081`, 5, true, "DIRECT"},
+		{`"host":"2001:db8::9","network":"udp"`, 6, false, "REJECT"},
+		{`"host":"foo.invalid"`, 7, true, "自动选择/Local"},
+	} {
+		text := get(`{"operation":"trace",` + item.query + "}")
+		var out decision
+		if json.Unmarshal([]byte(text), &out) != nil || out.Rule == nil || out.Rule.Index != item.index || out.MissingIP != item.missing || strings.Join(out.Path, "/") != item.route || strings.Contains(text, "secret") {
+			t.Fatalf("mismatch %d: %v", item.index, text)
+		}
+	}
+	if get(`{"operation":"page"}`) != initial {
+		t.Fatal("a preview changed counters")
+	}
+	if _, err := RuleDiagnostics(`{"operation":"refresh","provider":"Ads"}`); err == nil {
+		t.Fatal("accepted update on inline data")
+	}
+	if err := SetMode("global"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(get(`{"operation":"trace","host":"pass.invalid"}`), `"mode":"global"`) {
+		t.Fatal("actual mode missing")
 	}
 }

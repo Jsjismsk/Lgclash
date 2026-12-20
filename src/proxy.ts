@@ -158,6 +158,7 @@ type Query =
   | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
+  | { action: "inspectRules"; query: object }
   | { action: "sharing"; operation: string; address: string; port: number }
   | { action: "closeRequest"; id: string; time: number }
   | { action: "stats" | "status" | "readClipboard" | "addProxyTile" }

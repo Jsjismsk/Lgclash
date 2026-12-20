@@ -270,6 +270,11 @@ internal class ProfileStore(context: Context) {
     private fun options(item: Profile, network: JSONObject = networkSettings()) =
         JSONObject(network.toString()).put("overrides", item.overrides).toString()
 
+    fun inspectOffline(options: String): String {
+        val profile = current ?: throw ProxyError("请先添加配置。")
+        return Mobilecore.offlineRules(readSource(profile.id), options(profile), options)
+    }
+
     fun activeDnsEnabled(): Boolean? {
         val item = current ?: return null
         // An unreadable subscription should not lock the device settings page.

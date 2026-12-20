@@ -1,3 +1,4 @@
+import { RuleDesk } from "../../../../src/routing/RuleDesk";
 import { useI18n } from "@/i18n";
 import { ListChecks, RefreshCw, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -39,6 +40,16 @@ function profileRules(profile?: Profile): Rule[] {
 }
 
 export function RulesView({ status, profile }: { status: RuntimeStatus; profile?: Profile }) {
+  const { t } = useI18n();
+  if (status.platform === "macos" && status.running) return (
+    <section className="apple-view" aria-label={t("分流规则", "Routing rules")}>
+      <RuleDesk key={status.startedAt} running t={t} call={runtime.inspectRules}/>
+    </section>
+  );
+  return <ProfileRuleList profile={profile} status={status}/>;
+}
+
+function ProfileRuleList({status,profile}: {status:RuntimeStatus; profile?: Profile}) {
   const { t } = useI18n();
   const [filter, setFilter] = useState("");
   const [limit, setLimit] = useState(pageSize);

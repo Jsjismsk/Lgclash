@@ -270,6 +270,7 @@ export interface AppUpdate {
 }
 
 export const runtime = {
+  inspectRules: <T>(query: object) => invoke<T>("inspectRules", { query }),
   sharing: (operation: string, address: string, port: number) =>
     invoke<import("../../../src/routing/model").SharingState>("sharing", { operation, address, port }),
   checkUpdate: (): Promise<AppUpdate> => invoke("checkUpdate"),

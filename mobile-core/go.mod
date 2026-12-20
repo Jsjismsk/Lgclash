@@ -10,6 +10,7 @@ require (
 	github.com/miekg/dns v1.1.63
 	go4.org/netipx v0.0.0-20260823151212-3075585bcbeb
 	go.yaml.in/yaml/v3 v3.0.5
+	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0
 	google.golang.org/protobuf v1.34.2
 )
@@ -134,7 +135,6 @@ require (
 	golang.org/x/exp v0.0.0-20240904232852-e7e105dedf7e // indirect
 	golang.org/x/mobile v0.0.0-20261210021432-8278c22f72ca // indirect
 	golang.org/x/mod v0.44.0 // indirect
-	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect

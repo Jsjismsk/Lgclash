@@ -17,7 +17,7 @@ interface Props {
   t: Translate
 }
 
-function Pick({label, value, options, set}: {
+export function Pick({label, value, options, set}: {
   label: string; value: string; options: [string,string][]; set: (value: string) => void
 }) {
   return <Select value={value} onValueChange={set}>

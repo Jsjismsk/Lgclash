@@ -118,6 +118,17 @@ internal object ProxyRuntime {
 
     private fun groups() = if (service == null) profiles.groups() else JSONArray(Mobilecore.groups())
 
+    fun inspectRules(query: JSONObject): JSObject {
+        val encoded = query.toString()
+        return try {
+            val result = if (service != null) Mobilecore.ruleDiagnostics(encoded)
+                else profiles.inspectOffline(encoded)
+            JSObject(result)
+        } catch (_: Exception) {
+            throw ProxyError("规则检查失败，请检查输入和连接状态。")
+        }
+    }
+
     fun profileOverrides(id: String) = profiles.overrides(id)
 
     fun activeDnsEnabled() = service?.plan?.getBoolean("dnsEnabled") ?: profiles.activeDnsEnabled()
