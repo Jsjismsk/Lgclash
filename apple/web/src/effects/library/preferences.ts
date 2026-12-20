@@ -1,3 +1,4 @@
+import { useFrameBudget } from "../../../../../src/experience/useFrameBudget"
 import { createContext, createElement, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { probeWebGL, renderingMode, type GraphicsAcceleration, type RenderingMode, type WebGLSupport } from "../graphics"
 
@@ -28,7 +29,8 @@ export function useGraphics(setting: GraphicsAcceleration, ready: boolean) {
     const frame = requestAnimationFrame(() => setSupport(probeWebGL()))
     return () => cancelAnimationFrame(frame)
   }, [check])
-  return { support, graphics: renderingMode(setting, support) }
+  const band=useFrameBudget(check&&support==="available"&&setting==="auto")
+  return { support, graphics: band==="still" ? "static" as const : renderingMode(setting, support) }
 }
 
 export function VisualEffectsProvider({ children, colors, dark, graphics, support, liveGlass }: VisualEffectsContextValue & { children: ReactNode }) {

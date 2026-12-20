@@ -32,7 +32,7 @@ export const OriginalScene=memo(function OriginalScene({name,colors,dark,animate
     const run=(now:number)=>{
       if(!canDraw()||!motion())return
       tick=requestAnimationFrame(run)
-      if(small && now-last<80)return
+      if(small && now-last<80 || !small && document.documentElement.dataset.frameBudget==="light" && now-last<32)return
       const dt=last?clamp(now-last,0,small?160:58)/1000:0
       frame.time+=speed*dt
       frame.pulse*=Math.exp(-dt*2.35)

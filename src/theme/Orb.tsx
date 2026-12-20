@@ -30,10 +30,10 @@ function StillOrb({ colors }: { colors: string[] }) {
 }
 
 export const Orb = memo(function Orb({ connected = false, busy = false, down = 0, up = 0 }: { connected?: boolean; busy?: boolean; down?: number; up?: number }) {
-  const { prefs: { colors }, dark, graphics } = useAppearance();
+  const { prefs: { colors }, dark, budget, graphics } = useAppearance();
   if (graphics === "static") return <StillOrb colors={colors} />;
   return (
-    <Strands maxDevicePixelRatio={graphics === "balanced" ? 1.5 : 2} colors={colors} lightMode={!dark} glassSize={1.04}
+    <Strands maxDevicePixelRatio={budget==="light" ? 1 : graphics === "balanced" ? 1.5 : 2} colors={colors} lightMode={!dark} glassSize={1.04}
       {...orbMotion(connected, busy, down, up)}
       fallback={<StillOrb colors={colors} />} />
   );

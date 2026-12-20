@@ -30,7 +30,7 @@ const modes = [
 ] as const;
 
 export function ThemePanel({ back }: { back: () => void }) {
-  const { prefs, update, dark, reset, pending, error, photo, setWallpaper, reduceMotion, graphics, accelerated, support } = useAppearance();
+  const { prefs, update, dark, reset, pending, error, photo, setWallpaper, reduceMotion, budget, graphics, accelerated, support } = useAppearance();
   const [index, select] = useState(0);
   const [editor, setEditor] = useState<"font" | "color" | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -83,6 +83,10 @@ export function ThemePanel({ back }: { back: () => void }) {
         <Choices label={t("图形渲染", "Graphics rendering")} value={prefs.graphicsAcceleration}
           choices={[["auto", t("自动", "Auto")], ["on", t("开启", "On")], ["off", t("关闭", "Off")]] as const}
           onChange={graphicsAcceleration => update({ graphicsAcceleration })} />
+        {budget!=="normal" && <div className="route-line">
+          <span className="hint">{t("原画质下连续掉帧，已降低绘制开销。","Sustained slow frames detected. Rendering load reduced.")}</span>
+          <Button variant="outline" size="sm" type="button" onClick={()=>window.dispatchEvent(new Event("lg:retry-performance"))}>{t("重新检测","Retest")}</Button>
+        </div>}
         <p className="hint">{prefs.graphicsAcceleration === "off"
           ? t("静态显示背景、预览和光球。", "Use still backgrounds, previews and orb.")
           : graphics === "static"

@@ -1,3 +1,4 @@
+import { useFrameBudget } from "../experience/useFrameBudget";
 import { t } from "@/locale";
 import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode,
@@ -57,7 +58,8 @@ function useSettings() {
   const fontFailed = useTypography(prefs.font, prefs.fontScale);
   const [accelerated, setAccelerated] = useState<boolean>();
   const [support] = useState(graphicsSupport);
-  const graphics = accelerated === false ? "static" : renderingMode(prefs.graphicsAcceleration, support);
+  const budget = useFrameBudget(prefs.graphicsAcceleration==="auto" && support==="available" && accelerated!==false);
+  const graphics = accelerated === false || budget==="still" ? "static" : renderingMode(prefs.graphicsAcceleration, support);
   const [deviceDark, setDeviceDark] = useState(scheme.matches);
   const [reduceMotion, setReduced] = useState(reduced.matches);
   const [photo, setPhoto] = useState<string>();
@@ -157,7 +159,7 @@ function useSettings() {
   }
 
   return {
-    prefs, update, dark, ink, reduceMotion, graphics, accelerated, support, fontFailed, photo, pending, setWallpaper, error,
+    prefs, update, dark, ink, reduceMotion, budget, graphics, accelerated, support, fontFailed, photo, pending, setWallpaper, error,
     reset: () => { setPrefs(defaults); setError(""); },
   };
 }
