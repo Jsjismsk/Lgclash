@@ -1,0 +1,28 @@
+.glyph-specimen {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;background:var(--studio-wash);border-radius:22px;padding:6px}
+.glyph-specimen [data-slot=button]{min-height:58px;color:var(--studio-muted)}
+.glyph-specimen [aria-pressed=true]{color:var(--studio-tone);background:var(--studio-paper)}
+.glyph-specimen [data-slot=button] svg.nav-symbol{width:25px;height:25px}
+:root[data-stroke] { --glyph-weight:1.85 }
+:root[data-stroke=fine]{--glyph-weight:1.42}
+:root[data-stroke=bold]{--glyph-weight:2.46}
+:root[data-glyph] .nav-symbol{stroke-width:var(--glyph-weight);overflow:visible;flex-shrink:0}
+:root[data-glyph=duo] .nav-symbol {fill:color-mix(in srgb,currentColor 15%,transparent)}
+:root[data-glyph=duo] .nav-symbol > :last-child:not(:only-child){stroke:var(--studio-first)}
+:root[data-glyph=lens] .nav-symbol {fill:color-mix(in srgb,currentColor 12%,transparent);filter:drop-shadow(0 2px 2px color-mix(in srgb,currentColor 30%,transparent))}
+:root[data-glyph=lens] .nav-symbol > :nth-child(2n){stroke:var(--studio-second)}
+:root[data-emphasis=line] :is(.glyph-specimen [aria-pressed=true],nav [aria-current=page],nav [aria-checked=true]) .nav-symbol{
+  box-shadow:0 2px 0 -1px currentColor}
+:root[data-emphasis=light] :is(.glyph-specimen [aria-pressed=true],nav [aria-current=page],nav [aria-checked=true]) .nav-symbol{
+  filter:drop-shadow(0 0 5px color-mix(in srgb,currentColor 55%,transparent))}
+:root[data-density=compact] :is(.settings-menu .settings-row,.desktop-navigation a){min-height:44px;padding-block:6px}
+:root[data-density=roomy] :is(.settings-menu .settings-row,.desktop-navigation a){min-height:58px;padding-block:12px}
+:root[data-density=roomy] .desktop-navigation {gap:36px}
+:root[data-density=compact] .desktop-navigation {gap:15px}
+:root[data-density=compact] .design-panel>summary {min-height:46px;padding-block:8px}
+:root[data-density=roomy] .design-panel>summary {min-height:62px}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-pace=still])[data-nav-motion=lift] :is(.glyph-specimen [aria-pressed=true],nav [aria-current=page],nav [aria-checked=true]) .nav-symbol { animation:nav-lift var(--view-duration) ease-out }
+  :root:not([data-pace=still])[data-nav-motion=tilt] :is(.glyph-specimen [aria-pressed=true],nav [aria-current=page],nav [aria-checked=true]) .nav-symbol { animation:nav-tilt var(--view-duration) ease-out }
+  @keyframes nav-lift {0%{translate:0 0}36%{translate:0 -3px;scale:1.09}68%{translate:0 1px}100%{translate:0 0}}
+  @keyframes nav-tilt {25%{rotate:-16deg;scale:1.1}65%{rotate:10deg}100%{rotate:0deg}}
+}

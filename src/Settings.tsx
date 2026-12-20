@@ -112,7 +112,7 @@ export function Settings({ detail, client, open, back, updates, ...preferences }
             {items.map(({ id, label, Icon }) => (
               <div role="listitem" key={id}>
                 <Button type="button" variant="ghost" className="settings-row" onClick={() => open(id)}>
-                  <Icon data-icon="inline-start" aria-hidden strokeWidth={1.8} />
+                  <Icon className="nav-symbol" data-icon="inline-start" aria-hidden strokeWidth={1.8} />
                   <span className="flex-1 text-left">{label}</span>
                   {id === "language" && <span className="text-sm text-muted">{languageNames()[language()]}</span>}
                   {id === "theme" && (

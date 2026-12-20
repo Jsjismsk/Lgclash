@@ -35,7 +35,7 @@ function tab(route: Route): Page {
 const navigation = () => pages().map(({ value, title, Icon }) => ({
   value,
   label: title,
-  icon: <Icon aria-hidden />,
+  icon: <Icon aria-hidden className="nav-symbol" />,
 }));
 
 const Home = memo(HomeScreen);

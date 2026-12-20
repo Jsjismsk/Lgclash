@@ -6,6 +6,11 @@ export const schema={
   leading:["normal","loose","dense"],
   readingScale:["100","110","120","135"],
   wrap:["yes","no"],
+  glyph:["duo","wire","lens"],
+  stroke:["regular","fine","bold"],
+  navMotion:["lift","tilt","off"],
+  emphasis:["plain","line","light"],
+  density:["normal","compact","roomy"],
   zeros:["normal","slash"],
 } as const
 export type VisualSettings={ [K in keyof typeof schema]:typeof schema[K][number] }

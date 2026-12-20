@@ -152,7 +152,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         data-glass-host={selected ? "" : undefined} onClick={() => setMore(false)}>
         {selected && <GlassLayer material="clear" tint={0.22} blur={10} live={liveGlass} swell={false} />}
         <span className="shell-nav-copy">
-          <Icon size={19} aria-hidden="true" />
+          <Icon className="nav-symbol" size={19} aria-hidden="true" />
           <span>{selected ? <AnimatedTitle text={t(label, english)} effect="decrypted-text" colors={preferences.colors} /> : t(label, english)}</span>
         </span>
         {showProfileCount && key === "profiles" && <ProfileCount count={data.profiles.length} />}
@@ -298,7 +298,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
                 value: key,
                 label: t(label, english),
                 href: `#${key}`,
-                icon: <Icon size={16} />,
+                icon: <Icon className="nav-symbol" size={16} />,
               }))} />
           </div>
         )}
@@ -308,7 +308,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
           <button ref={moreButton} type="button" aria-expanded={more} aria-controls={more ? "tools-nav" : undefined}
             className={cn(toolPages.some(({ key }) => key === page) && "is-current")}
             onClick={() => setMore(!more)}>
-            <Ellipsis size={20} aria-hidden="true" /><span>{t("更多", "More")}</span>
+            <Ellipsis className="nav-symbol" size={20} aria-hidden="true" /><span>{t("更多", "More")}</span>
           </button>
         </nav>
       </div>

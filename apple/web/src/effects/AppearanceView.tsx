@@ -1,6 +1,7 @@
 import { Reading } from "../../../../src/experience/Reading"
 import { HaloPanel } from "../../../../src/experience/Halo"
 import { ColorLibrary } from "../../../../src/experience/ColorLibrary"
+import { GlyphPanel } from "../../../../src/experience/GlyphPanel"
 import { MotionPanel } from "../../../../src/experience/Studio"
 import { Check, MousePointer2, SlidersHorizontal } from "lucide-react"
 import { useId, useState } from "react"
@@ -47,6 +48,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
   return (
     <div className="appearance-page">
       <MotionPanel t={t}/>
+      <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={preferences.colors} busy={busy} apply={colors=>void commit({colors})}/>
       <HaloPanel t={t}/>
       <Reading t={t}/>

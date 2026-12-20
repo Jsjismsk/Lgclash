@@ -24,17 +24,6 @@
 .option-list [data-slot=tabs-trigger][data-state=active] {background:var(--studio-paper);color:var(--studio-tone)}
 .design-toggle[data-slot=field]{justify-content:space-between}
 .design-panel :is(summary,button):focus-visible {outline:2px solid var(--studio-tone);outline-offset:2px}
-.motion-stage {position:relative;display:grid;place-items:center;min-height:132px;border-radius:17px;overflow:clip;background:
-  radial-gradient(ellipse at 36% 52%,color-mix(in srgb,var(--studio-first) 17%,transparent),transparent 58%),
-  radial-gradient(ellipse at 80% 90%,color-mix(in srgb,var(--studio-second) 14%,transparent),transparent 72%),
-  color-mix(in srgb,var(--studio-paper) 60%,transparent);cursor:pointer}
-.motion-stage strong{position:absolute;right:12px;bottom:10px;font-size:.74rem;font-weight:500;color:var(--studio-muted)}
-.motion-wheel {position:relative;display:grid;place-items:center;width:92px;height:92px;color:var(--studio-tone)}
-.motion-wheel >span {position:absolute;inset:0;display:flex;justify-content:center}
-.motion-wheel i {display:block;width:5px;height:16px;border-radius:8px;background:currentColor;opacity:.75}
-.motion-wheel span:nth-child(3n) i{color:var(--studio-first);height:22px}
-.motion-wheel span:nth-child(4n) i{color:var(--studio-second)}
-.motion-wheel svg {width:19px;height:19px;fill:currentColor}
 .tap-light {position:fixed;inset:0 auto auto 0;pointer-events:none;z-index:var(--tap-layer,130);color:var(--studio-tone);contain:layout;isolation:isolate}
 .tap-light::after,.tap-light i::after {position:absolute;content:"";pointer-events:none}
 .tap-light::after {width:44px;height:44px;border-radius:50%;left:-22px;top:-22px;border:1.25px solid currentColor;animation:touch-ring var(--view-duration,390ms) cubic-bezier(.17,.73,.14,1) both}
