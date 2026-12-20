@@ -252,7 +252,7 @@ button:enabled { cursor: pointer; }
 .hero-art .hero-strands { position: absolute; inset: 0; }
 .hero-art-static {
   position: absolute;
-  inset: 9%;
+  inset: 7.16%;
   border-radius: 50%;
   background: radial-gradient(circle at 44% 24%, var(--glass-aura), transparent 70%), var(--glass-pigment);
   box-shadow: inset 0 0 28px var(--glass-primary-pigment);

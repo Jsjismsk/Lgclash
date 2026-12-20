@@ -1,4 +1,4 @@
-import { useEffect,useId,useRef,useState, type CSSProperties } from "react"
+import { useEffect,useId,useRef,useState, type CSSProperties,type ReactNode } from "react"
 import { Orbit, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
@@ -8,6 +8,16 @@ import "./halo.css"
 
 const key="lg.visual.halo"
 const initial=()=>haloSettings(localStorage.getItem(key))
+// Rotate a full-size HTML layer about its border box. WebKit and Android
+// WebView disagree about percentage origins in negative SVG viewBoxes.
+// The only SVG transform here is a static translation to a positive center.
+function OrbitLayer({reverse=false,children}:{reverse?:boolean;children:ReactNode}){
+  return <span className={reverse?"halo-orbit halo-counter":"halo-orbit"}>
+    <svg viewBox="0 0 240 240" focusable="false">
+      <g className="halo-origin" transform="translate(120 120)">{children}</g>
+    </svg>
+  </span>
+}
 const points=Array.from({length:48},(_,i)=>i)
 export function Halo({live,busy,up,down,settings}:{
   live:boolean;busy:boolean;up:number;down:number;settings?:HaloSettings
@@ -15,7 +25,7 @@ export function Halo({live,busy,up,down,settings}:{
   const [prefs]=useState(initial)
   const p=settings??prefs
   const [visible,toggle]=useState(true)
-  const ref=useRef<SVGSVGElement>(null)
+  const ref=useRef<HTMLSpanElement>(null)
   const id="orbit"+useId().replace(/:/g,"")
   useEffect(()=>{
     const node=ref.current
@@ -29,39 +39,41 @@ export function Halo({live,busy,up,down,settings}:{
   if(p.kind==="none")return null
   const a=live&&p.responsive?strength(down):0
   const b=live&&p.responsive?strength(up):0
-  return <svg viewBox="-120 -120 240 240" aria-hidden data-glass-skip="" ref={ref}
+  return <span aria-hidden data-glass-skip="" ref={ref}
     className="halo-art" data-halo={p.kind} data-spin={p.orbit&&visible} data-live={live||busy}
     style={{"--period":orbitPeriod(p,busy,live)+"s"} as CSSProperties}>
+    <svg viewBox="0 0 240 240" focusable="false" className="halo-base">
     <defs>
       <linearGradient id={id} x1="0" x2="1" y1="0" y2="1">
         <stop stopColor="var(--studio-first)"/><stop offset=".5" stopColor="var(--studio-tone)"/>
         <stop offset="1" stopColor="var(--studio-second)"/>
       </linearGradient>
     </defs>
+    {p.kind!=="rays"&&<circle cx="120" cy="120" r="108" fill="none" stroke={"url(#"+id+")"}
+      opacity={p.kind==="track"?.32:.18} strokeWidth={p.kind==="track"?1:3}/>}
+    </svg>
     {p.kind==="track"&&<>
-      <circle r="104" fill="none" stroke={"url(#"+id+")"} opacity=".27"/>
-      <g className="halo-orbit">
-        <circle r="104" className="orbit-tail" stroke={"url(#"+id+")"} pathLength="100" strokeDasharray="15 3 1 81"/>
-        <circle cx="104" r={3+a*2} fill="var(--studio-first)"/>
-        <circle cx="-104" r={2+b*2} fill="var(--studio-second)"/>
-      </g>
-      <g className="halo-orbit halo-counter"><circle r="110" stroke={"url(#"+id+")"} fill="none" strokeWidth="1.35"
-        strokeDasharray="2 5 32 7 72 226"/><circle cy="110" r="2" fill="var(--studio-tone)"/></g>
+      <OrbitLayer>
+        <circle r="108" className="orbit-tail" stroke={"url(#"+id+")"} pathLength="100" strokeDasharray="15 3 1 81"/>
+        <circle cx="108" r={3+a*2} fill="var(--studio-first)"/>
+        <circle cx="-108" r={2+b*2} fill="var(--studio-second)"/>
+      </OrbitLayer>
+      <OrbitLayer reverse><circle r="114" stroke={"url(#"+id+")"} fill="none" strokeWidth="1.35"
+        strokeDasharray="2 5 32 7 72 226"/><circle cy="114" r="2" fill="var(--studio-tone)"/></OrbitLayer>
     </>}
-    {p.kind==="rays"&&<g className="halo-orbit">{points.map(i=>{
+    {p.kind==="rays"&&<OrbitLayer>{points.map(i=>{
       const level=i<24?a:b
-      return <path key={i} d={"M0 -99v-"+(2+(1+Math.cos(i*Math.PI/4))*(2+level*4.5))} transform={"rotate("+i*7.5+")"}
+      return <path key={i} d={"M0 -106v-"+(2+(1+Math.cos(i*Math.PI/4))*(1.6+level*2.4))} transform={"rotate("+i*7.5+")"}
         strokeWidth={i%4===0?2.3:1.45} strokeLinecap="round" stroke={i<24?"var(--studio-first)":"var(--studio-second)"}/>
-    })}</g>}
+    })}</OrbitLayer>}
     {p.kind==="twin"&&<>
-      <circle r="105" stroke="currentColor" opacity=".16" fill="none" strokeWidth="3"/>
-      <g className="halo-orbit" strokeWidth="3.4" fill="none" strokeLinecap="round">
-        <circle r="105" pathLength="100" stroke="var(--studio-first)" strokeDasharray={10+a*37+" 100"}/>
-        <circle r="105" pathLength="100" stroke="var(--studio-second)" strokeDashoffset="-50" strokeDasharray={10+b*37+" 100"}/>
-      </g>
-      <g className="halo-orbit halo-counter"><circle r="113" stroke={"url(#"+id+")"} strokeWidth="1.6" strokeDasharray="1 5" fill="none"/></g>
+      <OrbitLayer><g strokeWidth="3.4" fill="none" strokeLinecap="round">
+        <circle r="108" pathLength="100" stroke="var(--studio-first)" strokeDasharray={10+a*37+" 100"}/>
+        <circle r="108" pathLength="100" stroke="var(--studio-second)" strokeDashoffset="-50" strokeDasharray={10+b*37+" 100"}/>
+      </g></OrbitLayer>
+      <OrbitLayer reverse><circle r="114" stroke={"url(#"+id+")"} strokeWidth="1.6" strokeDasharray="1 5" fill="none"/></OrbitLayer>
     </>}
-  </svg>
+  </span>
 }
 
 export function HaloPanel({t}:{t:Translate}) {
