@@ -12,11 +12,14 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { useI18n, type Language } from "@/i18n";
-import { appVersion, messageOf, type Preferences, type RuntimeStatus } from "@/runtime";
+import { runtime, appVersion, messageOf, type Preferences, type RuntimeStatus } from "@/runtime";
 import type { AppUpdates } from "@/useAppUpdates";
 import { ViewError, ViewGlassField } from "./common";
 import { BusinessStatusMark } from "./BusinessEffects";
 import { ViewEffect } from "./ViewEffect";
+
+import { Sharing } from "../../../../src/routing/Sharing";
+import { Help } from "../../../../src/routing/Help";
 
 const appearance = [
   { value: "system", label: "系统", english: "System" }, { value: "light", label: "浅色", english: "Light" }, { value: "dark", label: "深色", english: "Dark" },
@@ -155,7 +158,7 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
               {status.platform !== "ios" && <>
                 <Separator />
                 <Field data-disabled={pending} data-invalid={!validPort}>
-                  <FieldLabel htmlFor={`${formId}-port`}>{t("本地混合端口", "Local mixed proxy port")}</FieldLabel>
+                  <div className="route-subtitle"><FieldLabel htmlFor={`${formId}-port`}>{t("本地混合端口", "Local mixed proxy port")}</FieldLabel><Help t={t} label={t("本地混合端口", "Local mixed proxy port")} topic="port"/></div>
                   <ViewGlassField className="apple-port-field">
                     <Input id={`${formId}-port`} disabled={pending} inputMode="numeric"
                       value={port} aria-invalid={!validPort} aria-describedby={`${formId}-port-help`}
@@ -168,11 +171,13 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
               </>}
               {status.platform === "macos" && <>
                 <Separator />
+                <Sharing t={t} call={runtime.sharing} running={status.running} />
+                <Separator />
                 <TunModeControl checked={draft.tun} service={status.tunService} conflict={status.tunConflict} active={Boolean(status.tun)} running={status.running} color={preferences.colors[0]} disabled={pending}
                   onChange={(tun) => setOverrides((value) => ({ ...value, tun }))} />
                 {status.tunService && <Field orientation="horizontal" className="flex-wrap">
                   <FieldContent className="min-w-40">
-                    <FieldTitle>{t("TUN 服务", "TUN service")}</FieldTitle>
+                    <div className="route-subtitle"><FieldTitle>{t("TUN 服务", "TUN service")}</FieldTitle><Help label="TUN" topic="tun" t={t}/></div>
                     <FieldDescription>{status.tunService === "ready"
                       ? status.tun ? t("运行中，断开后可管理。", "Disconnect TUN to manage the service.")
                         : t("已安装，重连时无需再次授权。", "Installed. Reconnect without another prompt.")

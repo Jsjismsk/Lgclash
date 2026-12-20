@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -348,7 +349,7 @@ func TestOverrideRejection(t *testing.T) {
 		"rule-providers: {p: {type: http, url: 'http://private.invalid/test'}}",
 	} {
 		data, err := ValidateNetwork(sample, home, patchOptions(patch))
-		if err == nil || data != "" || strings.Contains(err.Error(), "private.invalid") || network != before || active != nil {
+		if err == nil || data != "" || strings.Contains(err.Error(), "private.invalid") || !reflect.DeepEqual(network, before) || active != nil {
 			t.Errorf("invalid patch accepted, leaked or changed active settings %q: %q %v", patch, data, err)
 		}
 	}
@@ -357,7 +358,7 @@ func TestOverrideRejection(t *testing.T) {
 		`"dns":"::ffff:172.19.0.2"`, `"dns":"fe80::1%eth0"`, `"dnsMode":"bad"`, `"mtu":9001`,
 	} {
 		settings := `{"concurrent":"profile","overrides":{` + bad + "}}"
-		if _, err := NetworkPlan(sample, settings); err == nil || ConfigureNetwork(settings) == nil || network != before {
+		if _, err := NetworkPlan(sample, settings); err == nil || ConfigureNetwork(settings) == nil || !reflect.DeepEqual(network, before) {
 			t.Errorf("invalid options changed settings: %s", bad)
 		}
 	}

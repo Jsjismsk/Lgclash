@@ -36,6 +36,8 @@ git push --atomic origin HEAD:refs/heads/main "refs/tags/$tag"
 pnpm release:publish /path/to/release-notes.md
 ```
 
+发布脚本根据 `.mac-signing` 和安装包类型在每个含 DMG 的 Release 末尾生成 macOS 安装说明。仅本地签名的版本会提示用户先核验来源及 SHA-256，并给出「系统设置 → 隐私与安全性 → 仍要打开」的操作路径。脚本还会核对草稿正文，防止遗漏。
+
 发布命令先核对构建提交、远端标签和两个安装包的校验和，上传至同一草稿，核对全部资产的 GitHub 摘要后再发布为 Latest。上传中断时先检查 GitHub 草稿，不要再单独创建平台发布。
 
 [Android 更新器](../src-tauri/gen/android/app/src/main/java/com/liquidglassproxy/client/AndroidUpdates.kt) 从 Latest 选取 `Lgclash-vX.Y.Z-android-arm64-v8a.apk`。[Mac 更新器](../apple/macos/MacUpdates.swift) 从统一标签中选取 `Lgclash-X.Y.Z-macOS-universal.dmg`。请保留文件名格式。macOS v0.9.1 和更早版本只识别旧的 `macos-v` 标签，用户需手动安装一次统一版。历史标签及发布保留。

@@ -246,18 +246,17 @@ func effectiveRaw(text string, opts networkOptions) (*config.RawConfig, error) {
 	dst.FindProcessMode = process.FindProcessOff
 	dst.ETagSupport = false
 
-	if len(dst.Rule) == 0 {
-		dst.Rule = []string{"MATCH,GLOBAL"}
+	prefix := len(lines(opts.Overrides.PrependRules))
+	if len(dst.Rule) == prefix {
+		dst.Rule = append(dst.Rule, "MATCH,GLOBAL")
 	}
 	if bypass {
 		local := []string{"IP-CIDR,10.0.0.0/8,DIRECT,no-resolve", "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve", "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"}
 		if dst.IPv6 {
 			local = append(local, "IP-CIDR6,fc00::/7,DIRECT,no-resolve", "IP-CIDR6,fe80::/10,DIRECT,no-resolve")
 		}
-		dst.Rule = append(local, dst.Rule...)
+		dst.Rule = slices.Insert(dst.Rule, prefix, local...)
 	}
-	// Explicit rules precede even LAN bypass and a YAML replacement of rules.
-	dst.Rule = append(lines(opts.Overrides.PrependRules), dst.Rule...)
 	BootstrapProviders(dst.Proxy, dst.ProxyGroup, dst.Rule, dst.ProxyProvider)
 	return dst, nil
 }

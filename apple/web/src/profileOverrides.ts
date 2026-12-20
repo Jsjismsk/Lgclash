@@ -1,8 +1,9 @@
+import type { RouteEdits } from "../../../src/routing/model"
 import type { Profile } from "@/runtime"
 
 export type OverrideFlag = "profile" | "on" | "off"
 
-export interface ProfileOverrides {
+export interface ProfileOverrides extends RouteEdits {
   enabled: boolean
   ipv6: OverrideFlag
   concurrent: OverrideFlag
@@ -28,7 +29,7 @@ export interface ProfileOverrides {
 }
 
 export const emptyOverrides: ProfileOverrides = {
-  enabled: false,
+  enabled: false, chain: [], ruleSources: [],
   ipv6: "profile",
   concurrent: "profile",
   sniffer: "profile",

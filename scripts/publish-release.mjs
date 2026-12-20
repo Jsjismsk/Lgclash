@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
+import { releaseNotes } from "./release-notes.mjs";
 
 if (process.argv.length !== 3) throw Error("Usage: pnpm release:publish <release-notes.md>");
 const notes = resolve(process.argv[2]);
@@ -32,11 +33,12 @@ const remoteTag = gh("api", "repos/" + repo + "/commits/" + tag, "--jq", ".sha")
 if (remoteTag !== commit || readFileSync(dir + "/.commit", "utf8").trim() !== commit) {
   throw Error("Rebuild from the commit pointed to by the remote tag " + tag);
 }
+const body = releaseNotes(readFileSync(notes, "utf8"), names, readFileSync(dir + "/.mac-signing", "utf8").trim());
 gh("release", "create", tag, "--verify-tag", "--draft", "--latest=false", "--title",
   "Lgclash " + tag + " · Android & macOS" + (version.startsWith("0.") ? " · 测试版" : ""),
-  "--notes-file", notes, ...names.map(name => dir + "/" + name));
-const draft = JSON.parse(gh("release", "view", tag, "--json", "isDraft,assets"));
-if (!draft.isDraft || draft.assets.length !== names.length ||
+  "--notes", body, ...names.map(name => dir + "/" + name));
+const draft = JSON.parse(gh("release", "view", tag, "--json", "isDraft,assets,body"));
+if (!draft.isDraft || draft.body.trim() !== body.trim() || draft.assets.length !== names.length ||
     !names.every(name => draft.assets.some(a => a.name === name && a.state === "uploaded" && a.digest === digest.get(name)))) {
   throw Error("Release left in draft: GitHub asset verification failed");
 }

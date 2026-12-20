@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	mobilecore "liquidglassproxy/mobilecore"
 	"net"
 	"net/http"
 	"strconv"
@@ -28,6 +29,23 @@ func startController(secret string, selectors *selectorSet) (int, func(), error)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /version", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, map[string]any{"meta": true, "version": C.Version})
+	})
+	mux.HandleFunc("POST /sharing", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Operation, Address string
+			Port               int
+		}
+		if selectors == nil || json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&req) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		state, err := mobilecore.DesktopSharing(req.Operation, req.Address, req.Port)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			respond(w, map[string]string{"message": err.Error()})
+			return
+		}
+		respond(w, json.RawMessage(state))
 	})
 	mux.HandleFunc("GET /proxies", func(w http.ResponseWriter, r *http.Request) {
 		respond(w, map[string]any{"proxies": liveProxies()})
@@ -117,7 +135,7 @@ func startController(secret string, selectors *selectorSet) (int, func(), error)
 			mux.ServeHTTP(w, r)
 		})}
 	go func() { _ = server.Serve(ln) }()
-	return ln.Addr().(*net.TCPAddr).Port, func() { _ = server.Close() }, nil
+	return ln.Addr().(*net.TCPAddr).Port, func() { _ = server.Close(); mobilecore.CloseSharing() }, nil
 }
 
 func respond(w http.ResponseWriter, body any) {

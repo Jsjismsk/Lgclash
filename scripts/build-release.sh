@@ -31,6 +31,12 @@ cp "$android/$apk" "$android/$apk.sha256" "$apple/$dmg" "$apple/$dmg.sha256" \
   THIRD_PARTY_NOTICES.txt apple/THIRD_PARTY_NOTICES.md "$out/"
 if [[ "$commit" == "$(git rev-parse HEAD)" ]] && [[ -z "$(git status --porcelain)" ]]; then
   printf '%s\n' "$commit" > "$out/.commit"
+  signing=local
+  if [[ "${APPLE_SIGN_IDENTITY:--}" != "-" ]]; then
+    signing=developer
+    if [[ -n "${APPLE_NOTARY_PROFILE:-}" ]]; then signing=notarized; fi
+  fi
+  printf '%s\n' "$signing" > "$out/.mac-signing"
 else
   rm -f "$out/.commit"
   echo "Local preview only. Commit changes before building for publication." >&2

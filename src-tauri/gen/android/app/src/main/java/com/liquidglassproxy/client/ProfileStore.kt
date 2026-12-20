@@ -284,6 +284,7 @@ internal class ProfileStore(context: Context) {
             val source = readSource(id)
             JSONObject().put("options", item.overrides ?: NetworkSettings.overrides())
                 .put("inherited", JSONObject(Mobilecore.profileDefaults(source)))
+                .put("catalog", JSONObject(Mobilecore.routeCatalog(source)))
                 .put("effective", JSONObject(Mobilecore.networkPlan(source, options(item))))
         } catch (_: Exception) {
             throw ProxyError("无法读取网络配置，请检查配置覆写。")
@@ -295,7 +296,7 @@ internal class ProfileStore(context: Context) {
         val fields = NetworkSettings.overrides(input)
         val defaults = NetworkSettings.overrides()
         val next = item.copy(
-            overrides = fields.takeUnless { defaults.keys().asSequence().all { key -> fields.get(key) == defaults.get(key) } },
+            overrides = fields.takeUnless { defaults.keys().asSequence().all { key -> fields.get(key).toString() == defaults.get(key).toString() } },
             overrideRevision = item.overrideRevision + 1
         )
         val home = File(root, "${item.folder}/core")

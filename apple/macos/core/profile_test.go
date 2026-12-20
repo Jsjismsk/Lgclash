@@ -147,3 +147,30 @@ func TestMissingRulesAndPrivateRoutes(t *testing.T) {
 		t.Fatalf("unexpected private routing: %+v", applied)
 	}
 }
+
+func TestMacRuleSetAndChain(t *testing.T) {
+	raw := strings.Replace(selectorFixture, "  - MATCH,Route", "  - RULESET,Ads,REJECT\n  - MATCH,Route", 1) + "ruleset: {Ads: ['DOMAIN,example.org']}\n"
+	merged, err := mergeOverrideInput(strings.NewReader("{\"enabled\":true,\"chain\":[\"B\",\"A\"]}\n" + raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := parseProfile(merged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, port := range []int{0, 17897} {
+		body, err := prepareProfile(doc, port, "rule")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(body), "dialer-proxy: B") {
+			t.Fatalf("chain missing for port %d", port)
+		}
+		if port > 0 && !strings.Contains(string(body), "RULE-SET,Ads,REJECT") {
+			t.Fatal("ruleset missing")
+		}
+		if port == 0 && strings.Contains(string(body), "RULE-SET,Ads") {
+			t.Fatal("rules reached probe mode")
+		}
+	}
+}

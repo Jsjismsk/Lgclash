@@ -13,6 +13,7 @@ import Magnet from "@/effects/library/dashboard/upstream/Magnet"
 import LatticeLoader from "@/effects/backgrounds/LatticeLoader"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
 import { useVisualEffects } from "@/effects/library/preferences"
+import { OrbControl, type OrbActions } from "../../../src/routing/OrbControl"
 import { Illustration } from "@/effects/illustrations/Illustration"
 import { GlassCard } from "@/components/liquid-glass/glass-card"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -225,11 +226,30 @@ interface DashboardProps {
   onToggle: (button: Element | null, route?: "system" | "tun" | "local") => void
   onMode: (mode: Mode) => void
   onProfiles: () => void
+  onProxies: () => void
+  onConnections: () => void
+}
+
+function DesktopOrb({ running, busy, mode, phase, colors, dark, actions, profile }: {
+  running: boolean; busy: boolean; mode: Mode; phase: string; colors: string[]; dark: boolean; actions: OrbActions; profile?: string
+}) {
+  const {t}=useI18n()
+  const {data}=useConnections()
+  const down=data?.traffic.downloadRate ?? 0
+  const up=data?.traffic.uploadRate ?? 0
+  const label=modes.find(m=>m.value===mode) ?? modes[0]
+  return <div className="hero-art">
+    <div className="hero-ticks" aria-hidden />
+    <OrbControl t={t} running={running} phase={phase} mode={t(label.label,label.english)} busy={busy}
+      profile={profile} actions={actions} down={down} up={up}>
+      <Illustration colors={colors} connected={running} dark={dark} down={down} up={up} busy={busy}/>
+    </OrbControl>
+  </div>
 }
 
 export function Dashboard({
   status, profile, mode, pending, ready, dark, colors, tun, onTunChange,
-  systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles, localOnlyConfirmed,
+  systemProxy, onSystemProxyChange, onToggle, onMode, onProfiles, onProxies, onConnections, localOnlyConfirmed,
 }: DashboardProps) {
   const { t } = useI18n()
   const reducedMotion = useReducedMotion()
@@ -297,10 +317,8 @@ export function Dashboard({
             <span className="hero-uptime"><Clock3 size={16} aria-hidden="true" /><Uptime startedAt={running ? startedAt : undefined} /></span>
           </div>
         </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="hero-ticks" />
-          <Illustration colors={colors} connected={running} dark={dark} />
-        </div>
+        <DesktopOrb running={running} busy={interim} phase={stateLabel} profile={profile?.name} mode={mode} colors={colors} dark={dark}
+          actions={{ profiles:onProfiles,proxies:onProxies,requests:onConnections }}/>
       </section>
 
       <GlassDialog open={choosingRoute} onOpenChange={setChoosingRoute}>

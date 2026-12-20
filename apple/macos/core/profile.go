@@ -45,6 +45,9 @@ func parseProfile(data []byte) (*yaml.Node, error) {
 		return nil, errProfile
 	}
 	restoreShortIDs(root)
+	if err := mobilecore.NormalizeRouting(root); err != nil {
+		return nil, err
+	}
 	var shape profileRoutes
 	if root.Decode(&shape) != nil || len(shape.Proxies)+len(shape.Providers)+len(shape.Groups)+len(shape.Rules) == 0 {
 		return nil, errProfile

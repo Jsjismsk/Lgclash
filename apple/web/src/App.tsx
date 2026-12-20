@@ -185,6 +185,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         onToggle={(button, route) => report(status.running ? workspace.stop() : workspace.start(button, route))}
         onMode={(mode) => report(workspace.setMode(mode))}
         onProfiles={() => navigate("profiles")}
+        onProxies={() => navigate("proxies")}
+        onConnections={() => navigate("connections")}
       />
     ),
     profiles: (

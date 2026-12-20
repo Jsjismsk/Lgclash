@@ -5,6 +5,7 @@ import {
 } from "lucide-react";
 import { MetallicPaint } from "@/components/MetallicPaint";
 import { useEffect, useState } from "react";
+import { OrbControl, type OrbActions } from "./routing/OrbControl";
 import { Orb } from "@/theme/Orb";
 import { HeaderButton } from "@/Toolbar";
 import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
@@ -38,7 +39,7 @@ const marks = Array.from({ length: 60 }, (_, i) => (
   />
 ));
 
-function Elapsed({ start, phase, live }: { start?: number; phase: string; live: boolean }) {
+function Elapsed({ start, phase, live, orb }: { start?: number; phase: string; live: boolean; orb: import("react").ReactNode }) {
   const [time, setTime] = useState(Date.now);
   useEffect(() => {
     if (!start || !live) return;
@@ -65,7 +66,7 @@ function Elapsed({ start, phase, live }: { start?: number; phase: string; live: 
           {marks}
           {start && <path d="M0 -120v10" strokeWidth="3" className="second" transform={`rotate(${seconds * 6})`} />}
         </svg>
-        <Orb connected={!!start} />
+        {orb}
       </div>
       <div className="phase" role="status">
         <Icon size={17} strokeWidth={1.9} aria-hidden />
@@ -104,18 +105,19 @@ function Transfer({ up = false, rate, total }: { up?: boolean; rate: number; tot
   );
 }
 
-function TrafficCard({
-  status,
-  interval,
-  reload,
-}: {
-  status: Status;
-  interval: number;
-  reload: () => Promise<void>;
+function Instrument({status, interval, reload, traffic, live, busy, phase, actions}: {
+  status: Status; interval: number; reload: () => Promise<void>; traffic: boolean; live: boolean; busy: boolean;
+  phase: string; actions: OrbActions
 }) {
-  const sample = useTraffic(status, interval, reload);
-  return (
-    <div className="traffic">
+  const sample = useTraffic(status, live ? interval : 0, reload);
+  const active = status.phase === "running";
+  return <>
+    <Elapsed phase={phase} start={active ? status.startedAt : undefined} live={live} orb={
+      <OrbControl t={t} actions={actions} running={active} phase={phase} busy={busy} profile={status.profile?.name}
+        mode={modes.find(m => m.value === status.mode)?.label ?? ""} up={sample.up} down={sample.down}>
+        <Orb connected={active} busy={busy} up={sample.up} down={sample.down}/>
+      </OrbControl>}/>
+    {traffic && <div className="traffic">
       <GlassCard
         aria-hidden
         material="tinted"
@@ -123,8 +125,8 @@ function TrafficCard({
       />
       <Transfer rate={sample.down} total={sample.downTotal} />
       <Transfer up rate={sample.up} total={sample.upTotal} />
-    </div>
-  );
+    </div>}
+  </>;
 }
 
 function ConnectionDetails({ status }: { status: Status }) {
@@ -164,13 +166,15 @@ function ConnectionDetails({ status }: { status: Status }) {
 
 export function Home({
   client,
-  openProfile,
+  openProfile, openProxies, openRequests,
   interval,
   traffic,
   live,
 }: {
   client: ProxyClient;
   openProfile: () => void;
+  openProxies: () => void;
+  openRequests: () => void;
   interval: number;
   traffic: boolean;
   live: boolean;
@@ -200,10 +204,9 @@ export function Home({
         </div>
       </header>
       <div className="connection" data-stagger="">
-        <Elapsed phase={label} start={active ? status.startedAt : undefined} live={live} />
-        {traffic && (
-          <TrafficCard status={status} interval={live ? interval : 0} reload={reload} />
-        )}
+        <Instrument status={status} interval={interval} reload={reload} traffic={traffic} live={live}
+          phase={label} busy={connecting || busy === "stop" || status.phase === "stopping"}
+          actions={{profiles:openProfile,proxies:openProxies,requests:openRequests}}/>
         {status.profile && !active && !tapToConnect ? (
           <GlassSlideToConfirm
             key={status.profile.id + (status.phase === "error" ? "-failed" : "")}

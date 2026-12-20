@@ -130,6 +130,7 @@ export default function App() {
               client={client}
               live={client.status.phase === "running"}
               openProfile={profile ? openProfile : addProfile}
+              openProxies={() => navigate("proxy")} openRequests={() => navigate("requests")}
               traffic={traffic}
               interval={Number(interval)}
             />

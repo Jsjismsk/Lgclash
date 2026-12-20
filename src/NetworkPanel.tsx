@@ -15,6 +15,10 @@ import { notifyFailure, withPendingFeedback } from "@/feedback";
 import { SaveButton } from "@/SaveButton";
 import { nativeMessage, t } from "@/locale";
 
+import { Sharing } from "./routing/Sharing";
+import type { SharingState } from "./routing/model";
+const sharing = (operation: string, address: string, port: number) => request<SharingState>({action:"sharing",operation,address,port});
+
 type AppEntry = {
   name: string;
   packageName: string;
@@ -92,6 +96,7 @@ export function NetworkPanel({ access, back, client }: { access: boolean; back: 
       : access && !value ? <AccessLoading />
         : running && <Note message={t("保存后将自动重启代理。", "Saving will restart the proxy.")} />}
     {value && saved && <FieldGroup className="tool-fields network-options w-auto" inert={client.locked || busy} data-stagger="">
+      {!access && <Sharing call={sharing} t={t} running={running} />}
       {access ? <Access value={value} update={update} toggle={togglePackage} />
         : <Advanced value={value} saved={saved} update={update} picker={picker} setPicker={setPicker} />}
     </FieldGroup>}
@@ -346,7 +351,7 @@ function TrafficControls({ value, update, saved, ...menu }: AdvancedEditor) {
       <h2 id="traffic-heading">{t("流量接管", "Traffic capture")}</h2>
       <span className="text-sm text-accent">{trafficLabel(value)}</span>
     </div>
-    <Toggle label={t("TUN 模式", "TUN mode")} disabled={!systemProxySupported} checked={tunEnabled}
+    <Toggle help="tun" label={t("TUN 模式", "TUN mode")} disabled={!systemProxySupported} checked={tunEnabled}
       set={tunEnabled => update({ tunEnabled })} />
     <Toggle label={t("系统代理", "System proxy")} disabled={!systemProxySupported} checked={systemProxy}
       set={next => update({ systemProxy: next, proxyPort: !next && invalid ? saved.proxyPort : proxyPort })} />
@@ -356,10 +361,10 @@ function TrafficControls({ value, update, saved, ...menu }: AdvancedEditor) {
         <OptionList {...menu} label={t("拥塞控制", "Congestion control")} value={value.congestionControl || "default"}
           choices={[["default", t("默认", "Default")], ["cubic", "CUBIC"], ["reno", "Reno"], ["bbr", "BBR"], ["bbr3", "BBR3"]]}
           set={next => update({ congestionControl: next === "default" ? "" : next as NetworkSettings["congestionControl"] })} />
-        <Toggle label={t("劫持 53 端口的 DNS 请求", "Intercept DNS on port 53")} checked={value.dnsHijack}
+        <Toggle help="hijack" label={t("劫持 53 端口的 DNS 请求", "Intercept DNS on port 53")} checked={value.dnsHijack}
           set={dnsHijack => update({ dnsHijack })} />
         <p className="hint" role="status">{dnsHint(value)}</p>
-        <Toggle label={t("绕过私有网段", "Bypass private routes")} checked={value.bypassPrivateRoute}
+        <Toggle help="bypass" label={t("绕过私有网段", "Bypass private routes")} checked={value.bypassPrivateRoute}
           set={bypassPrivateRoute => update({ bypassPrivateRoute })} />
         <Lines label={t("路由地址", "Included routes")} value={value.routeAddress} example={"0.0.0.0/0\n::/0"}
           set={routeAddress => update({ routeAddress })} />

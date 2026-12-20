@@ -10,6 +10,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { t } from "@/locale";
+import { Help, type HelpKey } from "./routing/Help";
 
 export function Choices<T extends string>({ label, value, onChange, choices, disabled }: {
   label: string; value: T; onChange: (next: T) => void; choices: readonly (readonly [T, string])[]; disabled?: boolean;
@@ -23,13 +24,13 @@ export function Choices<T extends string>({ label, value, onChange, choices, dis
   </ToggleGroup>;
 }
 
-export function Toggle({ label, checked, set, disabled, description }: {
-  label: string; checked: boolean; set: (next: boolean) => void; disabled?: boolean; description?: string;
+export function Toggle({ label, checked, set, disabled, description, help }: {
+  label: string; help?: HelpKey; checked: boolean; set: (next: boolean) => void; disabled?: boolean; description?: string;
 }) {
   const id = useId();
   return <Field orientation="horizontal" data-disabled={disabled} className="settings-toggle">
     <FieldContent>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="route-subtitle"><FieldLabel htmlFor={id}>{label}</FieldLabel>{help && <Help topic={help} label={label} t={t} />}</div>
       {description && <FieldDescription id={id + "-hint"}>{description}</FieldDescription>}
     </FieldContent>
     <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={set}

@@ -2,7 +2,9 @@ package mobilecore
 
 import (
 	"errors"
+	credentials "github.com/metacubex/mihomo/component/auth"
 	"net"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -50,6 +52,8 @@ type systemProxyServer struct {
 	workers  sync.WaitGroup
 	mu       sync.Mutex
 	clients  map[net.Conn]struct{}
+	network  netip.Prefix
+	auth     credentials.AuthStore
 }
 
 func (p *systemProxyServer) serve() {
@@ -62,12 +66,20 @@ func (p *systemProxyServer) serve() {
 			time.Sleep(100 * time.Millisecond)
 			continue
 		}
+		if p.network.IsValid() && !allowedPeer(p.network, c.RemoteAddr()) {
+			_ = c.Close()
+			continue
+		}
 		if !p.track(c) {
 			return
 		}
 		go func() {
 			defer p.done(c)
-			http.HandleConn(c, p, auth.Nil, inbound.WithInName("DEFAULT-HTTP"))
+			if p.auth != nil {
+				http.HandleConn(c, p, p.auth, inbound.WithInName("LAN-HTTP"))
+			} else {
+				http.HandleConn(c, p, auth.Nil, inbound.WithInName("DEFAULT-HTTP"))
+			}
 		}()
 	}
 }

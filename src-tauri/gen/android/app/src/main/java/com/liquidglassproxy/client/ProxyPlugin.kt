@@ -9,7 +9,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
+import java.net.Inet4Address
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -26,7 +29,8 @@ import mobilecore.Mobilecore
 import org.json.JSONArray
 
 @TauriPlugin(permissions = [
-    Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS])
+    Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
+    Permission(alias = "lan", strings = [Manifest.permission.ACCESS_LOCAL_NETWORK])
 ])
 class ProxyPlugin(host: Activity) : Plugin(host) {
     private val app = host.applicationContext
@@ -79,6 +83,46 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     @Command
     fun networkSettings(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         invoke.resolve(currentNetworkSettings())
+    }
+
+    @Command
+    fun sharing(invoke: Invoke) {
+        if (invoke.getArgs().optString("operation") == "start" && Build.VERSION.SDK_INT >= 37 &&
+            app.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) {
+            main.post { requestPermissionForAlias("lan", invoke, "onLanPermission") }
+        } else onLanPermission(invoke)
+    }
+
+    @PermissionCallback
+    private fun onLanPermission(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val args = invoke.getArgs()
+        val operation = args.getString("operation")
+        if (operation == "start" && Build.VERSION.SDK_INT >= 37 &&
+            app.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED
+        ) throw ProxyError("请在系统设置中允许局域网访问。")
+        val links = JSONArray()
+        if (operation != "stop") {
+            val cm = app.getSystemService(ConnectivityManager::class.java)
+            @Suppress("DEPRECATION")
+            for (link in cm.allNetworks) {
+                val caps = cm.getNetworkCapabilities(link) ?: continue
+                if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                    !(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) continue
+                for (ip in cm.getLinkProperties(link)?.linkAddresses.orEmpty()) {
+                    if (ip.address is Inet4Address && ip.address.isSiteLocalAddress) {
+                        links.put("${ip.address.hostAddress}/${ip.prefixLength}")
+                    }
+                }
+            }
+        }
+        try {
+            val state = Mobilecore.androidSharing(operation, args.getString("address"), args.getLong("port"), links.toString())
+            invoke.resolve(JSObject(state))
+        } catch (_: Exception) {
+            throw ProxyError("请先启动代理，并检查局域网地址、权限和端口。")
+        }
     }
 
     @Command

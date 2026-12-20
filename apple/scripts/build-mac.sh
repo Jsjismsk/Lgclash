@@ -160,6 +160,7 @@ cat > "$contents/Info.plist" <<PLIST
   <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+  <key>NSLocalNetworkUsageDescription</key><string>允许同一局域网的设备使用你手动开启的代理共享。</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>
 </plist>

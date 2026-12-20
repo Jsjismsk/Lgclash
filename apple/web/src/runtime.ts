@@ -270,6 +270,8 @@ export interface AppUpdate {
 }
 
 export const runtime = {
+  sharing: (operation: string, address: string, port: number) =>
+    invoke<import("../../../src/routing/model").SharingState>("sharing", { operation, address, port }),
   checkUpdate: (): Promise<AppUpdate> => invoke("checkUpdate"),
   downloadUpdate: (version: string): Promise<AppUpdate> => invoke("downloadUpdate", { version }),
   openUpdate: (version: string): Promise<{ launched: boolean }> => invoke("openUpdate", { version }),

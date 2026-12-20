@@ -119,7 +119,7 @@ export type NetworkOverrides = {
   directNameserver: string;
   prependRules: string;
 };
-export type ProfileOverrides = NetworkOverrides & {
+export type ProfileOverrides = NetworkOverrides & import("./routing/model").RouteEdits & {
   enabled: boolean;
   bypassLan: boolean;
   sniffer: OverrideChoice;
@@ -158,6 +158,7 @@ type Query =
   | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
+  | { action: "sharing"; operation: string; address: string; port: number }
   | { action: "closeRequest"; id: string; time: number }
   | { action: "stats" | "status" | "readClipboard" | "addProxyTile" }
   | { action: "openRepository"; repository?: string }

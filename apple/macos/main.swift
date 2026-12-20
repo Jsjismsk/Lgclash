@@ -152,6 +152,7 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         case "testProxy": return try await runtime.testProxy(name: string("name"), profileID: args["profileId"] as? String)
         case "connections": return try await runtime.connections()
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
+        case "sharing": return try await runtime.sharing(args)
         case "rules": return try await runtime.rules()
         case "logs": return runtime.logs()
         case "fetchProfile":

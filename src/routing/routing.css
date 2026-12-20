@@ -1,0 +1,108 @@
+.route-editor, .route-stack, .route-body, .lan-panel, .route-stack .source-fields {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0,1fr);
+  align-items: start;
+  gap: 12px;
+}
+.route-editor { grid-template-columns: repeat(auto-fit,minmax(min(100%,330px),1fr)); }
+.routing-panel,.lan-panel {
+  min-width: 0;
+  border-radius: 19px;
+  border: 1px solid var(--border,var(--color-rule));
+  background: var(--glass-surface,var(--color-list));
+  overflow-wrap: anywhere;
+}
+.routing-panel summary {
+  display:flex; align-items:center; gap:10px; padding:14px 16px;
+  cursor:pointer; font-weight:610; font-size:.94rem; min-height:56px; list-style:none;
+}
+.routing-panel summary::-webkit-details-marker { display:none }
+.routing-panel summary span { flex:1 }
+.routing-panel summary svg,.route-subtitle > svg { width:18px; height:18px; color:var(--primary,var(--color-accent)); flex-shrink:0 }
+.routing-panel summary svg:last-child { width:16px; height:16px; color:inherit }
+.routing-panel[open] summary svg:last-child { transform:rotate(180deg) }
+.routing-panel small,.share-details dt { font-size:.76rem; font-weight:500; color:var(--muted-foreground,var(--color-muted)) }
+.route-body { padding: 2px 15px 16px }
+.route-body .route-stack,.lan-panel { container-type:inline-size }
+.route-body .source-fields { border-top:1px solid var(--border,var(--color-rule)); padding-top:14px }
+.route-body :is(input,textarea,[data-slot="select-trigger"]),.lan-panel :is(input,[data-slot="select-trigger"]) {
+  min-width:0; max-width:100%; width:100%; border-radius:14px; min-height:40px;
+}
+.route-stack > :disabled, .route-stack:disabled { opacity:.62 }
+.route-stack :is([data-slot="select-trigger"],input,textarea):disabled {pointer-events:none}
+.route-line,.route-subtitle {display:flex; min-width:0; align-items:center; gap:8px}
+.route-line { justify-content:space-between }
+.route-line > :first-child { flex:1; min-width:0 }
+.route-line > :last-child {flex-shrink:0}
+.route-subtitle { gap:4px; flex-wrap:wrap; font-size:.92rem }
+.route-subtitle strong {font-weight:610}
+.route-subtitle > svg { margin-right:4px }
+.route-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+.route-columns > * { min-width:0 }
+.route-select { max-width:min(380px,calc(100vw - 30px)); max-height:min(320px,var(--radix-select-content-available-height)) }
+.route-select [data-slot="select-item"] { overflow-wrap:anywhere; white-space:normal }
+.route-error,.lan-panel [role="alert"],.hop-list [data-missing="true"] { color:var(--destructive,var(--danger-ink)); font-size:.86rem }
+[data-slot="button"].context-info,.settings-ui [data-slot="button"].context-info,.overrides [data-slot="button"].context-info {
+  display:inline-flex; flex-shrink:0; width:28px; height:28px; min-height:28px;
+  padding:4px; border-radius:50%; transform:translateY(-4px); align-self:center;
+  color:var(--primary,var(--color-accent)); cursor:help;
+}
+[data-slot="button"].context-info svg { width:15px; height:15px }
+[data-slot="popover-content"].context-note {
+  width:min(318px,calc(100vw - 30px)); max-height:min(70vh,var(--radix-popover-content-available-height));
+  overflow-y:auto; border-radius:18px; padding:16px; font-size:.88rem; line-height:1.65;
+  background:var(--popover,var(--color-paper)); color:var(--popover-foreground,var(--color-ink));
+  box-shadow:0 10px 40px color-mix(in srgb,currentColor 13%,transparent);
+}
+.context-note p {margin-top:6px}
+.hop-list {display:grid;gap:7px;list-style:none;padding:0;margin:0}
+.hop-list li {display:flex;min-width:0;align-items:center;border-radius:15px; padding:6px 3px;background:color-mix(in srgb,currentColor 5%,transparent)}
+.hop-copy {flex:1;display:grid;gap:2px;min-width:0;line-height:1.35}
+.hop-copy strong {font-size:.9rem;font-weight:570;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.hop-list li[data-origin="true"] { opacity:.65 }
+.hop-list li[data-drop="true"] { outline:2px solid var(--primary,var(--color-accent)) }
+.hop-grip {touch-action:none; cursor:grab;user-select:none;-webkit-touch-callout:none}
+.hop-grip:active {cursor:grabbing}
+.lan-panel {padding:14px 16px}
+.share-details {display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr);gap:8px;line-height:1.5}
+.share-details dd {display:flex;align-items:center;justify-content:flex-end;user-select:text;font-size:.85rem;overflow-wrap:anywhere}
+.lan-inputs {grid-template-columns:minmax(0,1fr) 6em}
+@container (max-width:260px) {
+  .route-columns {grid-template-columns:minmax(0,1fr)}
+  .hop-list li {flex-wrap:wrap}
+  .hop-copy {flex-basis:calc(100% - 52px)}
+  .share-details {grid-template-columns:minmax(0,1fr)}
+  .share-details dd {justify-content:flex-start}
+}
+
+.orb-control {
+  position:absolute; inset:0; width:100%; height:100%; padding:0; border:0;
+  display:grid; place-items:center; border-radius:50%; background:transparent;
+  touch-action:pan-y; cursor:pointer; -webkit-user-select:none; user-select:none;
+  -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none;
+}
+.orb-control:focus-visible {outline:2px solid var(--primary,var(--color-accent));outline-offset:3px}
+.orb-hint {
+  position:absolute; bottom:16%; display:flex; align-items:center; gap:5px;
+  font-size:.8rem; color:var(--primary,var(--color-accent)); border-radius:999px;
+  padding:5px 11px; background:var(--popover,var(--color-paper));
+  box-shadow:0 4px 18px #0002; pointer-events:none;
+}
+.orb-hint svg {width:15px;height:15px}
+.orb-menu { display:grid; grid-template-columns:minmax(0,1fr); gap:8px }
+.orb-menu small,.orb-flow { font-size:.8rem; color:var(--muted-foreground,var(--color-muted)) }
+.orb-flow { font-variant-numeric:tabular-nums }
+.orb-menu [data-slot=button] {border-radius:14px; min-height:38px}
+@media (prefers-reduced-motion:no-preference) {
+  .orb-control {transition:transform .25s ease-out}
+  .orb-control:active {transform:scale(.965)}
+  .orb-control[data-wait="true"]::before,.orb-control[data-running="true"]::before {
+    content:""; position:absolute; inset:10%; border-radius:50%;
+    border:1px solid var(--primary,var(--color-accent)); opacity:0;
+    animation:orb-echo .82s ease-out;
+  }
+  .orb-control[data-wait="true"]::before {animation:orb-wait 1s ease-in-out infinite}
+  @keyframes orb-echo {from {opacity:.78;transform:scale(.8)} to {opacity:0;transform:scale(1.24)}}
+  @keyframes orb-wait {0%,100% {opacity:.08;transform:scale(.9)} 50% {opacity:.62;transform:scale(1.14)}}
+}

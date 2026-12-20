@@ -11,10 +11,11 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/locale";
+import { Help, helpKey, type HelpKey } from "./routing/Help";
 import type { NetworkPlan, ProfileOverrides } from "@/proxy";
 
 export const defaults: ProfileOverrides = {
-  enabled: false, bypassLan: false, yaml: "", sniffer: "profile",
+  enabled: false, chain: [], ruleSources: [], bypassLan: false, yaml: "", sniffer: "profile",
   ipv6: "profile", dnsIpv6: "profile", dnsEnabled: "profile", concurrent: "profile", mtu: 0, dns: "",
   dnsMode: "profile", dnsListen: "", dnsUseHosts: "profile", dnsUseSystemHosts: "profile",
   dnsRespectRules: "profile", dnsPreferH3: "profile", dnsCacheAlgorithm: "profile",
@@ -77,13 +78,13 @@ type GroupChoice = "dnsMode" | "dnsCacheAlgorithm" | "fakeIpFilterMode";
 type ListKey = "fakeIpFilter" | "defaultNameserver" | "nameserver" | "fallback" | "proxyServerNameserver" | "directNameserver";
 type FieldKey = Flag | GroupChoice | ListKey | "mtu" | "dnsListen";
 
-function OverrideCheck({ label, checked, disabled, set }: {
-  label: string; checked: boolean; disabled: boolean; set: (value: boolean) => void;
+function OverrideCheck({ label, checked, disabled, set, help }: {
+  label: string; help?: HelpKey; checked: boolean; disabled: boolean; set: (value: boolean) => void;
 }) {
   const id = useId();
   return <div className="override-check">
     <Checkbox id={id} checked={checked} disabled={disabled} onCheckedChange={next => set(next === true)} />
-    <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    <FieldLabel htmlFor={id}>{label}</FieldLabel>{help && <Help t={t} topic={help} label={label} />}
   </div>;
 }
 
@@ -101,7 +102,7 @@ export function OverrideFields({ value, inherited, effective, update, picker, se
   const enabled = value.enabled;
   const checked = (key: FieldKey) => enabled && editing.has(key);
   const field = (key: FieldKey, label: string) => (
-    <OverrideCheck label={label} checked={checked(key)} disabled={!enabled} set={on => {
+    <OverrideCheck label={label} help={helpKey(key)} checked={checked(key)} disabled={!enabled} set={on => {
       setEditing(previous => {
         const next = new Set(previous);
         if (on) next.add(key);

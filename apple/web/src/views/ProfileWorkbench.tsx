@@ -1,7 +1,7 @@
 import {
   ArrowLeft, Braces, Check, Copy, Eye, ListPlus, LoaderCircle, RotateCcw, SlidersHorizontal,
 } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";
 import { GlassLayer } from "@/components/liquid-glass/glass-layer";
@@ -16,8 +16,11 @@ import { useVisualEffects } from "@/effects/library/preferences";
 import { AnimatedTitle } from "@/effects/library/text-micro";
 import { useI18n } from "@/i18n";
 import { effectiveContent, emptyOverrides, type ProfileOverrides } from "@/profileOverrides";
-import { messageOf, type Profile } from "@/runtime";
+import { messageOf, parseProfile, type Profile } from "@/runtime";
 import { ViewError, ViewGlassField } from "./common";
+import { RoutingEditor } from "../../../../src/routing/RoutingEditor";
+import { invalidRoutes, routeCatalog } from "../../../../src/routing/model";
+import { Help, helpKey, type HelpKey } from "../../../../src/routing/Help";
 import "./profile-workbench.css";
 
 export type ProfileWorkbenchPage = "source" | "effective" | "overrides";
@@ -43,13 +46,14 @@ function WorkbenchSection({ title, description, children }: { title: string; des
   );
 }
 
-function OverrideChoice<Value extends string>({ label, value, options, disabled, onChange }: {
-  label: string; value: Value; options: Choice<Value>[]; disabled: boolean; onChange: (value: Value) => void;
+function OverrideChoice<Value extends string>({ label, value, options, disabled, onChange, help }: {
+  label: string; help?: HelpKey; value: Value; options: Choice<Value>[]; disabled: boolean; onChange: (value: Value) => void;
 }) {
+  const { t } = useI18n();
   const id = useId();
   return (
     <Field orientation="horizontal" className="profile-workbench-choice" data-disabled={disabled}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="route-subtitle"><FieldLabel htmlFor={id}>{label}</FieldLabel>{help && <Help topic={help} t={t} label={label}/>}</div>
       <Select value={value} disabled={disabled} onValueChange={(next) => {
         const option = options.find((candidate) => candidate.value === next);
         if (option) onChange(option.value);
@@ -123,7 +127,7 @@ function OverrideEditor({ draft, update, disabled, invalidMtu }: {
     inherited, { value: "on", label: t("启用", "On") }, { value: "off", label: t("关闭", "Off") },
   ];
   const flag = (key: Flag, label: string) => (
-    <OverrideChoice label={label} value={draft[key]} options={flags} disabled={disabled}
+    <OverrideChoice help={helpKey(key)} label={label} value={draft[key]} options={flags} disabled={disabled}
       onChange={(value) => update({ [key]: value })} />
   );
   const text = (key: List, label: string, placeholder?: string, rows?: number) => (
@@ -160,7 +164,7 @@ function OverrideEditor({ draft, update, disabled, invalidMtu }: {
         {flag("dnsUseSystemHosts", t("使用系统 Hosts", "Use system hosts"))}
         {flag("dnsRespectRules", t("遵循分流规则", "Respect routing rules"))}
         {flag("dnsPreferH3", t("优先使用 HTTP/3", "Prefer HTTP/3"))}
-        <OverrideChoice<ProfileOverrides["dnsMode"]> label={t("DNS 模式", "DNS mode")} value={draft.dnsMode}
+        <OverrideChoice<ProfileOverrides["dnsMode"]> help="dnsMode" label={t("DNS 模式", "DNS mode")} value={draft.dnsMode}
           options={[inherited, { value: "normal", label: "Normal" }, { value: "fake-ip", label: "Fake IP" }, { value: "redir-host", label: "Redir Host" }]}
           disabled={disabled} onChange={(dnsMode) => update({ dnsMode })} />
         <OverrideChoice<ProfileOverrides["dnsCacheAlgorithm"]> label={t("缓存算法", "Cache algorithm")} value={draft.dnsCacheAlgorithm}
@@ -218,6 +222,10 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
   const [notice, setNotice] = useState("");
   const code = useRef<HTMLTextAreaElement>(null);
   const formId = useId();
+  const catalog = useMemo(() => {
+    try { return routeCatalog(parseProfile(profile.content)) } catch { return routeCatalog({}) }
+  }, [profile.content]);
+  const issue = draft.enabled ? invalidRoutes(draft, catalog, t) : "";
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const invalidMtu = draft.enabled && draft.mtu !== 0 && (draft.mtu < 1280 || draft.mtu > 9000);
   const isEditing = page === "overrides";
@@ -238,7 +246,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
   }
 
   async function submit(operation: "save" | "preview") {
-    if (pending || invalidMtu) return;
+    if (pending || invalidMtu || issue) return;
     setPending(operation);
     setError("");
     setNotice("");
@@ -305,6 +313,8 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
               onChange={(enabled) => update({ enabled })} disabled={!!pending}
               description={t("仅应用于这份配置。关闭后会保留已保存的覆写。", "Applies only to this profile. Turning it off retains the saved overrides.")} />
           </div>
+          <RoutingEditor draft={draft} catalog={catalog} update={update} t={t} disabled={!!pending || !draft.enabled} />
+          {issue && <p role="alert" className="route-error">{issue}</p>}
           <OverrideEditor draft={draft} update={update} disabled={!draft.enabled || !!pending} invalidMtu={invalidMtu} />
           <div className="profile-workbench-actions">
             <GlassButton type="button" material="tinted" className="apple-glass-button"
@@ -313,12 +323,12 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
             <div className="apple-view-actions">
               {onPreview && <GlassButton type="button" material="tinted" className="apple-glass-button"
                 icon={pending === "preview" ? <LoaderCircle className="motion-safe:animate-spin" /> : <Eye />} iconPosition="start"
-                disabled={!!pending || invalidMtu} onClick={() => void submit("preview")}>
+                disabled={!!pending || invalidMtu || !!issue} onClick={() => void submit("preview")}>
                 {pending === "preview" ? t("正在预览", "Preparing preview") : t("预览有效配置", "Preview effective YAML")}
               </GlassButton>}
               <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"
                 icon={pending === "save" ? <LoaderCircle className="motion-safe:animate-spin" /> : <Check />} iconPosition="start"
-                disabled={!dirty || !!pending || invalidMtu}>
+                disabled={!dirty || !!pending || invalidMtu || !!issue}>
                 {pending === "save" ? t("正在保存", "Saving") : t("保存覆写", "Save overrides")}
               </GlassButton>
             </div>

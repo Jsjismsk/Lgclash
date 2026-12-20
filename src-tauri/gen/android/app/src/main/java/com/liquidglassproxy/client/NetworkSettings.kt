@@ -132,6 +132,13 @@ internal object NetworkSettings {
             .put("enabled", (input.opt("enabled") ?: (data != null)) as Boolean)
             .put("bypassLan", (input.opt("bypassLan") ?: false) as Boolean)
             .put("yaml", yaml.ifBlank { "" })
+        for ((key, limit) in listOf("ruleSources" to 64, "chain" to 8)) {
+            val items = (input.opt(key) ?: JSONArray()) as JSONArray
+            if (items.length() > limit || items.toString().toByteArray().size > 128 * 1024) {
+                throw ProxyError("规则集或代理链超出大小限制。")
+            }
+            result.put(key, items)
+        }
         Mobilecore.validateOptions(JSONObject().put("overrides", result).toString())
         return result
     }

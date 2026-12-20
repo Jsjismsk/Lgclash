@@ -35,6 +35,8 @@ type profileOverrides struct {
 	overrideFields
 	Enabled, BypassLAN bool
 	YAML               string
+	RuleSources        []ruleSource
+	Chain              []string
 }
 
 // Existing installations and callers without Android network settings use TUN.
@@ -377,11 +379,6 @@ func MergeProfileOverrides(text, settings string) (string, error) {
 	if _, err := mergeRoutingFields(root, overrides); err != nil {
 		return "", err
 	}
-	if rules := lines(overrides.PrependRules); len(rules) > 0 {
-		if err := insertPrependRules(root, rules); err != nil {
-			return "", err
-		}
-	}
 	normalizeRealityShortIDs(root)
 	var output strings.Builder
 	encoder := yaml.NewEncoder(&output)
@@ -406,7 +403,20 @@ func mergeRoutingFields(root *yaml.Node, overrides profileOverrides) (bool, erro
 		}
 		mergeMapping(root, node)
 	}
-	return bypass, overrides.overlay(root)
+	if err := overrides.overlay(root); err != nil {
+		return false, err
+	}
+	normalizeRealityShortIDs(root)
+	if err := compileRoutes(root, overrides); err != nil {
+		return false, err
+	}
+	if rules := lines(overrides.PrependRules); len(rules) > 0 {
+		if err := insertPrependRules(root, rules); err != nil {
+			return false, err
+		}
+		return bypass, NormalizeRouting(root)
+	}
+	return bypass, nil
 }
 
 func insertPrependRules(root *yaml.Node, rules []string) error {

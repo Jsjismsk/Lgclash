@@ -30,6 +30,7 @@ pub enum Request {
     InstalledApps,
     AppIcons { packages: Vec<String> },
     RequestApps { uids: Vec<u32> },
+    Sharing { operation: String, address: String, port: u16 },
     NetworkSettings,
     SetNetworkSettings { options: Value },
     Usage { clear: bool },
@@ -95,6 +96,9 @@ pub async fn proxy_request(
         InstalledApps => ("installedApps", json!({})),
         AppIcons { packages } => ("appIcons", json!({ "packages": packages })),
         RequestApps { uids } => ("requestApps", json!({ "uids": uids })),
+        Sharing { operation, address, port } => (
+            "sharing", json!({ "operation": operation, "address": address, "port": port }),
+        ),
         NetworkSettings => ("networkSettings", json!({})),
         SetNetworkSettings { options } => ("setNetworkSettings", json!({ "options": options })),
         Usage { clear } => ("usage", json!({ "clear": clear })),

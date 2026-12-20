@@ -210,6 +210,7 @@ func stopLocked(keepReservation bool) {
 			return true
 		})
 	}
+	CloseSharing()
 	if systemProxy != nil && !keepReservation {
 		// A half-closed CONNECT can still be awaiting a remote reply. Drain
 		// handlers after closing the outbound trackers, before releasing Mihomo.

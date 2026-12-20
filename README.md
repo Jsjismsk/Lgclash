@@ -23,7 +23,7 @@
 | Android ARM64 | [最新 APK](https://github.com/Jsjismsk/Lgclash/releases/latest) | [首次连接](#首次连接) |
 | macOS 13 及以上，Apple 芯片与 Intel | [通用 DMG](https://github.com/Jsjismsk/Lgclash/releases/latest) | [安装、网络接管和更新](apple/README.md) |
 
-从 **v0.1.43** 起，Android 和 macOS 使用同一版本号，在同一 [Release](https://github.com/Jsjismsk/Lgclash/releases/latest) 里选择 `.apk` 或 `.dmg`。Mac 旧版 v0.9.1 及更早版本需手动下载一次统一版，之后可在应用内更新。Mac 测试包使用本地签名，未经 Apple 公证。
+从 **v0.1.43** 起，Android 和 macOS 使用同一版本号，在同一 [Release](https://github.com/Jsjismsk/Lgclash/releases/latest) 里选择 `.apk` 或 `.dmg`。Mac 旧版 v0.9.1 及更早版本需手动下载一次统一版，之后可在应用内更新。Mac 测试包使用本地签名，未经 Apple 公证。如果首次打开时提示无法验证开发者，先核对来源和校验值，再到「系统设置 → 隐私与安全性」点「仍要打开」。[Apple 官方说明](https://support.apple.com/zh-cn/102445)。
 
 ### 项目与反馈
 
@@ -109,6 +109,27 @@
 部分远程节点需要连接后才会加载。主页的「规则」「全局」「直连」决定 Mihomo 如何转发已收到的流量。
 
 规则模式下，代理页显示配置里的策略组。切到全局模式时会额外显示 `GLOBAL` 策略组。直连模式下无需选择节点。
+
+### 规则集、代理链和局域网共享
+
+在 Android 的「配置 → ⋯ → 配置覆写」或 Mac 的「配置 → 配置覆写」启用这份配置的覆写。原始订阅保持独立。
+
+- **规则集来源**　选择已有集合更换下载源，或添加新集合并选择命中策略。支持 HTTPS 和逐行内联规则。YAML、Text 支持常规、域名和 IP 网段，MRS 仅适用于域名与 IP 网段。手动前置规则最先匹配，新建集合先于订阅规则。
+- **链式代理**　添加 2 至 8 个静态节点，拖动左侧手柄调整顺序，也可点上下箭头或聚焦手柄按方向键。保存后在策略组中选择最后一跳。例如按 A、B、C 排列，选择 C 会依次经过 A、B、C，选择 B 只经过 A、B。已有前置代理的节点不会被覆盖。清空并保存可恢复。
+- **光球**　点按光球查看当前模式和配置。向左滑动进入代理，向右滑动查看连接。未导入时左滑前往添加配置。光带的活跃程度跟随传输速率。
+- **局域网代理**　先启动代理，打开 Android 的「设置 → 高级配置」或 Mac 的「设置」，在「局域网代理」选择私网 IPv4 地址和端口。点「开始共享」，在同一子网内的另一台设备上设置手动 HTTP 代理，填写显示的地址、端口、账号和临时密码。客户端须支持代理认证。共享使用 HTTP Basic 认证，仅在可信网络使用。停止共享或断开代理后密码失效。
+
+配置中可使用 [Mihomo 规则集](https://wiki.metacubex.one/config/rule-providers/) 的标准写法。也支持把 `ruleset` 作为集合映射的名称、把 `RULESET` 作为规则类型，以及在 YAML 规则列表中写 `ruleset=策略,https://…/rules.list,86400`。这类短写用于 YAML 配置，不会解析独立的 INI 文件。示例中的 `Proxy` 需要对应现有的节点或策略组。
+
+```yaml
+ruleset:
+  streaming:
+    behavior: domain
+    payload: ["+.example.org"]
+rules:
+  - RULESET,streaming,Proxy
+  - MATCH,DIRECT
+```
 
 ### 应用更新
 

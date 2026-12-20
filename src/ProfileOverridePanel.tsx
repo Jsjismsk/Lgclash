@@ -9,7 +9,10 @@ import { defaults, OverrideFields } from "@/OverrideFields";
 import { request, type NetworkPlan, type ProfileOverrides, type ProxyClient } from "@/proxy";
 import { SaveButton, successDuration } from "@/SaveButton";
 
-type Snapshot = { options: ProfileOverrides; inherited: ProfileOverrides; effective: NetworkPlan };
+import { RoutingEditor } from "./routing/RoutingEditor";
+import { invalidRoutes, type Catalog } from "./routing/model";
+
+type Snapshot = { catalog: Catalog; options: ProfileOverrides; inherited: ProfileOverrides; effective: NetworkPlan };
 const keys = Object.keys(defaults) as (keyof ProfileOverrides)[];
 
 export function ProfileOverridePanel({ id, back, client }: { id: string; back: () => void; client: ProxyClient }) {
@@ -24,7 +27,8 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
   const page = useRef<HTMLElement>(null);
   const [picker, setPicker] = useState<string | null>(null);
   const saving = busy === "setProfileOverrides" && client.busyId === id;
-  const dirty = saved && draft && keys.some(key => draft[key] !== saved.options[key]);
+  const dirty = saved && draft && JSON.stringify(draft) !== JSON.stringify(saved.options);
+  const issue = saved && draft?.enabled ? invalidRoutes(draft, saved.catalog, t) : "";
 
   useEffect(() => {
     let active = true;
@@ -56,7 +60,7 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
   }
 
   async function save() {
-    if (locked || done || !dirty || !draft) return false;
+    if (locked || done || !dirty || !draft || issue) return false;
     const success = await run({ action: "setProfileOverrides", id, options: draft });
     if (success) setDone(true);
     return success;
@@ -64,7 +68,7 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
 
   return <section ref={page} className="page tools-page network-page overrides" data-stagger="">
     <DetailHeader title={t("配置覆写", "Overrides")} back={back} onBack={picker ? () => setPicker(null) : back}>
-      <SaveButton busy={saving} disabled={locked || done || !dirty} save={save} />
+      <SaveButton busy={saving} disabled={locked || done || !dirty || !!issue} save={save} />
     </DetailHeader>
     {failure ? <div className="flex items-center justify-between gap-2">
       <p role="alert" className="hint">{failure}</p>
@@ -87,10 +91,12 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
             {status.phase === "running" && id === status.profile?.id &&
               <FieldDescription>{t("保存后代理会自动重启。", "Saving restarts the proxy.")}</FieldDescription>}
           </FieldGroup>
+          <RoutingEditor key={"routes-"+reset} draft={draft} catalog={saved.catalog} update={update} disabled={!draft.enabled} t={t}/>
+          {issue && <p className="route-error" role="alert">{issue}</p>}
           <OverrideFields key={reset} value={draft} update={update} inherited={saved.inherited} effective={saved.effective}
             picker={picker} setPicker={setPicker} />
           <Button type="button" size="lg" variant="outline"
-            disabled={!keys.some(key => draft[key] !== defaults[key])}
+            disabled={!keys.some(key => JSON.stringify(draft[key]) !== JSON.stringify(defaults[key]))}
             onClick={() => { update(defaults); setReset(n => n + 1); }}>
             <RotateCcw data-icon="inline-start" aria-hidden />{t("清除本配置覆写", "Clear overrides")}
           </Button>
