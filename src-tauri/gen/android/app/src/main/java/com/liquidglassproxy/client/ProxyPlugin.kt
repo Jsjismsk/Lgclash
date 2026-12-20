@@ -138,6 +138,12 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun trafficWindow(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        val query = invoke.getArgs().getJSONObject("query")
+        invoke.resolve(JSObject(Mobilecore.trafficWindow(query.toString())))
+    }
+
+    @Command
     fun inspectRules(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
         invoke.resolve(inspectRules(invoke.getArgs().getJSONObject("query")))
     }

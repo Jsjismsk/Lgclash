@@ -181,6 +181,7 @@ func StartWithSelections(yaml, home string, fd int64, protector Protector, mode,
 			return errors.New("无法启动 VPN 网络接口")
 		}
 	}
+	BeginTrafficWindow()
 	if systemProxy != nil {
 		systemProxy.workers.Go(systemProxy.serve)
 	}
@@ -195,6 +196,7 @@ func Stop() {
 }
 
 func stopLocked(keepReservation bool) {
+	EndTrafficWindow()
 	stopDNSListener()
 	resetHistory(false)
 	cancelDelayLocked()

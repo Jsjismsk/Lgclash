@@ -279,7 +279,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
               {views[page]}
             </div>
             <DashboardTraffic key={status.running ? status.startedAt ?? "connected" : "offline"}
-              running={status.running} visible={page === "overview"} />
+              running={status.running} visible={page === "overview"} timeline={status.platform === "macos"} />
           </ConnectionsProvider>
         </main>
       </div>

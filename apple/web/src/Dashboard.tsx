@@ -24,7 +24,9 @@ import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs"
 import { useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
-import type { Mode, Profile, RuntimeStatus } from "@/runtime"
+import { runtime, type Mode, type Profile, type RuntimeStatus } from "@/runtime"
+import { TrafficTimeline } from "../../../src/TrafficTimeline"
+import { Button } from "@/components/ui/button"
 import { useConnections } from "@/views/ConnectionsProvider"
 import { appendTrafficSample, emptySample, sampleCount, type Sample } from "@/traffic"
 
@@ -383,7 +385,7 @@ export function Dashboard({
 
 // Keep the SVG and its rolling window alive across routes. Animated counters
 // and the rest of the dashboard only run while the overview is visible.
-export function DashboardTraffic({ running, visible }: { running: boolean; visible: boolean }) {
+export function DashboardTraffic({ running, visible, timeline }: { running: boolean; visible: boolean; timeline: boolean }) {
   const { t } = useI18n()
   const samples = useTraffic()
   const latest = samples.at(-1) ?? emptySample
@@ -394,6 +396,9 @@ export function DashboardTraffic({ running, visible }: { running: boolean; visib
       <section className="dashboard-traffic" aria-labelledby="traffic-heading">
         <header className="panel-heading">
           <div className="panel-title"><Activity size={18} aria-hidden="true" /><h2 id="traffic-heading">{t("实时流量", "Live traffic")}</h2></div>
+          {timeline && running && visible && <TrafficTimeline t={t} call={runtime.trafficWindow}>
+            <Button type="button" size="sm" variant="outline" className="timeline-toggle">{t("流量时间轴","Traffic timeline")}</Button>
+          </TrafficTimeline>}
           <span className="traffic-legend" aria-label={t("下载与上传图例", "Download and upload legend")}><i /> {t("下载", "Download")} <i /> {t("上传", "Upload")}</span>
         </header>
         <div className="dashboard-traffic-body">

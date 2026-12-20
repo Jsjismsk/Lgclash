@@ -161,6 +161,20 @@ func TestMihomoProcessForwarding(t *testing.T) {
 	if !bytes.Contains(test, []byte(`"path":["PROXY","working"]`)) || bytes.Contains(test, []byte("publish")) || !bytes.Equal(before, view()) {
 		t.Fatalf("invalid decision or modified metadata: %s", test)
 	}
+	api("POST", "/traffic-window", `{"operation":"read"}`, false, 401)
+	var win struct {
+		Session string
+		Samples []any
+	}
+	data := api("POST", "/traffic-window", `{"operation":"read"}`, true, 200)
+	if json.Unmarshal(data, &win) != nil || win.Session == "" || len(win.Samples) == 0 {
+		t.Fatal("missing baseline")
+	}
+	api("POST", "/traffic-window", `{"operation":"mark","session":"old"}`, true, 400)
+	mark := api("POST", "/traffic-window", `{"operation":"mark","session":"`+win.Session+`"}`, true, 200)
+	if !bytes.Contains(mark, []byte(`"mark":`)) {
+		t.Fatal("missing mark")
+	}
 	api("POST", "/sharing", `{"operation":"status"}`, true, 200)
 	api("POST", "/sharing", `{"operation":"start","address":"0.0.0.0/0","port":7891}`, true, 400)
 	check("relay")

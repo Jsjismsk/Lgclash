@@ -9,7 +9,8 @@ import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui
 import { Item, ItemGroup, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Choices, ClearableInput, ConfirmAction, Note, type OverlayState } from "@/SettingControls";
-import { android, request, type ProxyClient } from "@/proxy";
+import { TrafficTimeline } from "./TrafficTimeline";
+import { android, readWindow, request, type ProxyClient } from "@/proxy";
 import { nativeMessage, t } from "@/locale";
 import { notifyRequestFailure, withPendingFeedback } from "@/feedback";
 import "./usage.css";
@@ -246,6 +247,9 @@ export function Usage({ running, ...overlay }: OverlayState & { running: boolean
   const sent = visible.reduce((sum, d) => sum + d.up, 0);
   const received = visible.reduce((sum, d) => sum + d.down, 0);
   return <div className="tool-fields" data-stagger="">
+    {running && <TrafficTimeline t={t} call={readWindow}>
+      <Button variant="outline" size="lg" type="button" className="timeline-toggle">{t("流量时间轴", "Traffic timeline")}</Button>
+    </TrafficTimeline>}
     <Choices label={t("统计周期", "Period")} value={period} onChange={setPeriod}
       choices={[["1", t("今天", "Today")], ["7", t("近 7 天", "7 days")], ["30", t("近 30 天", "30 days")]]} />
     <Card className="usage-summary">

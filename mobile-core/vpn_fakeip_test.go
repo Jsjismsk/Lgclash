@@ -214,7 +214,17 @@ dns:
 	}
 	// Even the first snapshot after the upstream has answered must already
 	// contain the AAAA sample. It may not take another UI poll to kick it off.
-	history.lookups.workers.Wait()
+	// The UDP socket orders the wire response, but it is not a Go
+	// synchronization primitive. Pair with requestRing.add's lock before
+	// waiting on the group that it populated. No other packets are sent.
+	history.Lock()
+	session := history.lookups
+	recorded := history.dns.size
+	history.Unlock()
+	if session == nil || recorded != 1 {
+		t.Fatal("DNS lookup was not registered before the response")
+	}
+	session.workers.Wait()
 	log := readRequests(t, "dns", 0)
 	if log.DNSCount != 1 || log.NormalCount != 0 {
 		t.Fatalf("unexpected DNS history: %+v", log)

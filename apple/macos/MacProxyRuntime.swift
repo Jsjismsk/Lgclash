@@ -289,6 +289,10 @@ final class MacProxyRuntime {
         return try await api("DELETE", path, run: connected())
     }
 
+    func trafficWindow(_ query: [String: Any]) async throws -> Any {
+        try await api("POST", "/traffic-window", run: connected(), body: query)
+    }
+
     func inspectRules(_ query: [String: Any]) async throws -> Any {
         try await api("POST", "/inspect-rules", run: connected(), body: query)
     }

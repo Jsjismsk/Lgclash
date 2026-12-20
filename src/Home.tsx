@@ -18,7 +18,8 @@ import {
   GlassDialogTitle,
   GlassDialogTrigger,
 } from "@/components/liquid-glass/glass-dialog";
-import { modes, trafficLabel, useTraffic, type ProxyClient, type Status } from "@/proxy";
+import { TrafficTimeline } from "./TrafficTimeline";
+import { modes, readWindow, trafficLabel, useTraffic, type ProxyClient, type Status } from "@/proxy";
 
 const phases = {
   get stopped() { return t("未连接", "Disconnected"); },
@@ -111,21 +112,20 @@ function Instrument({status, interval, reload, traffic, live, busy, phase, actio
 }) {
   const sample = useTraffic(status, live ? interval : 0, reload);
   const active = status.phase === "running";
+  const card = <>
+      <GlassCard aria-hidden material="tinted" className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-ice opacity-25" />
+      <Transfer rate={sample.down} total={sample.downTotal} />
+      <Transfer up rate={sample.up} total={sample.upTotal} />
+    </>;
   return <>
     <Elapsed phase={phase} start={active ? status.startedAt : undefined} live={live} orb={
       <OrbControl t={t} actions={actions} running={active} phase={phase} busy={busy} profile={status.profile?.name}
         mode={modes.find(m => m.value === status.mode)?.label ?? ""} up={sample.up} down={sample.down}>
         <Orb connected={active} busy={busy} up={sample.up} down={sample.down}/>
       </OrbControl>}/>
-    {traffic && <div className="traffic">
-      <GlassCard
-        aria-hidden
-        material="tinted"
-        className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-ice opacity-25"
-      />
-      <Transfer rate={sample.down} total={sample.downTotal} />
-      <Transfer up rate={sample.up} total={sample.upTotal} />
-    </div>}
+    {traffic && (active ? <TrafficTimeline t={t} call={readWindow}>
+      <button type="button" className="traffic" aria-label={t("打开流量时间轴", "Open traffic timeline")}>{card}</button>
+    </TrafficTimeline> : <div className="traffic">{card}</div>)}
   </>;
 }
 

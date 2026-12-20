@@ -158,7 +158,7 @@ type Query =
   | { action: "finishRestore"; token: string; confirm: boolean }
   | { action: "requestLog"; kind: RequestKind; revision: number }
   | { action: "clearRequestLog"; kind: RequestKind }
-  | { action: "inspectRules"; query: object }
+  | { action: "inspectRules" | "trafficWindow"; query: object }
   | { action: "sharing"; operation: string; address: string; port: number }
   | { action: "closeRequest"; id: string; time: number }
   | { action: "stats" | "status" | "readClipboard" | "addProxyTile" }
@@ -171,6 +171,8 @@ type Query =
 export function request<T>(request: Command | DelayCommand | Query) {
   return invoke<T>("proxy_request", { request });
 }
+
+export const readWindow = (query: object) => request<import("./timeline").WindowData>({action:"trafficWindow",query});
 
 export function useProxy(trafficVisible: boolean) {
   const [snapshot, setStatus] = useState<Status | undefined>(android ? undefined : initial);

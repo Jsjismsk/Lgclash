@@ -152,6 +152,9 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         case "testProxy": return try await runtime.testProxy(name: string("name"), profileID: args["profileId"] as? String)
         case "connections": return try await runtime.connections()
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
+        case "trafficWindow":
+            guard let query = args["query"] as? [String: Any] else { throw MacError("缺少流量查询参数。") }
+            return try await runtime.trafficWindow(query)
         case "inspectRules":
             guard let query = args["query"] as? [String: Any] else { throw MacError("请输入规则查询条件。") }
             return try await runtime.inspectRules(query)
