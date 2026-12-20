@@ -5,6 +5,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./components/ui/dialog"
 import { displayVolume, mergeWindow, nearestPoint, rates, summarize, type MetricKey, type RatePoint, type WindowAction, type WindowData } from "./timeline"
 import type { Translate } from "./routing/model"
+import { IntervalReview } from "./experience/IntervalReview"
+import { clippedSpan,moveEndpoint,type Span } from "./experience/spanStats"
 import "./timeline.css"
 
 type Props={call:WindowAction;t:Translate}
@@ -66,7 +68,8 @@ function useWindow(call:WindowAction,pause:boolean) {
 type Channel="both"|MetricKey
 const keys:MetricKey[]=["download","upload"]
 
-function TimelinePlot({data,direction,point,select,t,bits,paused}:{
+function TimelinePlot({data,direction,point,select,t,bits,paused,range}:{
+ range?:Span;
  data:RatePoint[];direction:Channel;point:RatePoint;select:(point:RatePoint)=>void;t:Translate;bits:boolean;paused:boolean
 }) {
   const id=useId().replace(/:/g,"")
@@ -96,6 +99,7 @@ function TimelinePlot({data,direction,point,select,t,bits,paused}:{
       }}>
       <svg viewBox="0 0 600 156" preserveAspectRatio="none" aria-hidden>
         <path d="M0 16H600M0 49H600M0 81H600M0 114H600M0 146H600" fill="none" stroke="currentColor" opacity=".1" strokeDasharray="3 4"/>
+        {range&&<rect className="timeline-selection" x={x(data[range[0]].time)} y="2" width={x(data[range[1]].time)-x(data[range[0]].time)} height="150" rx="4" fill="var(--tint)" fillOpacity=".14" stroke="var(--tint)" strokeWidth="1" strokeDasharray="4 2"/>}
         {visible.map(key=>{
           const stroke=data.map((p,i)=>(i===0||p.gap?"M":"L")+x(p.time).toFixed(2)+" "+y(p[key]).toFixed(2)).join("")
           return <g key={key} className={"plot-"+key}>
@@ -119,9 +123,11 @@ function MeterBody({t,call}:Props) {
   const [direction,setDirection]=useState<Channel>("both")
   const [bits,unit]=useState(false)
   const [freeze,setFreeze]=useState<number>()
+  const [bounds,setBounds]=useState<Span>()
   const paused=freeze!=null
   const {data,busy,failed,read,retry}=useWindow(call,paused)
   const rows=useMemo(()=>rates(data.samples,period),[data,period])
+  const range=bounds&&rows.length>1?clippedSpan(bounds,rows.length):undefined
   const latest=rows[rows.length-1]
   const point=paused&&rows.length?rows[nearestPoint(rows,freeze)]:latest
   const speed=(n:number)=>displayVolume(n,true,bits)
@@ -129,22 +135,30 @@ function MeterBody({t,call}:Props) {
   const since=mark&&latest?Math.max(0,Math.floor((latest.time-mark.time)/1000)):0
   const certain=point && !point.gap
   const labels={download:t("下载","Download"),upload:t("上传","Upload")}
-  const pick=(p:RatePoint)=>setFreeze(p.time)
+  const pick=(p:RatePoint)=>{
+    setFreeze(p.time)
+    if(range)setBounds(moveEndpoint(range,rows.indexOf(p)))
+  }
+  function setIntervalBounds(next:Span){
+    const fixed=clippedSpan(next,rows.length)
+    setBounds(fixed)
+    setFreeze(rows[fixed[0]===range?.[0]?fixed[1]:fixed[0]].time)
+  }
   return <div className="timeline-body">
     <div className="timeline-actions">
-      <Tabs value={String(period)} onValueChange={v=>{setPeriod(Number(v));setFreeze(undefined)}}>
+      <Tabs value={String(period)} onValueChange={v=>{setPeriod(Number(v));setBounds(undefined);setFreeze(undefined)}}>
         <TabsList aria-label={t("观察时长","Time window")}>
           {[[30,t("30 秒","30s")],[120,t("2 分钟","2m")],[600,t("10 分钟","10m")]].map(([v,label])=>
             <TabsTrigger key={v} value={String(v)}>{label}</TabsTrigger>)}
         </TabsList>
       </Tabs>
-      <Button type="button" variant="outline" size="sm" disabled={!point} onClick={()=>setFreeze(paused?undefined:point.time)}>
+      <Button type="button" variant="outline" size="sm" disabled={!point} onClick={()=>{setBounds(undefined);setFreeze(paused?undefined:point.time)}}>
         {paused?<Play data-icon="inline-start"/>:<Pause data-icon="inline-start"/>}
         {paused?t("回到实时","Live"):t("暂停","Pause")}
       </Button>
     </div>
     {failed && <div className="timeline-actions" role="alert"><span>{t("连接状态已改变，请重试。","Check the connection and retry.")}</span>
-      <Button type="button" variant="ghost" size="sm" onClick={()=>{setFreeze(undefined);retry()}}><RefreshCw/>{t("重试","Retry")}</Button></div>}
+      <Button type="button" variant="ghost" size="sm" onClick={()=>{setBounds(undefined);setFreeze(undefined);retry()}}><RefreshCw/>{t("重试","Retry")}</Button></div>}
     <div className="timeline-totals">
       {keys.map(k=><Button key={k} type="button" variant="ghost" className={"plot-"+k} aria-pressed={direction==="both"||direction===k}
         aria-label={labels[k]} onClick={()=>setDirection(direction===k?"both":k)}>
@@ -152,22 +166,29 @@ function MeterBody({t,call}:Props) {
         <strong>{certain?speed(point[k]):"—"}</strong>
       </Button>)}
     </div>
-    {rows.length>=2?<TimelinePlot t={t} data={rows} direction={direction} select={pick} point={point} bits={bits} paused={paused}/>:
+    {rows.length>=2?<TimelinePlot t={t} data={rows} range={range} direction={direction} select={pick} point={point} bits={bits} paused={paused}/>:
       <p role="status" className="timeline-placeholder">{t("等待下一次采样…","Waiting for another sample…")}</p>}
     <div className="timeline-actions">
+      {rows.length>=2&&<Button type="button" size="sm" variant="outline" className="interval-toggle" aria-pressed={!!range}
+        onClick={()=>{
+          if(range){setBounds(undefined);return}
+          const end=rows.length-1
+          setIntervalBounds([Math.max(0,end-Math.max(1,Math.floor(end/2))),end])
+        }}>{range?t("退出选区","End selection"):t("区间对比","Compare range")}</Button>}
       <small>{paused?t("已暂停查看，后台继续采样","Paused. Still sampling."):t("拖动曲线查看，点上传或下载单独显示","Drag to inspect. Tap a direction to isolate.")}</small>
       <Button type="button" variant="outline" size="sm" aria-label={t("切换速率单位","Change rate units")}
         onClick={()=>unit(!bits)}>{bits?"bit/s":"B/s"}</Button>
     </div>
+    {range&&<IntervalReview rows={rows} span={range} change={setIntervalBounds} bits={bits} t={t}/>}
     <div className="timeline-metrics">
       {keys.map(k=>{
         const stats=summarize(rows,k)
         return <section key={k}>
           <b className={"plot-"+k}>{labels[k]}</b>
-          <small>{t("区间流量","Transferred")}</small><strong>{volume(stats.total)}</strong>
+          <small>{range?t("全窗口流量","Window total"):t("区间流量","Transferred")}</small><strong>{volume(stats.total)}</strong>
           <small>{t("平均速率","Average")}</small><span>{speed(stats.average)}</span>
           <Button type="button" variant="outline" size="sm" disabled={!stats.peak} aria-label={t("定位"+labels[k]+"峰值","Jump to peak "+labels[k])}
-            onClick={()=>{if(stats.peak){setDirection(k);pick(stats.peak)}}}>
+            onClick={()=>{if(stats.peak){setDirection(k);setBounds(undefined);setFreeze(stats.peak.time)}}}>
             <small>{t("峰值","Peak")}</small><span>{stats.peak?speed(stats.peak[k]):"—"}</span>
           </Button>
         </section>
