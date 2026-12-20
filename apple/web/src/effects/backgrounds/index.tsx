@@ -1,3 +1,5 @@
+import { OriginalScene } from "../../../../../src/experience/OriginalScene"
+import { isOriginal } from "../../../../../src/experience/sceneTypes"
 import { Check, Search } from "lucide-react"
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
@@ -36,11 +38,12 @@ export const AnimatedBackground = memo(function AnimatedBackground({ value, dark
   dark: boolean
   colors: string[]
 }) {
+  const {graphics}=useVisualEffects()
   const name = selectedBackground(value)
   if (name === "solid") return null
   return (
     <div className="apple-wallpaper" data-wallpaper-effect={name} aria-hidden="true">
-      <WallpaperScene key={name} name={name} dark={dark} colors={colors} />
+      {isOriginal(name)?<OriginalScene name={name} colors={colors} dark={dark} balanced={graphics==="balanced"} animated={graphics!=="static"}/>:<WallpaperScene key={name} name={name} dark={dark} colors={colors} />}
     </div>
   )
 })
@@ -80,6 +83,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const hasMatches = backgrounds.some((item) => matches(query, item))
 
   function thumbnail(item: BackgroundID, order: number) {
+    if (isOriginal(item)) return <OriginalScene name={item} colors={colors} dark={dark} small animated={graphics!=="static"&&(order===-1||preview===item)}/>
     if (item === "solid") return <span className="wallpaper-solid" />
     if (graphics === "static") return <StillScene name={item} dark={dark} />
     return <WallpaperThumbnail key={item} name={item} theme={theme} renderer={renderer} queue={queue} order={order}
@@ -90,7 +94,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
     <Card className="wallpaper-picker">
       <CardHeader>
         <CardTitle>{t("动态背景", "Animated backgrounds")}</CardTitle>
-        <CardDescription>{t(`${effects.length} 款 React Bits 背景`, `${effects.length} React Bits backgrounds`)}</CardDescription>
+        <CardDescription>{t(`${effects.length} 款动态背景`, `${effects.length} animated backgrounds`)}</CardDescription>
       </CardHeader>
       <CardContent ref={gallery} className="wallpaper-picker-content">
         <div className="wallpaper-preview" aria-hidden="true">

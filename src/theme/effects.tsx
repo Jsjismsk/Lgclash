@@ -129,6 +129,7 @@ function sceneProps(name: Effect, dark: boolean, palette: string[]): Props {
     case "GridScan": return { ...gl, linesColor: mix(paper, last, 0.55), scanColor: color };
     case "HoloMosaic": return { ...gl, color: mix(paper, last, 0.1), metalColor: color };
     case "LetterGlitch": return { ...gl, glitchColors: colors, baseColor: color, baseOpacity: 0.36, backgroundColor: paper };
+    default:return {};
   }
 }
 

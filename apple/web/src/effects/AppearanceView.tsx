@@ -2,6 +2,7 @@ import { Reading } from "../../../../src/experience/Reading"
 import { HaloPanel } from "../../../../src/experience/Halo"
 import { ColorLibrary } from "../../../../src/experience/ColorLibrary"
 import { GlyphPanel } from "../../../../src/experience/GlyphPanel"
+import { ScenePanel } from "../../../../src/experience/ScenePanel"
 import { MotionPanel } from "../../../../src/experience/Studio"
 import { Check, MousePointer2, SlidersHorizontal } from "lucide-react"
 import { useId, useState } from "react"
@@ -31,7 +32,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
   onChange: (change: Partial<VisualPreferences>) => Promise<void>
 }) {
   const { t } = useI18n()
-  const { liveGlass } = useVisualEffects()
+  const { liveGlass,graphics } = useVisualEffects()
   const cursorId = useId()
   const [error, setError] = useState("")
   const cursor = cursorOptions.find(({ value }) => value === preferences.cursor)
@@ -48,6 +49,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
   return (
     <div className="appearance-page">
       <MotionPanel t={t}/>
+      <ScenePanel t={t} value={preferences.background} choose={background=>void commit({background})} colors={preferences.colors} dark={dark} animate={graphics!=="static"} disabled={busy}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={preferences.colors} busy={busy} apply={colors=>void commit({colors})}/>
       <HaloPanel t={t}/>

@@ -1,3 +1,5 @@
+import { isOriginal } from "../experience/sceneTypes";
+import { OriginalScene } from "../experience/OriginalScene";
 import { Component, lazy, memo, Suspense } from "react";
 import { useAppearance } from "./appearance";
 import { EffectScene, preloadEffectScene } from "./effects";
@@ -88,7 +90,9 @@ export function Background() {
 
   return (
     <div className="app-background" data-glass-skip="lens" data-effect={background} aria-hidden="true" style={{ opacity }}>
-      {!scene ? (photo && <img src={photo} alt="" />) :
+      {scene && isOriginal(scene.name) ? <OriginalScene name={scene.name} colors={colors} dark={dark}
+        animated={motion && !reduceMotion && graphics!=="static"} balanced={graphics==="balanced" && intensity<100}/> :
+        !scene ? (photo && <img src={photo} alt="" />) :
         !motion || reduceMotion || graphics === "static" ? <Still {...scene} /> :
         <Suspense key={background} fallback={<Still {...scene} />}>
           <Animated key={String(scene.full)} {...scene} />

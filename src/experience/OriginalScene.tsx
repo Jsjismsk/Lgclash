@@ -1,0 +1,83 @@
+import { memo, useEffect, useRef } from "react"
+import { useVisual } from "./preferencesReact"
+import { clamp,pixelRatio,type Original,type SceneTick } from "./sceneTypes"
+import { starfield } from "./starfield"
+import "./original-scenes.css"
+
+type Props={name:Original;colors:string[];dark:boolean;animated:boolean;small?:boolean;balanced?:boolean}
+export const OriginalScene=memo(function OriginalScene({name,colors,dark,animated,small=false,balanced=false}:Props){
+  const element=useRef<HTMLCanvasElement>(null)
+  const {sceneSpeed,sceneDetail,sceneTouch}=useVisual()
+  useEffect(()=>{
+    const canvas=element.current
+    if(!canvas)return
+    const ctx=canvas.getContext("2d",{alpha:false})
+    if(!ctx)return
+    const paint=starfield(name)
+    const query=matchMedia("(prefers-reduced-motion: reduce)")
+    const frame:SceneTick={ctx,width:0,height:0,ratio:1,dark,colors,time:1.8,touchX:.5,touchY:.5,pulse:0,
+      detail:sceneDetail==="rich"?1.45:sceneDetail==="light"||balanced?.65:1,thumbnail:small}
+    const speed=sceneSpeed==="fast"?1.7:sceneSpeed==="slow"?.48:1
+    let tick=0,last=0,visible=!small,paused=false
+    const canDraw=()=>visible && !paused && !document.hidden && frame.width>0 && frame.height>0
+    const motion=()=>animated && !query.matches
+    const render=()=>{
+      ctx.setTransform(frame.ratio,0,0,frame.ratio,0,0)
+      ctx.globalAlpha=1
+      ctx.globalCompositeOperation="source-over"
+      ctx.fillStyle=dark?"#08111f":"#f7faff"
+      ctx.fillRect(0,0,frame.width,frame.height)
+      paint(frame)
+    }
+    const run=(now:number)=>{
+      if(!canDraw()||!motion())return
+      tick=requestAnimationFrame(run)
+      if(small && now-last<80)return
+      const dt=last?clamp(now-last,0,small?160:58)/1000:0
+      frame.time+=speed*dt
+      frame.pulse*=Math.exp(-dt*2.35)
+      last=now
+      render()
+    }
+    const sync=()=>{
+      cancelAnimationFrame(tick);last=0
+      if(!canDraw())return
+      if(!motion())frame.pulse=0
+      render()
+      if(motion())tick=requestAnimationFrame(run)
+    }
+    const size=()=>{
+      const w=Math.max(0,canvas.clientWidth),h=Math.max(0,canvas.clientHeight)
+      if(!visible||!w||!h)return
+      const ratio=pixelRatio(w,h,devicePixelRatio,small,balanced)
+      frame.ratio=ratio
+      frame.width=w;frame.height=h
+      canvas.width=Math.ceil(w*ratio);canvas.height=Math.ceil(h*ratio)
+      sync()
+    }
+    function hit(e:PointerEvent){
+      if(!canDraw()||!motion()||e.button!==0||!e.isPrimary)return
+      frame.touchX=clamp(e.clientX/frame.width);frame.touchY=clamp(e.clientY/frame.height)
+      frame.pulse=1
+    }
+    const watch=new IntersectionObserver(([entry])=>{
+      visible=entry.isIntersecting
+      if(visible)size();else sync()
+    })
+    watch.observe(canvas)
+    const resize=new ResizeObserver(size);resize.observe(canvas)
+    size()
+    query.addEventListener("change",sync)
+    document.addEventListener("visibilitychange",sync)
+    if(!small&&sceneTouch==="yes")document.addEventListener("pointerdown",hit,{passive:true})
+    return ()=>{
+      paused=true
+      resize.disconnect();watch.disconnect()
+      cancelAnimationFrame(tick)
+      query.removeEventListener("change",sync)
+      document.removeEventListener("visibilitychange",sync)
+      document.removeEventListener("pointerdown",hit)
+    }
+  },[name,colors,dark,small,balanced,animated,sceneDetail,sceneSpeed,sceneTouch])
+  return <canvas aria-hidden data-glass-skip="" className="original-art" data-scene={name} ref={element}/>
+})

@@ -1,5 +1,8 @@
+import { originals } from "../experience/sceneTypes"
+
 // The React Bits gallery follows the order of these labels.
 export const backgroundLabels = {
+  ...originals,
   DotGrid: "点阵",
   Aurora: "极光",
   Silk: "丝绸",

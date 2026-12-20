@@ -11,6 +11,9 @@ export const schema={
   navMotion:["lift","tilt","off"],
   emphasis:["plain","line","light"],
   density:["normal","compact","roomy"],
+  sceneSpeed:["normal","slow","fast"],
+  sceneDetail:["normal","light","rich"],
+  sceneTouch:["yes","no"],
   zeros:["normal","slash"],
 } as const
 export type VisualSettings={ [K in keyof typeof schema]:typeof schema[K][number] }

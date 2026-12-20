@@ -2,6 +2,7 @@ import { Reading } from "../experience/Reading";
 import { HaloPanel } from "../experience/Halo";
 import { ColorLibrary } from "../experience/ColorLibrary";
 import { GlyphPanel } from "../experience/GlyphPanel";
+import { ScenePanel } from "../experience/ScenePanel";
 import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
@@ -55,6 +56,7 @@ export function ThemePanel({ back }: { back: () => void }) {
           <ToggleGroupItem key={value} value={value}><Icon aria-hidden />{label}</ToggleGroupItem>)}
       </ToggleGroup>
       <MotionPanel t={t}/>
+      <ScenePanel t={t} value={prefs.background} choose={choose} colors={prefs.colors} dark={dark} animate={prefs.motion && graphics!=="static" && !reduceMotion}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={prefs.colors} apply={colors=>{select(0);update({colors})}}/>
       <HaloPanel t={t}/>
