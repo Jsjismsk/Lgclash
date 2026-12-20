@@ -1,10 +1,11 @@
 .page.theme-panel {
-  /* A single composited scroll layer keeps WebView from reusing tiles at
-     old offsets as a details panel changes height under a transparent bar. */
-  transform: translateZ(0);
   gap: 22px;
   padding-bottom: 32px;
 }
+
+/* Separate the open panel from the long thumbnail grid. Some Android
+   WebViews otherwise reuse chart tiles behind the next block of text. */
+.page.theme-panel > .design-panel[open] { will-change: transform; }
 
 .theme-section {
   display: grid;

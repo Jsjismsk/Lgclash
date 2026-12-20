@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FileSliders, House, Settings2, Waypoints } from "lucide-react";
 import AnimatedContent from "@/components/AnimatedContent";
-import { GlassCard, GlassTabs, setGlassTempo } from "@/components/liquid-glass";
+import { AdaptiveTabs } from "./theme/AdaptiveTabs";
+import { GlassCard, setGlassTempo } from "@/components/liquid-glass";
 import { Home as HomeScreen } from "@/Home";
 import { Profiles, AddProfile, ProfileSource } from "@/Profiles";
 import { ProfileOverridePanel } from "@/ProfileOverridePanel";
@@ -187,7 +188,7 @@ export default function App() {
       {/* An expanded group can cross the tab bar while sliding into view.
           Keep the bar out of the glass tile's cached backdrop. */}
       <nav aria-label={t("页面导航", "Navigation")} data-glass-skip={shown === "proxy" ? "" : undefined}>
-        <GlassTabs
+        <AdaptiveTabs
           aria-label={t("页面", "Pages")}
           viewportAnchored
           size="lg"

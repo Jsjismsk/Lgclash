@@ -10,7 +10,8 @@ import {openCommands} from "./experience/CommandPalette";
 import { useAppearance } from "@/theme/appearance";
 import { Orb } from "@/theme/Orb";
 import { HeaderButton } from "@/Toolbar";
-import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
+import { AdaptiveTabs } from "./theme/AdaptiveTabs";
+import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm } from "@/components/liquid-glass";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -260,7 +261,7 @@ export function Home({
       </div>
       {status.profile && (
         <div className="mode-picker" inert={locked} aria-disabled={locked}>
-          <GlassTabs
+          <AdaptiveTabs
             aria-label={t("代理模式", "Proxy mode")}
             size="lg"
             options={modes}

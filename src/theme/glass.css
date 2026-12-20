@@ -60,3 +60,15 @@ button.toolbar-glass:not(.save-button),
 .connection-action[role="slider"] [data-glass-slide="label"] {
   text-shadow: 0 0 2px var(--color-paper), 0 0 5px var(--color-paper);
 }
+
+.fallback-tabs { background:var(--glass-track-surface); }
+.fallback-rail { position:absolute; inset:4px 0 4px 4px; pointer-events:none; }
+.fallback-rail > [data-glass-highlight] {
+  display:block; height:100%; border-radius:999px;
+  box-shadow:inset 0 0 0 1px var(--glass-line),inset 0 1px rgb(255 255 255 / .3);
+}
+@media (prefers-reduced-motion:no-preference) {
+  :root:not([data-pace=still]) .fallback-rail > [data-glass-highlight] {
+    transition:transform min(235ms,var(--view-duration,210ms)) cubic-bezier(.23,.81,.24,1);
+  }
+}
