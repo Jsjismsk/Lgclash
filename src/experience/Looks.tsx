@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Field,FieldLabel,FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { backgroundLabels } from "../theme/backgroundCatalog"
+import { LookTransfer } from "./LookTransfer"
 import { Panel,StudioSwitch,type Translate } from "./Studio"
 import { parseLook,readLooks,shelf,type Look,type NamedLook } from "./lookbook"
 import { saveVisual,useVisual } from "./preferencesReact"
@@ -53,6 +54,7 @@ export function Looks({t,colors,value,apply,busy=false}:{
      <FieldDescription>{duplicate?t("该名称已使用。","Name already in use."):!current?t("请先选择内置背景。相册图片不会加入方案。","Choose a built-in wallpaper. Photos stay outside looks."):
        t("最多八组，保存内置背景、色板、数字排版和图标选项。","Save up to eight sets of built-in wallpapers, colors, numeric settings and icons.")}</FieldDescription>
    </Field>
+   <LookTransfer t={t} current={current} busy={busy} items={items} save={item=>store([item,...items])} apply={restore}/>
    {items.map(item=><div className="look-row" key={item.name}>
     <Button type="button" variant="ghost" disabled={busy} aria-label={t("应用方案 ","Apply look ")+item.name} onClick={()=>void restore(item)}>
       <i aria-hidden style={{background:item.colors.length===1?item.colors[0]:"linear-gradient(145deg,"+item.colors.join(",")+")"}}/>

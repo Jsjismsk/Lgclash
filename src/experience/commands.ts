@@ -18,7 +18,7 @@ export const actions:CommandItem[]=[
  {place:"theme",panel:"performance",zh:"流畅度检测",en:"Frame timing",tags:"帧率 帧时 性能 画质 fps p95"},
  {place:"theme",panel:"motion",zh:"界面动效",en:"Interface motion",tags:"动画 动效 速度 点按 rhythm"},
  {place:"theme",panel:"scenes",zh:"动态场景",en:"Live scenes",tags:"光场 星际 背景 速度 立体"},
- {place:"theme",panel:"looks",zh:"外观方案与日夜",en:"Looks and daylight",tags:"深色 日夜 计划 时间表 schedule"},
+ {place:"theme",panel:"looks",zh:"外观方案与日夜",en:"Looks and daylight",tags:"深色 日夜 计划 时间表 schedule 外观码 导入外观 分享外观 share code"},
  {place:"theme",panel:"halo",zh:"光球外环",en:"Orb halo",tags:"星轨 旋转 声纹"},
  {place:"theme",panel:"glyphs",zh:"图标与布局",en:"Icons and layout",tags:"菜单 导航 间距 线宽"},
  {place:"theme",panel:"reading",zh:"数字与阅读",en:"Numbers and reading",tags:"字体 字号 文字 行距 font"},
