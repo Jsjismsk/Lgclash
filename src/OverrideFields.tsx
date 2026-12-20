@@ -11,6 +11,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { t } from "@/locale";
+import { RuleBuilder } from "./routing/RuleBuilder";
+import type { Catalog } from "./routing/model";
 import { Help, helpKey, type HelpKey } from "./routing/Help";
 import type { NetworkPlan, ProfileOverrides } from "@/proxy";
 
@@ -88,7 +90,8 @@ function OverrideCheck({ label, checked, disabled, set, help }: {
   </div>;
 }
 
-export function OverrideFields({ value, inherited, effective, update, picker, setPicker }: {
+export function OverrideFields({ value, inherited, effective, update, picker, setPicker, catalog }: {
+  catalog: Catalog;
   value: ProfileOverrides; inherited: ProfileOverrides; effective: NetworkPlan;
   update: (patch: Partial<ProfileOverrides>) => void;
   picker: string | null; setPicker: (key: string | null) => void;
@@ -212,6 +215,7 @@ export function OverrideFields({ value, inherited, effective, update, picker, se
       {list("directNameserver", t("直连 DNS", "Direct nameserver"))}
     </Category>
     <Category title={t("前置规则", "Prepend rules")} summary={enabled && ruleCount ? String(ruleCount) : undefined}>
+      {enabled && <RuleBuilder catalog={{...catalog,sources:[...new Set([...catalog.sources,...value.ruleSources.map(s=>s.name)])]}} t={t} value={value.prependRules} set={prependRules=>update({prependRules})}/>}
       {enabled ? <RuleEditor value={value.prependRules} set={prependRules => update({ prependRules })} /> : <FieldDescription>{readonly}</FieldDescription>}
     </Category>
     <Category title={t("高级 YAML 覆写", "Advanced YAML")}>

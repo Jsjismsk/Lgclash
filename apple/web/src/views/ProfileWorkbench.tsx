@@ -19,7 +19,8 @@ import { effectiveContent, emptyOverrides, type ProfileOverrides } from "@/profi
 import { messageOf, parseProfile, type Profile } from "@/runtime";
 import { ViewError, ViewGlassField } from "./common";
 import { RoutingEditor } from "../../../../src/routing/RoutingEditor";
-import { invalidRoutes, routeCatalog } from "../../../../src/routing/model";
+import { RuleBuilder } from "../../../../src/routing/RuleBuilder";
+import { invalidRoutes, routeCatalog, type Catalog } from "../../../../src/routing/model";
 import { SourceReader } from "../../../../src/experience/SourceReader";
 import { Help, helpKey, type HelpKey } from "../../../../src/routing/Help";
 import "./profile-workbench.css";
@@ -118,7 +119,8 @@ function FirstRule({ disabled, prepend }: { disabled: boolean; prepend: (rule: s
   );
 }
 
-function OverrideEditor({ draft, update, disabled, invalidMtu }: {
+function OverrideEditor({ catalog, draft, update, disabled, invalidMtu }: {
+  catalog: Catalog;
   draft: ProfileOverrides; update: Change; disabled: boolean; invalidMtu: boolean;
 }) {
   const { t } = useI18n();
@@ -191,6 +193,7 @@ function OverrideEditor({ draft, update, disabled, invalidMtu }: {
 
       <WorkbenchSection title={t("前置规则", "Prepended rules")}
         description={t("每行一条 Clash 规则。它们按从上到下的顺序优先匹配。", "Enter one Clash rule per line. These rules match first in the order shown.")}>
+        <RuleBuilder catalog={{ ...catalog, sources: [...new Set([...catalog.sources, ...draft.ruleSources.map(s=>s.name)])] }} t={t} value={draft.prependRules} set={prependRules=>update({prependRules})} disabled={disabled}/>
         <FirstRule disabled={disabled} prepend={(rule) => update({ prependRules: [rule, draft.prependRules].filter(Boolean).join("\n") })} />
         {text("prependRules", t("规则列表", "Rules"), "DOMAIN-SUFFIX,example.org,DIRECT", 5)}
       </WorkbenchSection>
@@ -316,7 +319,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
           </div>
           <RoutingEditor draft={draft} catalog={catalog} update={update} t={t} disabled={!!pending || !draft.enabled} />
           {issue && <p role="alert" className="route-error">{issue}</p>}
-          <OverrideEditor draft={draft} update={update} disabled={!draft.enabled || !!pending} invalidMtu={invalidMtu} />
+          <OverrideEditor catalog={catalog} draft={draft} update={update} disabled={!draft.enabled || !!pending} invalidMtu={invalidMtu} />
           <div className="profile-workbench-actions">
             <GlassButton type="button" material="tinted" className="apple-glass-button"
               icon={<RotateCcw />} iconPosition="start" disabled={!!pending || JSON.stringify(draft) === JSON.stringify(emptyOverrides)}

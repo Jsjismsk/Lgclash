@@ -6,8 +6,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: '5.0'
-    CURRENT_PROJECT_VERSION: 5000
-    MARKETING_VERSION: '0.5.0'
+    CURRENT_PROJECT_VERSION: 5001
+    MARKETING_VERSION: '0.5.1'
     CODE_SIGN_STYLE: Automatic
     OTHER_LDFLAGS: "$(inherited) -lc++ -liconv"
     LG_BUNDLE_ID: com.liquidglassproxy.apple.ios

@@ -93,7 +93,7 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
           </FieldGroup>
           <RoutingEditor key={"routes-"+reset} draft={draft} catalog={saved.catalog} update={update} disabled={!draft.enabled} t={t}/>
           {issue && <p className="route-error" role="alert">{issue}</p>}
-          <OverrideFields key={reset} value={draft} update={update} inherited={saved.inherited} effective={saved.effective}
+          <OverrideFields key={reset} catalog={saved.catalog} value={draft} update={update} inherited={saved.inherited} effective={saved.effective}
             picker={picker} setPicker={setPicker} />
           <Button type="button" size="lg" variant="outline"
             disabled={!keys.some(key => JSON.stringify(draft[key]) !== JSON.stringify(defaults[key]))}
