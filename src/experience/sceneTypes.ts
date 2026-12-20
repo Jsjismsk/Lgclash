@@ -1,4 +1,7 @@
 export const originals={
+  PrismTide:"棱镜潮汐",
+  SolarLens:"日轮",
+  VeilArc:"极帘",
   OrbitDrift:"星流轨道",
   WarpBloom:"星际跃迁",
   StarWeave:"星座织网",
@@ -19,6 +22,6 @@ export function pixelRatio(w:number,h:number,dpr:number,thumbnail:boolean,balanc
 export type SceneTick = {
  ctx:CanvasRenderingContext2D; width:number;height:number;ratio:number
  colors:string[];dark:boolean;time:number;touchX:number;touchY:number;pulse:number
- detail:number;thumbnail:boolean
+ detail:number;thumbnail:boolean;direction:number;contrast:number
 }
 export type Paint=(frame:SceneTick)=>void
