@@ -5,6 +5,7 @@
 .scene-picker [data-scene-pick]{position:relative;isolation:isolate;height:auto;aspect-ratio:1.18;overflow:clip;
  padding:8px;align-items:end;justify-content:start;border:1px solid var(--studio-frame)}
 .scene-picker [data-scene-pick][aria-pressed=true]{outline:2px solid var(--studio-tone);outline-offset:2px}
-.scene-picker button span{position:relative;font-size:.75rem;color:var(--studio-ink);
+.scene-thumbnail{display:grid;place-items:center;position:absolute;inset:0;pointer-events:none;color:var(--studio-tone)}
+.scene-picker button .scene-label{position:absolute;inset-block-start:5px;inset-inline-end:5px;max-width:calc(100% - 10px);border-color:var(--studio-frame);font-size:.72rem;color:var(--studio-ink);
  background:color-mix(in srgb,var(--studio-paper) 85%,transparent);border-radius:10px;padding:3px 7px;white-space:normal;text-align:start}
-@container (max-width:380px) {.scene-picker{grid-template-columns:repeat(3,minmax(0,1fr))}.scene-picker button span{padding:2px 4px;font-size:.68rem}}
+@container (max-width:380px) {.scene-picker{grid-template-columns:repeat(3,minmax(0,1fr))}.scene-picker button .scene-label{padding:3px 6px;font-size:.68rem}}

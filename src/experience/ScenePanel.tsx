@@ -1,5 +1,6 @@
 import { Sparkles } from "lucide-react"
 import { Field,FieldLabel,FieldDescription } from "@/components/ui/field"
+import { Badge } from "../components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Panel, Options, StudioSwitch, type Translate } from "./Studio"
 import { OriginalScene } from "./OriginalScene"
@@ -12,10 +13,10 @@ export function ScenePanel({t,choose,value,colors,dark,animate,disabled=false}:{
   const {sceneSpeed,sceneDetail,sceneTouch,sceneAim,lightAxis,lightContrast,depth,turn}=useVisual()
   return <Panel kind="scenes" label={t("动态场景","Live scenes")} summary={String(originalNames.length)} icon={<Sparkles/>}>
     <div className="scene-picker">{originalNames.map(name=>
-      <Button type="button" key={name} data-scene-pick={name} variant="ghost" aria-pressed={value===name}
+      <Button type="button" key={name} aria-label={t(originals[name],name.replace(/([a-z])([A-Z])/g,"$1 $2"))} data-scene-pick={name} variant="ghost" aria-pressed={value===name}
         disabled={disabled} onClick={()=>choose(name)}>
         <OriginalScene name={name} dark={dark} colors={colors} small animated={animate}/>
-        <span>{t(originals[name],name.replace(/([a-z])([A-Z])/g,"$1 $2"))}</span>
+        <Badge variant="outline" className="scene-label" aria-hidden>{t(originals[name],name.replace(/([a-z])([A-Z])/g,"$1 $2"))}</Badge>
       </Button>)}</div>
     <Field><FieldLabel>{t("运动速度","Speed")}</FieldLabel>
       <Options label={t("运动速度","Speed")} value={sceneSpeed} change={sceneSpeed=>saveVisual({sceneSpeed})}
