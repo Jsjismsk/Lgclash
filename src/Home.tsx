@@ -6,6 +6,7 @@ import {
 import { MetallicPaint } from "@/components/MetallicPaint";
 import { useEffect, useState } from "react";
 import { OrbControl, type OrbActions } from "./routing/OrbControl";
+import { useAppearance } from "@/theme/appearance";
 import { Orb } from "@/theme/Orb";
 import { HeaderButton } from "@/Toolbar";
 import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
@@ -183,6 +184,7 @@ export function Home({
   live: boolean;
 }) {
   const { status, busy, locked, run, reload } = client;
+  const { budget } = useAppearance();
   const active = status.phase === "running";
   const [tapToConnect] = useState(() => localStorage.getItem("tapToConnect") === "on");
   const connecting = busy === "start" || status.phase === "starting";
@@ -190,7 +192,7 @@ export function Home({
     status.phase === "stopped" && status.stoppedBy === "time" ? t("计时结束，已断开","Timer ended · disconnected") :
     status.phase === "stopped" && status.stoppedBy === "volume" ? t("达到流量上限，已断开","Data limit reached · disconnected") : phases[status.phase];
   return (
-    <section className="home" data-active={active} data-stagger="">
+    <section className="home" data-connecting={connecting} data-active={active} data-stagger="">
       <header className="topbar page-header">
         <h1 className="relative -my-0.5 -ml-0.5 size-11"><MetallicPaint /></h1>
         <div className="page-header-actions">
@@ -223,7 +225,7 @@ export function Home({
             size="lg"
             className="connection-action bg-glacier font-semibold! text-ink! data-[disabled]:opacity-100!"
             hint={false}
-            shimmer
+            shimmer={budget !== "still"}
             fillClassName="bg-graphite text-white"
             disabled={locked && busy !== "start"}
             resetAfter={1500}

@@ -105,6 +105,7 @@
   padding-block: 16px;
   gap: 16px;
 }
+.home[data-connecting="false"] .connection-action [data-glass-spin] { animation-play-state: paused; }
 .connection-action { width: min(100%, clamp(216px, 60vw, 240px)); }
 .connection-action:lang(en) {
   width: min(100%, max(216px, 17ch + 76px));
