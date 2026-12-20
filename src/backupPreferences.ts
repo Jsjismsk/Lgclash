@@ -9,6 +9,7 @@ import { language } from "@/locale";
 import { effects } from "@/theme/catalog";
 import { fontScale as scale, isFontScale, isTypeface } from "@/theme/fonts";
 import { normalizeGraphicsAcceleration } from "@/theme/graphics";
+import {modeKey,slideMode} from "./theme/slideMode";
 import { isHex } from "@/theme/palette";
 import { defaultGlassTransparency, isGlassTransparency } from "@/theme/glass";
 
@@ -28,6 +29,7 @@ export function collectPreferences(appearance: object) {
     visual:readVisual(localStorage.getItem(appearanceKey)),
     halo:haloSettings(localStorage.getItem("lg.visual.halo")),
     rhythm:readMotionSettings(localStorage.getItem("lg.visual.rhythm")),
+    slideStyle:slideMode(localStorage.getItem(modeKey)),
     tapToConnect: localStorage.getItem("tapToConnect") ?? "off",
   });
 }
@@ -51,6 +53,7 @@ export function parsePreferences(json: string) {
   return {
     appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
     traffic, interval, language, motion, tapToConnect,
+    [modeKey]:slideMode(prefs.slideStyle),
     [hours]:JSON.stringify(readHours(JSON.stringify(prefs.hours??{}))),
     [shelf]:JSON.stringify(readLooks(JSON.stringify(prefs.shelvesOfLooks??[]))),
     [galleryKey]:JSON.stringify(decodeGallery(JSON.stringify(prefs.gallery ?? {}))),

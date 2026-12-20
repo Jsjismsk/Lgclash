@@ -224,7 +224,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     appearance: <AppearanceView preferences={preferences} dark={dark} busy={!ready || Boolean(pending)}
       glassTransparency={glassTransparency} glassReady={ready} onGlassChange={setGlassDraft}
       onChange={(change) => savePreferences({ ...preferences, ...change })} />,
-    settings: <SettingsView status={status} preferences={data.preferences} onSave={workspace.savePreferences}
+    settings: <SettingsView hasProfile={!!activeProfile} status={status} preferences={data.preferences} onSave={workspace.savePreferences}
       updates={updates} onManageTun={workspace.manageTunService} />,
   }
 

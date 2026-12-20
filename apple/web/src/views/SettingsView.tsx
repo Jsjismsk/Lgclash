@@ -1,3 +1,4 @@
+import { HealthCheck } from "../../../../src/experience/HealthCheck";
 import { Check, Download, LoaderCircle, RefreshCw } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl";
@@ -54,12 +55,15 @@ function GraphicsStatus({ setting }: { setting: Preferences["graphicsAcceleratio
     : t("WebGL 2 可用。启用高分辨率背景和实时玻璃折射。", "WebGL 2 is available. Using high-resolution backgrounds and live glass refraction.");
 }
 
-export function SettingsView({ status, preferences, onSave, onManageTun, updates }: {
+export function SettingsView({ status, preferences, onSave, onManageTun, updates, hasProfile }: {
+  hasProfile:boolean;
   status: RuntimeStatus; preferences: Preferences; onSave: (preferences: Preferences) => Promise<void>;
   onManageTun: (remove: boolean) => Promise<void>;
   updates: AppUpdates;
 }) {
   const { t } = useI18n();
+  const {graphics,support}=useVisualEffects();
+  const reduced=useReducedMotion();
   const formId = useId();
   const [overrides, setOverrides] = useState<Partial<Preferences>>({});
   const [portInput, setPortInput] = useState<string>();
@@ -135,6 +139,13 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
           {pending ? <><BusinessStatusMark status="running" />{platform}</> :
             saved && !changed ? <><BusinessStatusMark status="done" />{t("更改已保存", "Changes saved")}</> : platform}
         </span>
+        <HealthCheck t={t} read={async()=>({
+          platform:status.platform==="macos"?"macOS":status.platform==="ios"?"iOS":"web",
+          version:status.version,profile:hasProfile,running:status.running,mode:status.mode??preferences.mode,
+          problem:!!status.error||!!status.routeWarning,tun:status.running?status.tun:preferences.tun,
+          system:status.running?status.systemProxy:preferences.systemProxy,service:status.tunService,
+          conflict:status.tunConflict,graphics,webgl:support,reduced,
+        })}/>
         <ViewEffect effect="click-spark" className="apple-view-action-effect">
           <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"
             disabled={!changed || !validPort || pending}

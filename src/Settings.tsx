@@ -3,6 +3,12 @@ import {
   Archive, ArrowUpDown, ChartPie, Route, ChevronRight, CloudCog,
   Gavel, Info, Languages, ListChecks, LoaderCircle, Paintbrush, Plus, Settings2, Wrench,
 } from "lucide-react";
+import { Stethoscope } from "lucide-react";
+import { version } from "../package.json";
+import { HeaderButton } from "./Toolbar";
+import { HealthCheck } from "./experience/HealthCheck";
+import type { NetworkSettings } from "./proxy";
+import { slideMode,modeKey } from "./theme/slideMode";
 import { PageTitle } from "@/PageTitle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,7 +80,7 @@ export function Settings({ detail, client, open, back, updates, ...preferences }
   const [overlay, setOverlay] = useState(false);
   const sections = menu();
   const entry = sections.flatMap(section => [...section.items]).find(item => item.id === detail);
-  const { prefs } = useAppearance();
+  const { prefs,graphics,reduceMotion,support } = useAppearance();
   const running = client.status.phase === "running";
   if (detail === "requests") return <Requests back={back} />;
   if (detail === "theme") return <ThemePanel back={back} />;
@@ -104,7 +110,22 @@ export function Settings({ detail, client, open, back, updates, ...preferences }
 
   return (
     <section className="page settings settings-ui" data-stagger="">
-      <PageTitle>{t("设置", "Settings")}</PageTitle>
+      <header className="page-header">
+        <PageTitle>{t("设置", "Settings")}</PageTitle>
+        <div className="page-header-actions">
+          <HealthCheck t={t} trigger={<HeaderButton iconOnly aria-label={t("本机诊断","Local diagnostics")} className="bg-glacier text-accent" icon={<Stethoscope aria-hidden/>}/>}
+            read={async()=>{
+              const {profile,mode,network,groups,phase,warning,error}=client.status;
+              const saved=await request<NetworkSettings>({action:"networkSettings"}).catch(()=>undefined);
+              return {platform:"Android",version,profile:!!profile,running,mode,problem:phase==="error"||!!error||!!warning,
+                tun:network?.tunEnabled??saved?.tunEnabled,system:network?.systemProxy??saved?.systemProxy,
+                graphics,webgl:support,reduced:reduceMotion,networkFailed:!saved,
+                dns:network?.dnsEnabled??saved?.activeDnsEnabled,ipv6:network?.ipv6,dns6:network?.dnsIpv6,
+                dnsHijack:saved?.dnsHijack,access:saved?.access,emptyList:saved?.packages?.length===0,
+                rules:groups.some(group=>!group.implicit||mode==="global")};
+            }}/>
+        </div>
+      </header>
       {sections.map(({ title, items }) => (
         <section key={title} className="settings-section">
           <h2>{title}</h2>
@@ -154,6 +175,7 @@ function LanguagePanel() {
 
 function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
   const [motion, setMotion] = useState(() => localStorage.getItem("motion") !== "off");
+  const [slideStyle,setSlideStyle]=useState(()=>slideMode(localStorage.getItem(modeKey)));
   const [tapToConnect, setTapToConnect] = useState(() => localStorage.getItem("tapToConnect") === "on");
   return <FieldGroup className="tool-fields preferences" data-stagger="">
     {android && <QuickSettingsTile />}
@@ -163,6 +185,13 @@ function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
         localStorage.setItem("tapToConnect", enabled ? "on" : "off");
         setTapToConnect(enabled);
       }} />
+    {!tapToConnect&&<Field className="tool-field">
+      <FieldTitle>{t("滑块渲染","Connection slider")}</FieldTitle>
+      <Choices label={t("滑块渲染","Connection slider")} value={slideStyle} onChange={next=>{
+        localStorage.setItem(modeKey,next);setSlideStyle(next);
+      }} choices={[["auto",t("自动","Auto")],["glass",t("玻璃","Glass")],["light",t("轻量","Light")]] as const}/>
+      <FieldDescription>{t("自动模式平时使用玻璃滑块，静态渲染时改用轻量滑块。轻量模式只需从手柄向右拖过九成并松开，点按轨道不会连接。","Auto uses glass, switching to light for static rendering. In Light mode, drag the handle at least 90% to the right and release. Tapping the track does not connect.")}</FieldDescription>
+    </Field>}
     <Toggle label={t("主页显示实时流量", "Show live traffic")} checked={traffic} set={setTraffic} />
     <Field className="tool-field" data-disabled={!traffic}>
       <FieldTitle>{t("流量刷新频率", "Traffic refresh rate")}</FieldTitle>

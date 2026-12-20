@@ -11,7 +11,8 @@ import { useAppearance } from "@/theme/appearance";
 import { Orb } from "@/theme/Orb";
 import { HeaderButton } from "@/Toolbar";
 import { AdaptiveTabs } from "./theme/AdaptiveTabs";
-import { GlassButton, GlassCard, GlassCounter, GlassSlideToConfirm } from "@/components/liquid-glass";
+import { ConnectionSlide } from "./theme/ConnectionSlide";
+import { GlassButton, GlassCard, GlassCounter } from "@/components/liquid-glass";
 import {
   GlassDialog,
   GlassDialogClose,
@@ -222,7 +223,7 @@ export function Home({
           phase={label} busy={connecting || busy === "stop" || status.phase === "stopping"}
           actions={{profiles:openProfile,proxies:openProxies,requests:openRequests}}/>
         {status.profile && !active && !tapToConnect ? (
-          <GlassSlideToConfirm
+          <ConnectionSlide
             key={status.profile.id + (status.phase === "error" ? "-failed" : "")}
             size="lg"
             className="connection-action bg-glacier font-semibold! text-ink! data-[disabled]:opacity-100!"
@@ -239,7 +240,7 @@ export function Home({
             }}
           >
             {t("滑动启动代理", "Slide to connect")}
-          </GlassSlideToConfirm>
+          </ConnectionSlide>
         ) : (
           <GlassButton
             size="lg"

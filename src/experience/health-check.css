@@ -1,0 +1,9 @@
+.status-facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.status-facts>div {display:grid;gap:5px;align-content:start;padding:12px;border-radius:15px;background:var(--studio-wash)}
+.status-facts dt {font-size:.77rem;color:var(--studio-muted)}
+.status-facts dd {font-weight:600}
+.status-tips {display:grid;gap:12px}
+.status-tips p {display:grid;gap:9px;align-items:start;grid-template-columns:20px minmax(0,1fr);font-size:.86rem;line-height:1.65}
+.status-tips svg {margin-top:3px;color:var(--studio-tone);width:18px;height:18px}
+.health-check-open[data-slot=button]{border-radius:16px;min-height:36px}
+.inspect-body .diagnosis-text {font-family:var(--digits-mono);line-height:1.6;font-size:.83rem;user-select:text;border-radius:14px;min-height:10em;max-height:45dvh}

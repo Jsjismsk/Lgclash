@@ -7,7 +7,7 @@ export const actions:CommandItem[]=[
  {place:"requests",zh:"请求与连接",en:"Connections",tags:"日志 DNS 目标 查询 request"},
  {place:"rules",zh:"分流规则",en:"Rules",tags:"命中 试算 规则集 更新 route test"},
  {place:"theme",zh:"主题与背景",en:"Appearance",tags:"外观 背景 墙纸 wallpaper theme"},
- {place:"settings",zh:"设置",en:"Settings",tags:"偏好 通用 局域网 系统代理 高级 preferences"},
+ {place:"settings",zh:"设置",en:"Settings",tags:"偏好 通用 局域网 系统代理 高级 诊断 问题报告 diagnostics preferences"},
  {place:"usage",zh:"流量使用情况",en:"Data usage",tags:"今日 流量 统计 traffic",system:"android"},
  {place:"advanced",zh:"高级配置",en:"Advanced",tags:"TUN 局域网 系统代理 路由 共享 network lan",system:"android"},
  {place:"access",zh:"访问控制",en:"App access",tags:"应用 分流 绕过",system:"android"},
