@@ -12,6 +12,7 @@ import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
 import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
 import { canTestLatency, createLatencyQueue } from "./proxyLatency";
 import { useRuntimeResource } from "./useRuntimeResource";
+import { PathMap } from "../../../../src/experience/PathMap";
 import { NodeComparison } from "../../../../src/NodeComparison";
 import { groupResults, isProxyEndpoint, nodeViews, type NodeView } from "../../../../src/nodeLibrary";
 
@@ -154,6 +155,10 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
                     <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectGroup>
                 </SelectContent>
               </Select>
+              {kind!=="catalog" && <PathMap t={t} group={group.name} active={group.now} options={all} live={running} latency={latency.delays}
+                select={canSelect?select:undefined}
+                makeIndex={()=>new Map(Object.values(nodes).map(n=>[n.name,{kind:n.type,group:!!n.all,count:n.all?.length,active:n.now,
+                  via:n["dialer-proxy"]}]))}/>}
               <NodeComparison t={t} group={group.name} selected={group.now} favorites={favorites} delays={latency.delays}
                 eligible={[...new Set(matching.filter(n=>canTest(n) && !testNodes[n].all && isProxyEndpoint(n,testNodes[n].type)))]}
                 unavailable={busy || !!selecting || !!latency.pending.size} measure={latency.compare} useNode={canSelect?select:undefined}/>
@@ -261,7 +266,11 @@ export function ProxiesView({ status, profile, mode, busy, onFailover, onFavorit
   const live = Boolean(data && status.running);
   const liveNodes = live && data ? data.proxies : {};
   const groupSource = live ? liveNodes : configured.proxies;
-  const proxies = live ? { ...configured.proxies, ...liveNodes } : configured.proxies;
+  const proxies = live ? { ...configured.proxies, ...liveNodes } : { ...configured.proxies };
+  if (!live && saved.data?.selections) for(const [key,name] of Object.entries(saved.data.selections)){
+    const entry = Object.hasOwn(proxies,key)?proxies[key]:undefined;
+    if(entry?.all?.includes(name))proxies[key]={...entry,now:name};
+  }
   const global = (status.running ? status.mode ?? mode : mode ?? status.mode) === "global";
   const path = global ? globalSelection(liveNodes) : [];
   const exit = path.at(-1);

@@ -52,6 +52,7 @@ export type ProxyGroup = {
   selectable: boolean;
   implicit?: boolean;
   types?: Record<string, string>;
+  dialers?: Record<string, string> | null;
 };
 export type Status = Stats & {
   profile?: Profile;

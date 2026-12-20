@@ -478,24 +478,40 @@ internal class ProfileStore(context: Context) {
     private fun cachedGroups(item: Profile): JSONArray {
         val folder = File(root, item.folder)
         val cache = item.groupsFile(root)
-        try {
-            return JSONArray(cache.readFully().toString(Charsets.UTF_8))
-        } catch (_: Exception) {
-            // Missing or unreadable cache. Keep the actual profile intact.
-        }
+        val legacy = try {
+            val saved = JSONArray(cache.readFully().toString(Charsets.UTF_8))
+            if (saved.length() == 0 || saved.optJSONObject(0)?.has("dialers") == true) return saved
+            saved
+        } catch (_: Exception) { null }
         val groups = try {
             val home = File(folder, "core")
             installGeoData(home)
             JSONArray(Mobilecore.validateNetwork(readSource(item.id), home.absolutePath, options(item)))
         } catch (_: Exception) {
-            throw ProxyError("无法读取策略组，请更新配置。")
+            return legacy ?: throw ProxyError("无法读取策略组，请更新配置。")
         }
+        // Upgrade old offline previews once while retaining provider nodes cached
+        // at the last successful connection. A failed refresh keeps the old cache.
+        if (legacy != null) {
+            val routes = (0 until groups.length()).map { groups.getJSONObject(it) }.associateBy { it.getString("name") }
+            for (i in 0 until legacy.length()) {
+                val group = legacy.getJSONObject(i)
+                val fresh = routes[group.getString("name")]
+                group.put("dialers", fresh?.optJSONObject("dialers") ?: JSONObject.NULL)
+                val types = group.optJSONObject("types") ?: JSONObject()
+                fresh?.optJSONObject("types")?.let { source ->
+                    source.keys().forEach { name -> types.put(name, source.getString(name)) }
+                }
+                group.put("types", types)
+            }
+        }
+        val result = legacy ?: groups
         try {
-            cache.replace(groups.toString())
+            cache.replace(result.toString())
         } catch (_: IOException) {
             // The cache is optional.
         }
-        return groups
+        return result
     }
 
     fun groups(): JSONArray {

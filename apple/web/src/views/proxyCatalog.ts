@@ -78,6 +78,7 @@ function outboundNames(list: NodeDefinition[] | undefined, probes: Record<string
   return list.flatMap((node) => {
     if (typeof node?.name !== "string" || !node.name) return [];
     probes[node.name] = { name: node.name, type: typeof node.type === "string" ? node.type : "" };
+    if (typeof node["dialer-proxy"] === "string" && node["dialer-proxy"]) probes[node.name]["dialer-proxy"]=node["dialer-proxy"];
     return [node.name];
   });
 }

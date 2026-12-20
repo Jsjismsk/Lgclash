@@ -83,6 +83,7 @@ export interface ProxyEntry {
   all?: string[]
   history?: { delay: number }[]
   udp?: boolean
+  "dialer-proxy"?: string
 }
 
 export interface Connection {
@@ -126,7 +127,7 @@ export interface LogEntry {
 }
 
 export interface ParsedProfile {
-  proxies?: { name: string; type?: string }[]
+  proxies?: { name: string; type?: string; "dialer-proxy"?:string }[]
   "proxy-groups"?: { name: string; type?: string; proxies?: string[]; use?: string[] }[]
   "proxy-providers"?: Record<string, unknown>
   rules?: string[]

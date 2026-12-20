@@ -278,6 +278,7 @@ type group struct {
 	Implicit   bool              `json:"implicit,omitempty"`
 	Icon       string            `json:"icon,omitempty"`
 	Types      map[string]string `json:"types,omitempty"`
+	Dialers    map[string]string `json:"dialers"`
 }
 
 func groupIcon(value string) string {
@@ -314,6 +315,31 @@ func (cfg *parsedProfile) groupsJSON() string {
 			}
 			g.Options = append(g.Options, p.Name())
 			g.Types[p.Name()] = p.Type().String()
+			// An intermediate dialer need not be a member of the visible group.
+			for next, depth := p, 0; next != nil && depth < 64; depth++ {
+				if _, already := g.Dialers[next.Name()]; already {
+					break
+				}
+				if _, policy := next.Adapter().(outboundgroup.ProxyGroup); policy {
+					break
+				}
+				via := next.ProxyInfo().DialerProxy
+				if via == "" {
+					break
+				}
+				if g.Dialers == nil {
+					g.Dialers = make(map[string]string)
+				}
+				g.Dialers[next.Name()] = via
+				next = cfg.Proxies[via]
+			}
+		}
+		for _, via := range g.Dialers {
+			if hop := cfg.Proxies[via]; hop != nil {
+				if _, policy := hop.Adapter().(outboundgroup.ProxyGroup); !policy {
+					g.Types[via] = hop.Type().String()
+				}
+			}
 		}
 		if len(g.Options) > 0 {
 			g.Selected = s.Now()

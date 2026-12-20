@@ -11,6 +11,8 @@ import { PageTitle } from "@/PageTitle";
 import { HeaderButton } from "@/Toolbar";
 import { Choices } from "@/SettingControls";
 import { Button } from "@/components/ui/button";
+import { PathMap } from "./experience/PathMap";
+import { androidPathIndex } from "./experience/policyPath";
 import { NodeComparison } from "./NodeComparison";
 import { groupResults, isProxyEndpoint, nodeViews, type NodeView } from "@/nodeLibrary";
 import {
@@ -201,10 +203,15 @@ function Nodes({ group, open }: PanelProps) {
       <div className="node-tools">
         <Choices label={t("节点视图", "Node view")} value={view} choices={nodeViews(t)}
           onChange={setView} />
+        <div className="node-route-actions">
+          <PathMap t={t} group={group.name} active={selected} options={options} live={client.status.phase==="running"}
+            makeIndex={()=>androidPathIndex(client.status.groups)} latency={delays}
+            select={!locked&&group.selectable?name=>run({action:"selectProxy",group:group.name,name}):undefined}/>
         <NodeComparison t={t} key={JSON.stringify([profile?.id,profile?.updatedAt,profile?.overrideRevision,client.status.startedAt])}
           group={group.name} eligible={eligible} selected={selected} favorites={favorites} delays={delays}
           unavailable={locked || !!progress} measure={(names,signal) => delay.compare(group.name,names,signal)}
           useNode={group.selectable ? name => run({action:"selectProxy",group:group.name,name}) : undefined}/>
+        </div>
         {!testing && ((fastest && group.selectable) || failures.length > 0) && <div className="node-shortcuts">
           {fastest && group.selectable && <Button type="button" variant="ghost" size="sm"
             aria-label={t(`选择最快节点 ${fastest}`, `Choose fastest proxy ${fastest}`)}
