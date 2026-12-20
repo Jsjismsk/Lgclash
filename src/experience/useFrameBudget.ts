@@ -5,7 +5,7 @@ export function useFrameBudget(enabled:boolean) {
   const [band,setBand]=useState<LoadBand>("normal")
   useEffect(()=>{
     const root=document.documentElement
-    let id=0,last=0,begin=0,windows=0
+    let id=0,last=0,begin=0,windows=0,lightWindows=0
     let level:LoadBand="normal"
     const timings:number[]=[]
     function apply(value:LoadBand){
@@ -19,9 +19,10 @@ export function useFrameBudget(enabled:boolean) {
       if(last && t-begin>840)timings.push(t-last)
       last=t
       if(timings.length>=12){
-        const next=loadBand(timings)
+        const next=loadBand(timings,level==="light"?++lightWindows:0)
         timings.length=0
         windows=next==="normal"?0:windows+1
+        if(next==="normal")lightWindows=0
         if(windows>=2&&level==="normal")apply("light")
         if(next==="still" && windows>=3){apply("still");return}
       }
@@ -29,7 +30,7 @@ export function useFrameBudget(enabled:boolean) {
     }
     function restart(){
       cancelAnimationFrame(id)
-      last=0;begin=0;windows=0;timings.length=0
+      last=0;begin=0;windows=0;lightWindows=0;timings.length=0
       if(!document.hidden&&enabled&&level!=="still")id=requestAnimationFrame(sample)
     }
     function retry(){apply("normal");restart()}
