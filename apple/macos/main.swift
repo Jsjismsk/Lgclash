@@ -229,6 +229,13 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         let find = edit.addItem(withTitle: localized("在当前列表中搜索", "Find in Current List"),
                                 action: #selector(findInList), keyEquivalent: "f")
         find.target = self
+        let quick = edit.addItem(withTitle: localized("快速前往", "Quick Open"), action: #selector(quickOpen), keyEquivalent: "k")
+        quick.target = self
+    }
+
+    @objc private func quickOpen() {
+        guard let view=window?.contentView as? WKWebView, isLocalPage(view.url) else {return}
+        view.evaluateJavaScript("window.dispatchEvent(new Event('lg:commands'))")
     }
 
     @objc private func findInList() {

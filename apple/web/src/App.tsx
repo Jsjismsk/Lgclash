@@ -15,6 +15,8 @@ import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
 import { useAppFont } from "@/fonts"
 import {useDaylight} from "../../../src/experience/useDaylight"
+import { CommandPalette,openCommands } from "../../../src/experience/CommandPalette"
+import { Search as SearchFeatures } from "lucide-react"
 import { useStyleRoot } from "../../../src/experience/preferencesReact";
 import { useMotionSurface } from "../../../src/experience/Studio";
 import { AppearanceView } from "@/effects/AppearanceView"
@@ -226,6 +228,10 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   return (
     <VisualEffectsProvider colors={preferences.colors} dark={dark} graphics={graphics} support={support} liveGlass={liveGlass}>
     <div className="app-shell" data-platform={status.platform} data-cursor={preferences.cursor} data-graphics={graphics}>
+      <CommandPalette system="mac" hasProfile={!!activeProfile} t={t} navigate={target=>{
+        const destinations={home:"overview",proxy:"proxies",requests:"connections",profiles:"profiles",theme:"appearance",rules:"rules",settings:"settings",logs:"logs"} as const
+        navigate(destinations[target as keyof typeof destinations]??"settings")
+      }}/>
       <AnimatedBackground value={preferences.background} dark={dark} colors={preferences.colors} />
       <aside className="desktop-sidebar">
         <a className="brand" href="#overview" aria-label={t("Lgclash 概览", "Lgclash Overview")}>
@@ -250,6 +256,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
             <span>Lgclash</span>
           </a>
           <div className="header-controls">
+            <GlassButton type="button" size="sm" material="tinted" className="header-appearance w-8 px-0! bg-glass-control text-foreground"
+              icon={<SearchFeatures/>} onClick={openCommands} title="⌘ K" aria-label={t("快速前往","Quick open")}/>
             <MicroEffect effect={feedbackStatus === "done" ? "none" : "status-mark"} status={feedbackStatus}>
               <span className={cn("state-pill", status.running && "state-online")} role="status" data-glass-host="">
                 <GlassLayer material="clear" tint={0.24} blur={10} live={liveGlass} swell={false} pull={false} />

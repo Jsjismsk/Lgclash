@@ -10,6 +10,7 @@ import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
 import { nativeMessage, t, useLocale } from "@/locale";
 import { android, intervals, request, useProxy } from "@/proxy";
+import {CommandPalette} from "./experience/CommandPalette";
 import { useStyleRoot } from "./experience/preferencesReact";
 import { useMotionSurface, pageMotion } from "./experience/Studio";
 import { useAppUpdates } from "@/appUpdates";
@@ -120,6 +121,7 @@ export default function App() {
 
   return (
     <div className="scene shell" data-page={currentTab} data-route={shown}>
+      <CommandPalette system="android" hasProfile={showProxy} t={t} navigate={next=>{if(next!=="logs")navigate(next)}}/>
       <main>
         <AnimatedContent
           key={locale + shown}

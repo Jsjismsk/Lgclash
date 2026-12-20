@@ -6,6 +6,7 @@ import {
 import { MetallicPaint } from "@/components/MetallicPaint";
 import { useEffect, useState } from "react";
 import { OrbControl, type OrbActions } from "./routing/OrbControl";
+import {openCommands} from "./experience/CommandPalette";
 import { useAppearance } from "@/theme/appearance";
 import { Orb } from "@/theme/Orb";
 import { HeaderButton } from "@/Toolbar";
@@ -194,7 +195,7 @@ export function Home({
   return (
     <section className="home" data-connecting={connecting} data-active={active} data-stagger="">
       <header className="topbar page-header">
-        <h1 className="relative -my-0.5 -ml-0.5 size-11"><MetallicPaint /></h1>
+        <h1 className="relative -my-0.5 -ml-0.5 size-11"><button type="button" className="quick-brand" onClick={openCommands} aria-label={t("快速前往","Quick open")}><MetallicPaint /></button></h1>
         <div className="page-header-actions">
           {status.profile && (
             <HeaderButton
