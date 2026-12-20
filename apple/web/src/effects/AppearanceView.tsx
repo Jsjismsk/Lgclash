@@ -1,3 +1,4 @@
+import { MotionPanel } from "../../../../src/experience/Studio"
 import { Check, MousePointer2, SlidersHorizontal } from "lucide-react"
 import { useId, useState } from "react"
 import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider"
@@ -42,6 +43,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
 
   return (
     <div className="appearance-page">
+      <MotionPanel t={t}/>
       <Card className="appearance-card glass-settings">
         <CardHeader>
           <CardTitle className="appearance-title"><SlidersHorizontal /> {t("玻璃材质", "Glass material")}</CardTitle>

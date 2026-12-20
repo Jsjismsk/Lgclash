@@ -14,6 +14,7 @@ import { DashboardEffect } from "@/effects/library/dashboard"
 import { AnimatedBackground } from "@/effects/backgrounds"
 import { usePaletteStyles } from "@/effects/palette/theme"
 import { useAppFont } from "@/fonts"
+import { useMotionSurface } from "../../../src/experience/Studio";
 import { AppearanceView } from "@/effects/AppearanceView"
 import { useGraphics, VisualEffectsProvider } from "@/effects/library/preferences"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
@@ -69,6 +70,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const { data, activeProfile, status, pending, ready, loadError } = workspace
   const [page, setPage] = useState(currentPage)
   const [more, setMore] = useState(false)
+  useMotionSurface()
   const desktopNav = useSidebarProximity()
   const content = useRef<HTMLElement>(null)
   useLayoutEffect(() => { content.current?.scrollTo(0, 0) }, [page])

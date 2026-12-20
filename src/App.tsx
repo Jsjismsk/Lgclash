@@ -10,6 +10,7 @@ import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
 import { nativeMessage, t, useLocale } from "@/locale";
 import { android, intervals, request, useProxy } from "@/proxy";
+import { useMotionSurface, pageMotion } from "./experience/Studio";
 import { useAppUpdates } from "@/appUpdates";
 
 setGlassTempo("quick");
@@ -39,6 +40,7 @@ const navigation = () => pages().map(({ value, title, Icon }) => ({
 const Home = memo(HomeScreen);
 
 export default function App() {
+  useMotionSurface();
   const locale = useLocale();
   useLayoutEffect(() => { document.documentElement.lang = t("zh-CN", "en"); }, [locale]);
   useEffect(() => {
@@ -70,7 +72,7 @@ export default function App() {
     if (!exiting) return;
     const timer = window.setTimeout(() => {
       setRoute(({ page }) => ({ page, shown: page }));
-    }, 60);
+    }, pageMotion().exit);
     return () => clearTimeout(timer);
   }, [exiting]);
 

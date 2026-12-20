@@ -1,5 +1,6 @@
 // React Bits AnimatedContent, adapted for route mounts in a scrolling WebView.
 // See THIRD_PARTY_NOTICES.txt.
+import { pageMotion } from "../experience/Studio";
 import { useLayoutEffect, useRef, type HTMLAttributes } from "react";
 
 type Props = HTMLAttributes<HTMLDivElement> & {
@@ -23,7 +24,7 @@ function items(container: Element): Element[] {
 }
 
 export default function AnimatedContent({
-  initialScrollTop = 0, distance = 100, duration = 0.8, stagger = 0.08,
+  initialScrollTop = 0, distance, duration, stagger,
   ...props
 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -37,6 +38,8 @@ export default function AnimatedContent({
 
     // Measure once after restoring the page. Large subscriptions should cost
     // only one tween per visible group, even when returning far down a list.
+    const pace = pageMotion();
+    if(!pace.duration)return;
     const view = el.getBoundingClientRect();
     const targets = items(el).filter(target => {
       const rect = target.getBoundingClientRect();
@@ -45,15 +48,15 @@ export default function AnimatedContent({
     if (!targets.length) return;
 
     const keyframes = (nativeEasing ? [0, 1] : curve).map(progress => ({
-      transform: `translateY(${distance * (1 - progress)}px)`,
+      transform: `translateY(${(distance ?? pace.rise) * (1 - progress)}px)`,
       opacity: progress,
     }));
-    const gap = Math.min(stagger * 1000, 400 / Math.max(1, targets.length - 1));
+    const gap = Math.min(stagger == null ? pace.gap : stagger * 1000, 220 / Math.max(1, targets.length - 1));
     const animations: Animation[] = [];
     targets.forEach((target, i) => {
       const delay = gap * i;
       animations.push(target.animate(keyframes, {
-        duration: duration * 1000, easing: nativeEasing ? easing : "linear", delay, fill: "backwards",
+        duration: duration == null ? pace.duration : duration * 1000, easing: nativeEasing ? easing : "linear", delay, fill: "backwards",
       }));
       // Keep controls waiting for their entrance out of hit testing and focus.
       if (delay) animations.push(target.animate([{ visibility: "hidden" }, { visibility: "hidden" }], delay));

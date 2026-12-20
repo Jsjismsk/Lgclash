@@ -1,3 +1,4 @@
+import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
 import { ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
@@ -49,6 +50,7 @@ export function ThemePanel({ back }: { back: () => void }) {
         {modes.map(({ value, label, Icon }) =>
           <ToggleGroupItem key={value} value={value}><Icon aria-hidden />{label}</ToggleGroupItem>)}
       </ToggleGroup>
+      <MotionPanel t={t}/>
       <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
       <FontEditor open={editor === "font"} setOpen={open => setEditor(open ? "font" : null)} />
       <Card className="theme-transparency">

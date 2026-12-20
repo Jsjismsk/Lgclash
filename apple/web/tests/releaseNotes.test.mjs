@@ -10,3 +10,17 @@ test("macOS notes follow actual build provenance and are absent for APK-only rel
   assert.equal(releaseNotes("Changes",["Phone.apk"],"local"),"Changes")
   assert.throws(()=>releaseNotes("Changes",["Mac.dmg"],"unknown"))
 })
+
+test("download matrix contains exact versioned URLs and does not imply nonexistent builds",()=>{
+  const target={repo:"Jsjismsk/Lgclash",tag:"v0.2.0"}
+  const files=["Lgclash-v0.2.0-android-arm64-v8a.apk","Lgclash-0.2.0-macOS-universal.dmg"]
+  const names=files.flatMap(file=>[file,file+".sha256"])
+  const body=releaseNotes("## ✦ Test",names,"local",target)
+  for(const file of names)assert.ok(body.includes("https://github.com/Jsjismsk/Lgclash/releases/download/v0.2.0/"+file))
+  assert.match(body,/\| Android \| \[!\[APK/)
+  assert.match(body,/\| macOS \| \[!\[DMG/)
+  assert.doesNotMatch(body,/armv7|Windows|Linux|latest/)
+  const apk=releaseNotes("Only Android",names.slice(0,2),"local",target)
+  assert.ok(!apk.includes("macOS"))
+  assert.throws(()=>releaseNotes("bad",files,"local",target))
+})

@@ -1,0 +1,58 @@
+:root {
+  --studio-paper:var(--background,var(--color-paper));
+  --studio-tone:var(--primary,var(--color-accent));
+  --studio-first:var(--download,var(--color-download));
+  --studio-second:var(--upload,var(--color-upload));
+  --studio-frame:var(--border,var(--color-rule));
+  --studio-muted:var(--muted-foreground,var(--color-muted));
+  --studio-frost:var(--glass-surface,var(--color-list));
+  --studio-wash:color-mix(in srgb,var(--studio-tone) 9%,transparent);
+  --studio-ink:var(--foreground,var(--color-ink));
+}
+.design-panel {background:var(--studio-frost);border-radius:22px;min-width:0;max-width:100%;border:1px solid var(--studio-frame);color:var(--studio-ink)}
+.design-panel>summary {display:flex;gap:10px;align-items:center;min-height:52px;padding:12px 17px;list-style:none;cursor:pointer;line-height:1.4;font-size:.93rem}
+.design-panel>summary::-webkit-details-marker{display:none}
+.design-panel>summary svg{color:var(--studio-tone);width:18px;height:18px;flex-shrink:0}
+.design-panel>summary svg:last-child{color:var(--studio-muted);width:16px;height:16px}
+.design-panel[open]>summary svg:last-child {transform:rotate(180deg)}
+.design-panel>summary strong{flex:1;min-width:0;font-weight:610}
+.design-panel>summary small,.design-note {font-size:.8rem;color:var(--studio-muted);overflow-wrap:anywhere}
+.design-controls{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:16px;padding:2px 17px 17px;container-type:inline-size}
+.design-controls [data-slot=button]{border-radius:15px;min-height:36px;min-width:0}
+.option-list[data-slot=tabs-list]{display:flex;width:100%;border-radius:16px;background:var(--studio-wash);height:auto;min-height:41px;padding:3px;gap:3px}
+.option-list [data-slot=tabs-trigger]{flex:1;min-height:34px;border-radius:14px;font-size:.81rem;padding:5px 7px;white-space:normal}
+.option-list [data-slot=tabs-trigger][data-state=active] {background:var(--studio-paper);color:var(--studio-tone)}
+.design-toggle[data-slot=field]{justify-content:space-between}
+.design-panel :is(summary,button):focus-visible {outline:2px solid var(--studio-tone);outline-offset:2px}
+.motion-stage {position:relative;display:grid;place-items:center;min-height:132px;border-radius:17px;overflow:clip;background:
+  radial-gradient(ellipse at 36% 52%,color-mix(in srgb,var(--studio-first) 17%,transparent),transparent 58%),
+  radial-gradient(ellipse at 80% 90%,color-mix(in srgb,var(--studio-second) 14%,transparent),transparent 72%),
+  color-mix(in srgb,var(--studio-paper) 60%,transparent);cursor:pointer}
+.motion-stage strong{position:absolute;right:12px;bottom:10px;font-size:.74rem;font-weight:500;color:var(--studio-muted)}
+.motion-wheel {position:relative;display:grid;place-items:center;width:92px;height:92px;color:var(--studio-tone)}
+.motion-wheel >span {position:absolute;inset:0;display:flex;justify-content:center}
+.motion-wheel i {display:block;width:5px;height:16px;border-radius:8px;background:currentColor;opacity:.75}
+.motion-wheel span:nth-child(3n) i{color:var(--studio-first);height:22px}
+.motion-wheel span:nth-child(4n) i{color:var(--studio-second)}
+.motion-wheel svg {width:19px;height:19px;fill:currentColor}
+.tap-light {position:fixed;inset:0 auto auto 0;pointer-events:none;z-index:var(--tap-layer,130);color:var(--studio-tone);contain:layout;isolation:isolate}
+.tap-light::after,.tap-light i::after {position:absolute;content:"";pointer-events:none}
+.tap-light::after {width:44px;height:44px;border-radius:50%;left:-22px;top:-22px;border:1.25px solid currentColor;animation:touch-ring var(--view-duration,390ms) cubic-bezier(.17,.73,.14,1) both}
+.tap-light i {position:absolute;transform:rotate(var(--angle))}
+.tap-light i::after{width:3px;height:10px;border-radius:4px;background:currentColor;animation:touch-spark var(--view-duration,390ms) cubic-bezier(.1,.65,.26,1) both}
+.tap-light i:nth-child(even){color:var(--studio-second)}
+.tap-light i:nth-child(3n){color:var(--studio-first)}
+@keyframes touch-ring {from{opacity:.65;transform:scale(.2)}to{opacity:0;transform:scale(1.3)}}
+@keyframes touch-spark {from{opacity:.94;transform:translateY(7px)}to{opacity:0;transform:translateY(37px) scaleY(.5)}}
+:root[data-pace] .app-shell .content-inner {animation-duration:var(--view-duration)}
+:root[data-pace=still] .app-shell :is(.content-inner,.hero-art){animation:none}
+:root[data-pace=still] .pane {transition:none}
+@media (prefers-reduced-motion:reduce){.tap-light {display:none}}
+@media (prefers-reduced-motion:no-preference) {
+  :root[data-cascade=true]:not([data-pace=still]) .app-shell .content-inner :is(.appearance-page,.apple-view,.dashboard)>:nth-child(n+2):nth-child(-n+5) {
+    animation:surface-step var(--view-duration) cubic-bezier(.18,.82,.22,1) backwards;
+    animation-delay:calc(var(--view-duration)*.09)
+  }
+  :root[data-cascade=true]:not([data-pace=still]) .app-shell .content-inner :is(.appearance-page,.apple-view,.dashboard)>:nth-child(n+3):nth-child(-n+5) {animation-delay:calc(var(--view-duration)*.17)}
+  @keyframes surface-step {from{opacity:.2;translate:0 9px} to{opacity:1;translate:0 0}}
+}

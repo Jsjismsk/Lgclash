@@ -16,6 +16,7 @@ import { android, intervals, request, type ProxyClient } from "@/proxy";
 import { useAppearance } from "@/theme/appearance";
 import { ThemePanel } from "@/theme/ThemePanel";
 import { Requests } from "@/Requests";
+import { setTransitions } from "./experience/Studio";
 import { RuleDesk } from "./routing/RuleDesk";
 import { Backup } from "@/Backup";
 import { NetworkPanel } from "@/NetworkPanel";
@@ -170,7 +171,7 @@ function General({ traffic, setTraffic, interval, setInterval }: Preferences) {
       <FieldDescription>{t("离开主页后暂停实时速率刷新，流量统计继续累计。", "Live speed updates pause away from Home. Usage totals keep counting.")}</FieldDescription>
     </Field>
     <Toggle label={t("页面切换动画", "Page transitions")} checked={motion} set={enabled => {
-      localStorage.setItem("motion", enabled ? "on" : "off");
+      setTransitions(enabled);
       setMotion(enabled);
     }} />
   </FieldGroup>;

@@ -5,6 +5,7 @@
 @import "shadcn/tailwind.css";
 @import "./glass-transparency.css";
 
+@source "../../../src/experience";
 @source "../../../src/components/ui/dialog.tsx";
 @source "../../../src/components/ui/popover.tsx";
 @custom-variant dark (&:where(.dark, .dark *));
@@ -401,13 +402,13 @@ button:enabled { cursor: pointer; }
 
 @media (prefers-reduced-motion: no-preference) {
   .content-inner {
-    animation: workspace-appear 380ms cubic-bezier(.19, 1, .22, 1);
+    animation: workspace-appear var(--view-duration,380ms) cubic-bezier(.19, 1, .22, 1);
   }
   .hero-art {
     animation: instrument-appear 660ms cubic-bezier(.18, .78, .22, 1);
   }
   @keyframes workspace-appear {
-    from { opacity: 0; translate: 0 9px; }
+    from { opacity: 0; translate: 0 var(--view-distance,9px); }
     to { opacity: 1; translate: 0 0; }
   }
   @keyframes instrument-appear {

@@ -1,3 +1,4 @@
+import { readMotionSettings } from "./experience/rhythm";
 import { intervals } from "@/proxy";
 import { language } from "@/locale";
 import { effects } from "@/theme/catalog";
@@ -15,6 +16,7 @@ export function collectPreferences(appearance: object) {
     interval: localStorage.getItem("interval") ?? "1000",
     language: language(),
     motion: localStorage.getItem("motion") ?? "on",
+    rhythm:readMotionSettings(localStorage.getItem("lg.visual.rhythm")),
     tapToConnect: localStorage.getItem("tapToConnect") ?? "off",
   });
 }
@@ -38,6 +40,7 @@ export function parsePreferences(json: string) {
   return {
     appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
     traffic, interval, language, motion, tapToConnect,
+    "lg.visual.rhythm":JSON.stringify(readMotionSettings(JSON.stringify(prefs.rhythm ?? {}))),
   } satisfies Record<string, string>;
 }
 

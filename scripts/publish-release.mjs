@@ -33,9 +33,11 @@ const remoteTag = gh("api", "repos/" + repo + "/commits/" + tag, "--jq", ".sha")
 if (remoteTag !== commit || readFileSync(dir + "/.commit", "utf8").trim() !== commit) {
   throw Error("Rebuild from the commit pointed to by the remote tag " + tag);
 }
-const body = releaseNotes(readFileSync(notes, "utf8"), names, readFileSync(dir + "/.mac-signing", "utf8").trim());
+const highlights = readFileSync(notes, "utf8").trim();
+if ((highlights.match(/^\d+[.]\s+\S.+/gm) ?? []).length < 5) throw Error("Include at least five release highlights");
+const body = releaseNotes(highlights, names, readFileSync(dir + "/.mac-signing", "utf8").trim(), {repo, tag});
 gh("release", "create", tag, "--verify-tag", "--draft", "--latest=false", "--title",
-  "Lgclash " + tag + " · Android & macOS" + (version.startsWith("0.") ? " · 测试版" : ""),
+  "Lgclash " + tag + " · " + (highlights.match(/^## (.+)$/m)?.[1] ?? "Android & macOS") + (version.startsWith("0.") ? " · 测试版" : ""),
   "--notes", body, ...names.map(name => dir + "/" + name));
 const draft = JSON.parse(gh("release", "view", tag, "--json", "isDraft,assets,body"));
 if (!draft.isDraft || draft.body.trim() !== body.trim() || draft.assets.length !== names.length ||

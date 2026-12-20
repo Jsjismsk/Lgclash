@@ -1,7 +1,7 @@
 {
   "name": "lgclash",
   "private": true,
-  "version": "0.1.52",
+  "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
@@ -27,6 +27,7 @@
     "cn": "^0.5.2",
     "gsap": "^3.15.1",
     "lucide-react": "^1.90.0",
+    "motion": "12.43.0",
     "ogl": "^1.0.11",
     "radix-ui": "^1.8.4",
     "react": "^19.1.0",

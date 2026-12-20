@@ -1,7 +1,29 @@
-export function releaseNotes(source, assets, signing) {
+export function downloadTable(assets, repo, tag) {
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^v\d+\.\d+\.\d+$/.test(tag)) throw Error("Invalid release destination")
+  const base = "https://github.com/" + repo + "/releases/download/" + tag + "/"
+  const formats = [
+    ["Android", "Lgclash-" + tag + "-android-arm64-v8a.apk", "APK", "ARM64", "android", "16734b", "Android 7+"],
+    ["macOS", "Lgclash-" + tag.slice(1) + "-macOS-universal.dmg", "DMG", "Apple Silicon + Intel", "apple", "2563ac", "macOS 13+"],
+  ]
+  const rows = []
+  for (const [os, file, type, arch, logo, color, minimum] of formats) {
+    if (!assets.includes(file)) continue
+    if (!assets.includes(file + ".sha256")) throw Error("Missing checksum for " + file)
+    const url = base + file
+    const badge = "https://img.shields.io/badge/" + type + "-" + encodeURIComponent(arch) + "-" + color + "?style=flat-square&logo=" + logo + "&logoColor=white"
+    rows.push(`| ${os} | [![${type} · ${arch}](${badge})](${url}) | [${arch}](${url}) | ${minimum} | [SHA-256](${url}.sha256) |`)
+  }
+  if (!rows.length) throw Error("No supported installer found")
+  return ["### 📦 按系统下载", "", "| 系统 | 安装包 | 下载备用链接 | 系统要求 | 校验 |", "| :-- | :-- | :-- | :-- | :-- |", ...rows].join("\n")
+}
+
+export function releaseNotes(source, assets, signing, target) {
   const text = source.trim()
+  const introBlock = target
+    ? ["# ✦ Lgclash " + target.tag, downloadTable(assets, target.repo, target.tag), text].join("\n\n")
+    : text
   const dmg = assets.find(name => name.endsWith(".dmg"))
-  if (!dmg) return text
+  if (!dmg) return introBlock
   if (!["local", "developer", "notarized"].includes(signing)) throw Error("Unknown macOS signature")
   const intro = "下载本页的 `" + dmg + "`，核对同名 `.sha256` 校验文件。打开 DMG，把 Lgclash 拖到「应用程序」，再从那里首次打开。"
   const steps = [
@@ -15,5 +37,5 @@ export function releaseNotes(source, assets, signing) {
       "3. 按系统提示验证身份，再点「打开」。若找不到这一项，先从「应用程序」重新尝试打开一次。",
       "", "如果系统提示包含恶意软件、文件已损坏或校验值不符，请停止安装。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。")
   }
-  return [text, steps.join("\n")].join("\n\n")
+  return [introBlock, steps.join("\n")].join("\n\n")
 }
