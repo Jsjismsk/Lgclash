@@ -11,6 +11,8 @@ export const schema={
   navMotion:["lift","tilt","off"],
   emphasis:["plain","line","light"],
   density:["normal","compact","roomy"],
+  depth:["normal","close","far"],
+  turn:["right","left"],
   lightAxis:["forward","vertical","diagonal","reverse"],
   lightContrast:["standard","soft","high"],
   sceneSpeed:["normal","slow","fast"],

@@ -1,4 +1,7 @@
 export const originals={
+  CrystalShell:"晶格星体",
+  ArcKnot:"三叶光结",
+  GlassRidge:"晶面山脉",
   PrismTide:"棱镜潮汐",
   SolarLens:"日轮",
   VeilArc:"极帘",
@@ -22,6 +25,6 @@ export function pixelRatio(w:number,h:number,dpr:number,thumbnail:boolean,balanc
 export type SceneTick = {
  ctx:CanvasRenderingContext2D; width:number;height:number;ratio:number
  colors:string[];dark:boolean;time:number;touchX:number;touchY:number;pulse:number
- detail:number;thumbnail:boolean;direction:number;contrast:number
+ detail:number;thumbnail:boolean;direction:number;contrast:number;depth:string;turn:string
 }
 export type Paint=(frame:SceneTick)=>void

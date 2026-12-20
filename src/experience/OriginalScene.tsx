@@ -8,16 +8,17 @@ import "./original-scenes.css"
 type Props={name:Original;colors:string[];dark:boolean;animated:boolean;small?:boolean;balanced?:boolean}
 export const OriginalScene=memo(function OriginalScene({name,colors,dark,animated,small=false,balanced=false}:Props){
   const element=useRef<HTMLCanvasElement>(null)
-  const {sceneSpeed,sceneDetail,sceneTouch,lightAxis,lightContrast}=useVisual()
+  const {sceneSpeed,sceneDetail,sceneTouch,lightAxis,lightContrast,depth,turn}=useVisual()
   useEffect(()=>{
     const canvas=element.current
     if(!canvas)return
     const ctx=canvas.getContext("2d",{alpha:false})
     if(!ctx)return
-    const paint=lightForms(name)??starfield(name)
+    let paint=lightForms(name)??starfield(name)
+    let loadSpace=["CrystalShell","ArcKnot","GlassRidge"].includes(name)
     const query=matchMedia("(prefers-reduced-motion: reduce)")
     const frame:SceneTick={ctx,width:0,height:0,ratio:1,dark,colors,time:1.8,touchX:.5,touchY:.5,pulse:0,
-      direction:lightAxis==="reverse"?-.78:lightAxis==="vertical"?Math.PI/2:lightAxis==="diagonal"?.56:0,
+      depth,turn,direction:lightAxis==="reverse"?-.78:lightAxis==="vertical"?Math.PI/2:lightAxis==="diagonal"?.56:0,
       contrast:lightContrast==="soft"?.57:lightContrast==="high"?1.21:.88,
       detail:sceneDetail==="rich"?1.45:sceneDetail==="light"||balanced?.65:1,thumbnail:small}
     const speed=sceneSpeed==="fast"?1.7:sceneSpeed==="slow"?.48:1
@@ -30,6 +31,14 @@ export const OriginalScene=memo(function OriginalScene({name,colors,dark,animate
       ctx.globalCompositeOperation="source-over"
       ctx.fillStyle=dark?"#08111f":"#f7faff"
       ctx.fillRect(0,0,frame.width,frame.height)
+      if(loadSpace) {
+        loadSpace=false
+        void import("./spatial.mjs").then(({spatialPainter})=>{
+          if(paused)return
+          paint=spatialPainter(name,small,frame.detail)
+          if(canDraw())render()
+        }).catch(()=>{ /* The local 2D fallback remains available. */ })
+      }
       paint(frame)
     }
     const run=(now:number)=>{
@@ -81,6 +90,6 @@ export const OriginalScene=memo(function OriginalScene({name,colors,dark,animate
       document.removeEventListener("visibilitychange",sync)
       document.removeEventListener("pointerdown",hit)
     }
-  },[name,colors,dark,small,balanced,animated,sceneDetail,sceneSpeed,sceneTouch,lightAxis,lightContrast])
+  },[name,colors,dark,small,balanced,animated,sceneDetail,sceneSpeed,sceneTouch,lightAxis,lightContrast,depth,turn])
   return <canvas aria-hidden data-glass-skip="" className="original-art" data-scene={name} ref={element}/>
 })

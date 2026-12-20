@@ -9,7 +9,7 @@ import { saveVisual,useVisual } from "./preferencesReact"
 export function ScenePanel({t,choose,value,colors,dark,animate,disabled=false}:{
   t:Translate;choose:(name:Original)=>void;value:string;colors:string[];dark:boolean;animate:boolean;disabled?:boolean
 }){
-  const {sceneSpeed,sceneDetail,sceneTouch,lightAxis,lightContrast}=useVisual()
+  const {sceneSpeed,sceneDetail,sceneTouch,lightAxis,lightContrast,depth,turn}=useVisual()
   return <Panel kind="scenes" label={t("动态场景","Live scenes")} summary={String(originalNames.length)} icon={<Sparkles/>}>
     <div className="scene-picker">{originalNames.map(name=>
       <Button type="button" key={name} data-scene-pick={name} variant="ghost" aria-pressed={value===name}
@@ -30,6 +30,13 @@ export function ScenePanel({t,choose,value,colors,dark,animate,disabled=false}:{
       <Field><FieldLabel>{t("明暗层次","Contrast")}</FieldLabel>
         <Options label={t("明暗层次","Contrast")} value={lightContrast} change={lightContrast=>saveVisual({lightContrast})}
           items={[["soft",t("柔和","Soft")],["standard",t("常规","Normal")],["high",t("鲜明","Bold")]] as const}/></Field>
+    </>}
+    {["CrystalShell","ArcKnot","GlassRidge"].includes(value)&&<>
+      <Field><FieldLabel>{t("观察距离","Distance")}</FieldLabel>
+        <Options label={t("观察距离","Distance")} value={depth} change={depth=>saveVisual({depth})}
+          items={[["far",t("远景","Wide")],["normal",t("中景","Medium")],["close",t("近景","Close")]] as const}/></Field>
+      <Options label={t("转动方向","Direction")} value={turn} change={turn=>saveVisual({turn})}
+        items={[["left",t("逆向","Reverse")],["right",t("正向","Forward")]] as const}/>
     </>}
     <StudioSwitch label={t("点按扰动","Touch ripples")} value={sceneTouch==="yes"} change={v=>saveVisual({sceneTouch:v?"yes":"no"})}/>
     <FieldDescription>{t("点按页面吸引星点，或沿落点加速穿行。上述选项仅作用于这些场景。","Tap to attract stars or surge forward. These controls apply to the scenes above.")}</FieldDescription>
