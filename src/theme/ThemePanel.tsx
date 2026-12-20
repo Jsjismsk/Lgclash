@@ -5,6 +5,7 @@ import { GlyphPanel } from "../experience/GlyphPanel";
 import { ScenePanel } from "../experience/ScenePanel";
 import { useHours } from "../experience/useDaylight";
 import { Looks } from "../experience/Looks";
+import { PerformancePanel } from "../experience/PerformancePanel";
 import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
@@ -60,6 +61,7 @@ export function ThemePanel({ back }: { back: () => void }) {
       </ToggleGroup>
       {schedule.enabled && <p className="hint">{t("正在按日夜时间表切换，请在「外观方案与日夜」管理。","Scheduled appearance is enabled. Update it in Looks and daylight.")}</p>}
       <MotionPanel t={t}/>
+      <PerformancePanel t={t} graphics={graphics} automatic={prefs.graphicsAcceleration==="auto"}/>
       <Looks t={t} value={prefs.background} colors={prefs.colors} apply={look=>{select(0);update({background:look.background,colors:look.colors})}}/>
       <ScenePanel t={t} value={prefs.background} choose={choose} colors={prefs.colors} dark={dark} animate={prefs.motion && graphics!=="static" && !reduceMotion}/>
       <GlyphPanel t={t} />

@@ -1,0 +1,11 @@
+[data-panel=performance] progress{width:100%;height:6px;accent-color:var(--studio-tone)}
+.frame-result{display:grid;gap:10px;background:var(--studio-wash);padding:14px;border-radius:19px;container-type:inline-size}
+.frame-result strong{font-family:var(--digits-face);font-size:1.35rem;color:var(--studio-tone);font-weight:640}
+.frame-result small{font-size:.74rem;color:var(--studio-muted)}
+.frame-stat-grid,.frame-distribution{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;font-variant-numeric:tabular-nums}
+.frame-stat-grid>div,.frame-distribution>div {display:grid;align-content:end;gap:5px;overflow-wrap:anywhere}
+.frame-stat-grid b{font-weight:560;font-size:.85rem}
+.frame-distribution {grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.frame-distribution i{display:block;width:min(90%,34px);margin-inline:auto;background:var(--studio-tone);border-radius:6px 6px 3px 3px}
+.frame-distribution>div:nth-child(n+5) i{background:color-mix(in srgb,#dc6739 76%,var(--studio-tone))}
+.frame-distribution small{font-size:clamp(9px,3.2cqi,12px)}

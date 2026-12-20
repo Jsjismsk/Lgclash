@@ -15,6 +15,7 @@ export const actions:CommandItem[]=[
  {place:"backup",zh:"备份与恢复",en:"Backup",tags:"导出 加密 restore",system:"android"},
  {place:"about",zh:"关于",en:"About",tags:"版本 更新 Github",system:"android"},
  {place:"logs",zh:"运行日志",en:"Logs",tags:"错误 诊断",system:"mac"},
+ {place:"theme",panel:"performance",zh:"流畅度检测",en:"Frame timing",tags:"帧率 帧时 性能 画质 fps p95"},
  {place:"theme",panel:"motion",zh:"界面动效",en:"Interface motion",tags:"动画 动效 速度 点按 rhythm"},
  {place:"theme",panel:"scenes",zh:"动态场景",en:"Live scenes",tags:"光场 星际 背景 速度 立体"},
  {place:"theme",panel:"looks",zh:"外观方案与日夜",en:"Looks and daylight",tags:"深色 日夜 计划 时间表 schedule"},
