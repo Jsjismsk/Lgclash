@@ -1,3 +1,4 @@
+import { Reading } from "../experience/Reading";
 import { HaloPanel } from "../experience/Halo";
 import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
@@ -53,6 +54,7 @@ export function ThemePanel({ back }: { back: () => void }) {
       </ToggleGroup>
       <MotionPanel t={t}/>
       <HaloPanel t={t}/>
+      <Reading t={t}/>
       <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
       <FontEditor open={editor === "font"} setOpen={open => setEditor(open ? "font" : null)} />
       <Card className="theme-transparency">

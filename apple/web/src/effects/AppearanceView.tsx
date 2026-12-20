@@ -1,3 +1,4 @@
+import { Reading } from "../../../../src/experience/Reading"
 import { HaloPanel } from "../../../../src/experience/Halo"
 import { MotionPanel } from "../../../../src/experience/Studio"
 import { Check, MousePointer2, SlidersHorizontal } from "lucide-react"
@@ -46,6 +47,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
     <div className="appearance-page">
       <MotionPanel t={t}/>
       <HaloPanel t={t}/>
+      <Reading t={t}/>
       <Card className="appearance-card glass-settings">
         <CardHeader>
           <CardTitle className="appearance-title"><SlidersHorizontal /> {t("玻璃材质", "Glass material")}</CardTitle>

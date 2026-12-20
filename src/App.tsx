@@ -10,6 +10,7 @@ import { Settings, type SettingKey } from "@/Settings";
 import { useDelayTest } from "@/delay";
 import { nativeMessage, t, useLocale } from "@/locale";
 import { android, intervals, request, useProxy } from "@/proxy";
+import { useStyleRoot } from "./experience/preferencesReact";
 import { useMotionSurface, pageMotion } from "./experience/Studio";
 import { useAppUpdates } from "@/appUpdates";
 
@@ -41,6 +42,7 @@ const Home = memo(HomeScreen);
 
 export default function App() {
   useMotionSurface();
+  useStyleRoot();
   const locale = useLocale();
   useLayoutEffect(() => { document.documentElement.lang = t("zh-CN", "en"); }, [locale]);
   useEffect(() => {

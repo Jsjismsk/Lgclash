@@ -1,3 +1,4 @@
+import { appearanceKey,decodeVisual,readVisual } from "./experience/preferences";
 import { haloSettings } from "./experience/orbitModel";
 import { readMotionSettings } from "./experience/rhythm";
 import { intervals } from "@/proxy";
@@ -17,6 +18,7 @@ export function collectPreferences(appearance: object) {
     interval: localStorage.getItem("interval") ?? "1000",
     language: language(),
     motion: localStorage.getItem("motion") ?? "on",
+    visual:readVisual(localStorage.getItem(appearanceKey)),
     halo:haloSettings(localStorage.getItem("lg.visual.halo")),
     rhythm:readMotionSettings(localStorage.getItem("lg.visual.rhythm")),
     tapToConnect: localStorage.getItem("tapToConnect") ?? "off",
@@ -42,6 +44,7 @@ export function parsePreferences(json: string) {
   return {
     appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
     traffic, interval, language, motion, tapToConnect,
+    [appearanceKey]:JSON.stringify(decodeVisual(prefs.visual)),
     "lg.visual.halo":JSON.stringify(haloSettings(JSON.stringify(prefs.halo ?? {}))),
     "lg.visual.rhythm":JSON.stringify(readMotionSettings(JSON.stringify(prefs.rhythm ?? {}))),
   } satisfies Record<string, string>;
