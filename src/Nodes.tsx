@@ -207,7 +207,7 @@ function Nodes({ group, open }: PanelProps) {
           <PathMap t={t} group={group.name} active={selected} options={options} live={client.status.phase==="running"}
             makeIndex={()=>androidPathIndex(client.status.groups)} latency={delays}
             select={!locked&&group.selectable?name=>run({action:"selectProxy",group:group.name,name}):undefined}/>
-        <NodeComparison t={t} key={JSON.stringify([profile?.id,profile?.updatedAt,profile?.overrideRevision,client.status.startedAt])}
+        <NodeComparison t={t} profileId={profile?.id??""} key={JSON.stringify([profile?.id,profile?.updatedAt,profile?.overrideRevision,client.status.startedAt])}
           group={group.name} eligible={eligible} selected={selected} favorites={favorites} delays={delays}
           unavailable={locked || !!progress} measure={(names,signal) => delay.compare(group.name,names,signal)}
           useNode={group.selectable ? name => run({action:"selectProxy",group:group.name,name}) : undefined}/>

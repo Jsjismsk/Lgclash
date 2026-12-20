@@ -159,7 +159,7 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
                 select={canSelect?select:undefined}
                 makeIndex={()=>new Map(Object.values(nodes).map(n=>[n.name,{kind:n.type,group:!!n.all,count:n.all?.length,active:n.now,
                   via:n["dialer-proxy"]}]))}/>}
-              <NodeComparison t={t} group={group.name} selected={group.now} favorites={favorites} delays={latency.delays}
+              <NodeComparison t={t} profileId={profileID} group={group.name} selected={group.now} favorites={favorites} delays={latency.delays}
                 eligible={[...new Set(matching.filter(n=>canTest(n) && !testNodes[n].all && isProxyEndpoint(n,testNodes[n].type)))]}
                 unavailable={busy || !!selecting || !!latency.pending.size} measure={latency.compare} useNode={canSelect?select:undefined}/>
               {!measuring && fastest && canSelect && <Button type="button" className="apple-row-action"

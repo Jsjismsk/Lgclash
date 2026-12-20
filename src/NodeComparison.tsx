@@ -3,12 +3,15 @@ import { ArrowLeft, ArrowRight, ChartNoAxesCombined, Check, CircleHelp, Plus, Ro
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { LatencyTrends } from "./experience/LatencyTrends"
+import { trials, rememberTrial, forgetTrials, type Trial } from "./experience/comparisonLog"
 import { collectSamples, comparisonCandidates, latencyRank, latencyStats, type Round, type Series } from "./nodeQuality"
 import type { Translate } from "./routing/model"
 import "./node-comparison.css"
 
 interface ComparisonProps {
   t:Translate
+  profileId:string
   group:string
   eligible:string[]
   selected?:string
@@ -30,7 +33,9 @@ function Bars({values,ceiling,t}:{values:number[];ceiling:number;t:Translate}) {
   </div>
 }
 
-export function NodeComparison({t,group,eligible,selected="",favorites,delays,measure,useNode,unavailable}:ComparisonProps) {
+export function NodeComparison({t,profileId,group,eligible,selected="",favorites,delays,measure,useNode,unavailable}:ComparisonProps) {
+  const scope=JSON.stringify([profileId,group])
+  const [history,updateLog]=useState<Trial[]>([])
   const [open,setOpen]=useState(false)
   const [members,choose]=useState<string[]>([])
   const [page,turn]=useState(0)
@@ -59,6 +64,7 @@ export function NodeComparison({t,group,eligible,selected="",favorites,delays,me
   useEffect(()=>()=>{job.current?.abort();job.current=null},[])
   function show(next:boolean){
     if(!next){
+      if(job.current)setProblem(t("已停止，保留已完成的轮次。","Stopped. Completed rounds are kept."))
       job.current?.abort()
       job.current=null
       working(false)
@@ -66,6 +72,7 @@ export function NodeComparison({t,group,eligible,selected="",favorites,delays,me
       change(comparisonCandidates(eligible,selected,favorites,delays))
       edit(true)
     }
+    if(next)updateLog(trials(scope))
     setOpen(next)
   }
   function change(names:string[]) {
@@ -87,6 +94,7 @@ export function NodeComparison({t,group,eligible,selected="",favorites,delays,me
       await collectSamples(targets,rounds,measure,controller.signal,(values,done)=>{
         if(job.current!==controller)return
         record(new Map([...retained,...values]));step(done)
+        if(done===rounds && profileId)updateLog(rememberTrial(scope,values))
       })
     } catch {
       if(!controller.signal.aborted)setProblem(t("测速中断，请检查节点或连接状态。","Test interrupted. Check the proxies or connection."))
@@ -184,7 +192,7 @@ export function NodeComparison({t,group,eligible,selected="",favorites,delays,me
             {rank.map((row,i)=>{
               const old=latencyStats(previous.get(row.name)??[]).median
               const delta=row.median!=null&&old!=null ? row.median-old : undefined
-              return <section key={row.name} className="quality-row" data-top={!pending&&row===top&&row.count>=3&&row.pct>=66}>
+              return <section key={row.name} className="quality-row" data-top={!pending&&!problem&&row===top&&row.count>=3&&row.pct>=66}>
                 <div className="route-line">
                   <b>{i+1} · {row.name}</b>
                   {useNode && <Button type="button" size="sm" variant="outline"
@@ -204,6 +212,14 @@ export function NodeComparison({t,group,eligible,selected="",favorites,delays,me
             })}
           </div>
         </>}
+        {!pending&&!problem&&top&&<p className="design-note" role="status">
+          {top.replies===0?t("本次没有节点响应，请检查网络或重试。","No responses. Check connectivity or retry."):
+            top.count<3||top.pct<66?t("样本或响应不足，暂不推荐节点。","Too few responses to recommend a proxy."):
+            order==="steady"?t(top.name+" 排在首位，响应率 "+top.pct+"%，最慢 "+top.max+" ms。",top.name+" ranks first with "+top.pct+"% replies, worst "+top.max+" ms."):
+            t(top.name+" 的中位延迟最低，为 "+top.median+" ms。",top.name+" has the lowest median at "+top.median+" ms.")}
+        </p>}
+        <LatencyTrends history={history} eligible={eligible} t={t} disabled={controls}
+          restore={names=>{change(names);edit(true)}} clear={()=>{forgetTrials(scope);updateLog([])}}/>
         <details className="quality-help">
           <summary><CircleHelp/>{t("如何读懂对比结果","How to read the results")}</summary>
           <p>{t("自动选取优先考虑当前节点、收藏和低延迟结果，最多预选 4 个。可自己调整至 6 个。大号数字是成功样本的中位延迟，柱形依次对应每轮，× 表示无响应。稳定优先按响应率排序，响应率相同时优先最慢一轮耗时短的节点。","Suggestions prioritize the selected proxy, favorites and past fast replies. Edit the four suggestions up to six. Large values show the median of successful replies. Bars are rounds, × means no reply. Stability ranks by response rate, then lowest worst delay.")}</p>
