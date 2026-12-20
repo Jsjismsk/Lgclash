@@ -1,0 +1,58 @@
+.compare-trigger[data-slot=button] {
+  min-width:0; min-height:34px; border-radius:15px; gap:7px;
+  justify-content:center; font-size:.82rem;
+}
+.compare-trigger small {font-size:.75rem; font-variant-numeric:tabular-nums}
+[data-slot="dialog-content"].quality-dialog {
+  --quality-tone:var(--primary,var(--color-accent));
+  --quality-border:var(--border,var(--color-rule));
+  --quality-base:var(--background,var(--color-paper));
+  --quality-dim:var(--muted-foreground,var(--color-muted));
+  --quality-soft:color-mix(in srgb,var(--quality-tone) 8%,transparent);
+  width:min(640px,calc(100vw - 28px)); max-width:640px; max-height:min(88dvh,850px);
+  grid-template-rows:auto minmax(0,1fr); grid-template-columns:minmax(0,1fr);
+  background:var(--quality-base);color:var(--foreground,var(--color-ink));border-radius:24px;
+  padding:20px 0 0;gap:14px;border:1px solid var(--quality-border);font-size:.9rem;
+}
+.quality-dialog [data-slot=dialog-header] {padding-inline:20px 52px; text-align:start;overflow-wrap:anywhere}
+.quality-dialog [data-slot=dialog-close] {border-radius:50%;padding:6px;background:var(--quality-soft)}
+.quality-dialog [data-slot=dialog-description], .quality-dialog small {font-size:.77rem; color:var(--quality-dim)}
+.quality-scroll {display:grid;align-content:start; grid-auto-rows:max-content;grid-template-columns:minmax(0,1fr);gap:11px;
+  padding:0 18px 22px;container-type:inline-size;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.quality-dialog [data-slot=button]{border-radius:14px;min-height:34px;min-width:0}
+.quality-options,.quality-results {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.quality-options [data-slot=button] {justify-content:flex-start;min-height:39px}
+.quality-options [aria-pressed=true] {background:var(--quality-soft);color:var(--quality-tone)}
+.quality-tags,.quality-actions,.quality-start {display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.quality-tags [data-slot=button] {font-size:.78rem;background:var(--quality-soft);max-width:100%;padding:4px 9px;min-height:30px}
+.quality-start {justify-content:space-between;gap:10px}
+.quality-start [data-slot=button]{flex:1;min-height:40px}
+.quality-dialog [data-slot=tabs-list] {display:flex;gap:2px;background:var(--quality-soft);padding:3px;border-radius:15px;min-height:38px}
+.quality-dialog [data-slot=tabs-trigger]{font-size:.84rem;border-radius:13px;padding-inline:10px}
+.quality-dialog [data-slot=tabs-trigger][data-state=active]{background:var(--quality-base);color:var(--quality-tone)}
+.wave-track {height:3px;border-radius:8px;overflow:hidden;background:var(--quality-soft)}
+.wave-track i {display:block;height:100%;background:var(--quality-tone);transition:width .24s ease-out}
+.quality-row {min-width:0;display:grid;align-content:start;gap:10px;padding:13px;border:1px solid var(--quality-border);
+  border-radius:19px;font-variant-numeric:tabular-nums}
+.quality-row b {overflow-wrap:anywhere;font-weight:580}
+.quality-row[data-top=true]{background:var(--quality-soft);border-color:color-mix(in srgb,var(--quality-tone) 37%,transparent)}
+.quality-score{display:grid;gap:4px}
+.quality-score strong {font-size:1.15rem;font-weight:570;letter-spacing:-.03em}
+.quality-row > div:nth-child(2) {flex-wrap:wrap}
+.quality-bars {display:flex;align-items:flex-end;gap:4px;max-width:100%;min-height:52px}
+.quality-bars span {display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;max-width:33px}
+.quality-bars span small{font-size:.68rem;line-height:1;letter-spacing:-.03em}
+.quality-bars i{width:13px;border-radius:5px;background:var(--quality-tone)}
+.quality-bars span[data-failed=true] i {background:var(--destructive,var(--danger-ink))}
+.quality-help{color:var(--quality-dim);font-size:.8rem;line-height:1.65}
+.quality-help summary {cursor:pointer;display:flex;align-items:center;gap:6px;min-height:34px}
+.quality-help summary svg {height:16px;width:16px}
+@container (max-width:510px) {.quality-results{grid-template-columns:minmax(0,1fr)}}
+@container (max-width:310px) {
+ .quality-options{grid-template-columns:minmax(0,1fr)}
+ .quality-start [data-slot=tabs],.quality-start [data-slot=button]{flex-basis:100%}
+}
+@media (prefers-reduced-motion:reduce){.wave-track i {transition:none}}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot=dialog-overlay]:has(+ .quality-dialog),[data-slot=dialog-content].quality-dialog {animation:none!important;transition:none!important}
+}

@@ -97,7 +97,9 @@ func TestProbePolicy(t *testing.T) {
 }
 
 // These tests use real Mihomo adapters and a loopback-only SOCKS5 relay.
-func mihomoFixture(t *testing.T) *yaml.Node {
+func mihomoFixture(t *testing.T) *yaml.Node { return proxyReplyFixture(t, "204 No Content") }
+
+func proxyReplyFixture(t *testing.T, status string) *yaml.Node {
 	t.Helper()
 	server, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -130,7 +132,7 @@ func mihomoFixture(t *testing.T) *yaml.Node {
 				break
 			}
 		}
-		_, _ = io.WriteString(c, "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+		_, _ = io.WriteString(c, "HTTP/1.1 "+status+"\r\nConnection: close\r\n\r\n")
 	}()
 	home := t.TempDir()
 	profile := strings.Replace(selectorFixture, "18082", fmt.Sprint(server.Addr().(*net.TCPAddr).Port), 1)
@@ -162,7 +164,13 @@ func applyFixture(t *testing.T, root *yaml.Node) {
 }
 
 func TestMihomoOfflineDelay(t *testing.T) {
-	root := mihomoFixture(t)
+	testMihomoDelay(t, "204 No Content", 200)
+}
+func TestCaptivePortalIsNotHealthy(t *testing.T) {
+	testMihomoDelay(t, "200 OK", 503)
+}
+func testMihomoDelay(t *testing.T, portal string, want int) {
+	root := proxyReplyFixture(t, portal)
 	setField(root, "proxy-providers", map[string]any{"remote": map[string]any{"type": "http", "url": "https://unused.invalid/nodes"}})
 	applyFixture(t, root)
 	secret := strings.Repeat("a", 32)
@@ -186,6 +194,12 @@ func TestMihomoOfflineDelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
+	if response.StatusCode != want {
+		t.Fatalf("got %d, want %d", response.StatusCode, want)
+	}
+	if want != 200 {
+		return
+	}
 	var result struct{ Delay int }
 	if err := json.NewDecoder(response.Body).Decode(&result); err != nil || result.Delay <= 0 {
 		t.Fatalf("delay without engine.start: %s %+v %v", response.Status, result, err)

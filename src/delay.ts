@@ -8,11 +8,14 @@ type Report = {
   completed: number;
   results: { name: string; ms: number }[];
 };
-type Job = { id?: string; timer?: number };
+type Finish = (values?: ReadonlyMap<string, number>) => void;
+type Job = { id?: string; timer?: number; finish?: Finish };
 type Progress = { group: string; name: string; subset?: Set<string>; total: number; completed: number };
 
 function cancel(job: Job) {
   clearTimeout(job.timer);
+  job.finish?.();
+  job.finish = undefined;
   if (job.id) void request({ action: "cancelDelayTest", id: job.id }).catch(() => {});
 }
 
@@ -42,9 +45,10 @@ export function useDelayTest(status: Status) {
     setProgress(null);
   }, []);
 
-  const test = useCallback(async (group: string, name = "", subset?: string[]) => {
-    if (!group || current.current || subset?.length === 0) return;
-    const job: Job = {};
+  const test = useCallback(async (group: string, name = "", subset?: string[], finish?: Finish) => {
+    if (!group || current.current || subset?.length === 0) { finish?.(); return; }
+    const job: Job = { finish };
+    const collected = finish ? new Map<string, number>() : undefined;
     current.current = job;
     setHasError(false);
     const target = { group, name, subset: subset ? new Set(subset) : undefined };
@@ -68,6 +72,7 @@ export function useDelayTest(status: Status) {
         const report = await request<Report>({ action: "delayResults", id });
         if (current.current !== job) return;
         if (report.results.length) {
+          if (collected) for (const result of report.results) collected.set(result.name, result.ms);
           setDelays((old) => {
             const next = new Map(old);
             for (const result of report.results) next.set(result.name, result.ms);
@@ -77,6 +82,7 @@ export function useDelayTest(status: Status) {
         if (report.done) {
           current.current = null;
           setProgress(null);
+          job.finish?.(collected);
         } else {
           // Empty native polls are common while a slow endpoint is pending.
           // Keep the same snapshot so they don't redraw the page.
@@ -100,7 +106,20 @@ export function useDelayTest(status: Status) {
     }
   }, [status.groups, stop]);
 
-  return useMemo(() => ({ delays, progress, error, test, stop }), [delays, progress, error, test, stop]);
+  // Comparisons share the native queue and collect only the current wave.
+  const compare = useCallback((group: string, names: string[], signal: AbortSignal) =>
+    new Promise<ReadonlyMap<string, number>>((resolve, reject) => {
+      if (signal.aborted || current.current) { reject(new Error("Cancelled")); return; }
+      const abort = () => stop();
+      signal.addEventListener("abort", abort, { once: true });
+      void test(group, "", names, values => {
+        signal.removeEventListener("abort", abort);
+        if (values) resolve(values);
+        else reject(new Error("Cancelled"));
+      });
+    }), [test, stop]);
+
+  return useMemo(() => ({ delays, progress, error, test, stop, compare }), [delays, progress, error, test, stop, compare]);
 }
 
 export type DelayTest = ReturnType<typeof useDelayTest>;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/netip"
+	"sync"
 
 	"github.com/metacubex/gvisor/pkg/tcpip/stack"
 	"github.com/metacubex/mihomo/adapter/inbound"
@@ -31,6 +32,7 @@ type vpnDevice struct {
 	iface tun.Tun
 	stack tun.Stack
 	dns   []string
+	queue *ownedQueue
 }
 
 // Mihomo checks dns.ipv6 at the upstream resolver, after the hosts and
@@ -61,6 +63,21 @@ type packetTun interface {
 type stagedTun struct {
 	packetTun
 	endpoint *stagedEndpoint
+	queue    *ownedQueue
+}
+
+// sing-tun calls Stack.Close without Stack.Wait. A native endpoint can
+// allocate a FIFO whose dispatcher only exits after its own Close. Retain
+// ownership across failed starts as well as normal VPN shutdown.
+type ownedQueue struct {
+	stack.QueueingDiscipline
+	once sync.Once
+}
+
+func (q *ownedQueue) Close() {
+	if q != nil {
+		q.once.Do(q.QueueingDiscipline.Close)
+	}
 }
 
 type stagedEndpoint struct {
@@ -72,6 +89,10 @@ func (t *stagedTun) NewEndpoint() (stack.LinkEndpoint, stack.NICOptions, error) 
 	ep, opts, err := t.packetTun.NewEndpoint()
 	if err != nil {
 		return nil, opts, err
+	}
+	if opts.QDisc != nil {
+		t.queue = &ownedQueue{QueueingDiscipline: opts.QDisc}
+		opts.QDisc = t.queue
 	}
 	t.endpoint = &stagedEndpoint{LinkEndpoint: ep}
 	return t.endpoint, opts, nil
@@ -170,6 +191,7 @@ func openDevice(fd int, ipv6 bool, mtu int, dnsEnabled bool, settings networkOpt
 	}
 	if err = stack.Start(); err != nil {
 		_ = stack.Close()
+		staged.queue.Close()
 		_ = iface.Close()
 		return nil, err
 	}
@@ -177,11 +199,12 @@ func openDevice(fd int, ipv6 bool, mtu int, dnsEnabled bool, settings networkOpt
 	if staged.endpoint != nil {
 		staged.endpoint.LinkEndpoint.Attach(staged.endpoint.dispatcher)
 	}
-	return &vpnDevice{iface: iface, stack: stack, dns: servers}, nil
+	return &vpnDevice{iface: iface, stack: stack, dns: servers, queue: staged.queue}, nil
 }
 
 func (d *vpnDevice) close() {
 	_ = d.stack.Close()
+	d.queue.Close()
 	_ = d.iface.Close()
 	resolver.RemoveSystemDnsBlacklist(d.dns...)
 }

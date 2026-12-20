@@ -52,7 +52,8 @@
 [data-slot="popover-content"].context-note {
   width:min(318px,calc(100vw - 30px)); max-height:min(70vh,var(--radix-popover-content-available-height));
   overflow-y:auto; border-radius:18px; padding:16px; font-size:.88rem; line-height:1.65;
-  background:var(--popover,var(--color-paper)); color:var(--popover-foreground,var(--color-ink));
+  background:var(--background,var(--color-paper)); color:var(--foreground,var(--color-ink));
+  border-color:var(--border,var(--color-rule));
   box-shadow:0 10px 40px color-mix(in srgb,currentColor 13%,transparent);
 }
 .context-note p {margin-top:6px}
@@ -86,7 +87,7 @@
 .orb-hint {
   position:absolute; bottom:16%; display:flex; align-items:center; gap:5px;
   font-size:.8rem; color:var(--primary,var(--color-accent)); border-radius:999px;
-  padding:5px 11px; background:var(--popover,var(--color-paper));
+  padding:5px 11px; background:var(--background,var(--color-paper));
   box-shadow:0 4px 18px #0002; pointer-events:none;
 }
 .orb-hint svg {width:15px;height:15px}

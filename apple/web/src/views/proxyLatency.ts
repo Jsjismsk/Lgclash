@@ -86,5 +86,20 @@ export function createLatencyQueue(probe: Probe) {
     };
   }
 
-  return { test, delays, pending, batches, subscribe, snapshot: () => revision };
+  function compare(names: string[], signal: AbortSignal) {
+    return new Promise<ReadonlyMap<string, number>>((resolve, reject) => {
+      if (signal.aborted || !names.length) {reject(new Error("Cancelled")); return;}
+      const leave = subscribe(() => {
+        if (names.some(n => pending.has(n))) return;
+        signal.removeEventListener("abort", abort);
+        leave();
+        resolve(new Map(names.map(name => [name, delays.get(name) ?? 0])));
+      });
+      const abort = () => {leave();reject(new Error("Cancelled"));};
+      signal.addEventListener("abort", abort, {once:true});
+      test(names);
+    });
+  }
+
+  return { test, delays, pending, batches, compare, subscribe, snapshot: () => revision };
 }

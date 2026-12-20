@@ -11,7 +11,8 @@ import { PageTitle } from "@/PageTitle";
 import { HeaderButton } from "@/Toolbar";
 import { Choices } from "@/SettingControls";
 import { Button } from "@/components/ui/button";
-import { groupResults, nodeViews, type NodeView } from "@/nodeLibrary";
+import { NodeComparison } from "./NodeComparison";
+import { groupResults, isProxyEndpoint, nodeViews, type NodeView } from "@/nodeLibrary";
 import {
   followGlass, GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassLayer,
 } from "@/components/liquid-glass";
@@ -149,6 +150,7 @@ function Nodes({ group, open }: PanelProps) {
   const profile = client.status.profile;
   const favorites = useMemo(() => new Set(profile?.favoriteNodes), [profile?.favoriteNodes]);
   const [view, setView] = useState<NodeView>("source");
+  const eligible = useMemo(() => [...new Set(options.filter(name => isProxyEndpoint(name, group.types?.[name])))], [options, group.types]);
   const overview = useMemo(() => groupResults(options, name => group.types?.[name], delays, favorites, view),
     [options, group.types, delays, favorites, view]);
   const { rows, fastest, reachable, failures, favoriteCount } = overview;
@@ -199,6 +201,10 @@ function Nodes({ group, open }: PanelProps) {
       <div className="node-tools">
         <Choices label={t("节点视图", "Node view")} value={view} choices={nodeViews(t)}
           onChange={setView} />
+        <NodeComparison t={t} key={JSON.stringify([profile?.id,profile?.updatedAt,profile?.overrideRevision,client.status.startedAt])}
+          group={group.name} eligible={eligible} selected={selected} favorites={favorites} delays={delays}
+          unavailable={locked || !!progress} measure={(names,signal) => delay.compare(group.name,names,signal)}
+          useNode={group.selectable ? name => run({action:"selectProxy",group:group.name,name}) : undefined}/>
         {!testing && ((fastest && group.selectable) || failures.length > 0) && <div className="node-shortcuts">
           {fastest && group.selectable && <Button type="button" variant="ghost" size="sm"
             aria-label={t(`选择最快节点 ${fastest}`, `Choose fastest proxy ${fastest}`)}

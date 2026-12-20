@@ -12,7 +12,8 @@ import { BusinessStatusMark, MotionReadout } from "./BusinessEffects";
 import { getConfiguredProxies, type CatalogEntry } from "./proxyCatalog";
 import { canTestLatency, createLatencyQueue } from "./proxyLatency";
 import { useRuntimeResource } from "./useRuntimeResource";
-import { groupResults, nodeViews, type NodeView } from "../../../../src/nodeLibrary";
+import { NodeComparison } from "../../../../src/NodeComparison";
+import { groupResults, isProxyEndpoint, nodeViews, type NodeView } from "../../../../src/nodeLibrary";
 
 const perPage = 40;
 const selectableTypes = new Set(["selector", "select", "urltest", "fallback"]);
@@ -88,14 +89,16 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
   const fastestLabel = fastest && t(`选择最快节点 ${fastest}`, `Choose fastest proxy ${fastest}`);
 
   async function select(name: string) {
-    if (!canSelect || name === group.now || selecting) return;
+    if (!canSelect || name === group.now || selecting) return false;
     setSelecting(name);
     setError("");
     try {
       await runtime.selectProxy(group.name, name, offlineId);
       reload();
+      return true;
     } catch (error) {
       setError(messageOf(error));
+      return false;
     } finally {
       setSelecting("");
     }
@@ -151,6 +154,9 @@ function GroupCard({ group, nodes, testNodes, query, running, initiallyOpen, ina
                     <SelectItem key={key} value={key}>{label}</SelectItem>)}</SelectGroup>
                 </SelectContent>
               </Select>
+              <NodeComparison t={t} group={group.name} selected={group.now} favorites={favorites} delays={latency.delays}
+                eligible={[...new Set(matching.filter(n=>canTest(n) && !testNodes[n].all && isProxyEndpoint(n,testNodes[n].type)))]}
+                unavailable={busy || !!selecting || !!latency.pending.size} measure={latency.compare} useNode={canSelect?select:undefined}/>
               {!measuring && fastest && canSelect && <Button type="button" className="apple-row-action"
                 variant="ghost" size="sm" aria-label={fastestLabel} disabled={!!selecting || fastest === group.now}
                 onClick={() => void select(fastest)}>

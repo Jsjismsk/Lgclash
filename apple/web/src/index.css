@@ -5,6 +5,8 @@
 @import "shadcn/tailwind.css";
 @import "./glass-transparency.css";
 
+@source "../../../src/components/ui/dialog.tsx";
+@source "../../../src/components/ui/popover.tsx";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {

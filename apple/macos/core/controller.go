@@ -84,8 +84,10 @@ func startController(secret string, selectors *selectorSet) (int, func(), error)
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), time.Duration(ms)*time.Millisecond)
 		defer cancel()
-		delay, err := proxy.URLTest(ctx, query.Get("url"), nil)
-		if err != nil || delay == 0 {
+		url := query.Get("url")
+		expected := utils.IntRanges[uint16]{utils.NewRange[uint16](204, 204)}
+		delay, err := proxy.URLTest(ctx, url, expected)
+		if err != nil || delay == 0 || !proxy.AliveForTestUrl(url) {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
