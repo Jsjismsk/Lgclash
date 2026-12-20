@@ -1,0 +1,10 @@
+.reader-trigger[data-slot=button],.reader-search[data-slot=input]{border-radius:14px;min-height:38px}
+.section-index {display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
+.section-index [data-slot=button]{justify-content:start;min-height:42px;font-size:.83rem}
+.section-index b {font-family:var(--digits-mono);font-weight:500;color:var(--studio-tone);margin-inline-end:auto}
+.section-index small {font-variant-numeric:tabular-nums}
+.reader-lines {background:var(--studio-wash);border-radius:14px;padding:8px;overflow-wrap:anywhere;user-select:text;font-size:.8rem}
+.reader-lines>div {display:grid;grid-template-columns:3.8em minmax(0,1fr);padding:4px 0}
+.reader-lines code {white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--digits-mono)}
+.reader-lines small {text-align:end;padding-right:.9em;user-select:none}
+.reader-lines [data-current=true]{background:var(--studio-paper);color:var(--studio-tone);border-radius:6px}

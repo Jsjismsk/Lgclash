@@ -159,6 +159,8 @@ internal object ProxyRuntime {
 
     fun activeDnsEnabled() = service?.plan?.getBoolean("dnsEnabled") ?: profiles.activeDnsEnabled()
 
+    fun sourceOverrides(id: String) = profiles.sourceOverrides(id)
+
     fun profileSource(id: String): String = profiles.readSource(id)
 
     fun organizeProfile(id: String, name: String?, pinned: Boolean?) = profiles.organize(id, name, pinned)

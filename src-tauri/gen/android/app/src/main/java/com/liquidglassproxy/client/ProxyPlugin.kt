@@ -376,8 +376,17 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
 
     @Command
     fun profileSource(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
-        val yaml = profileSource(invoke.getArgs().getString("id"))
-        invoke.resolve(JSObject().put("yaml", yaml))
+        val id = invoke.getArgs().getString("id")
+        val yaml = profileSource(id)
+        val reply = JSObject().put("yaml", yaml)
+        // Source viewing still works if a legacy patch cannot be previewed.
+        runCatching {
+            sourceOverrides(id)?.let { options ->
+                val merged = Mobilecore.mergeProfileOverrides(yaml, options)
+                if (merged.toByteArray().size <= 4 * 1024 * 1024) reply.put("merged", merged)
+            }
+        }
+        invoke.resolve(reply)
     }
 
     @Command

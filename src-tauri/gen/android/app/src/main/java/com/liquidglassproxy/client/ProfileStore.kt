@@ -262,6 +262,11 @@ internal class ProfileStore(context: Context) {
     private fun find(id: String): Profile =
         entries.find { it.id == id } ?: throw ProxyError("找不到此配置，请刷新后重试。")
 
+    // Inspecting YAML only needs the saved overrides, not a second full parse
+    // of the node catalog, network plan and inherited settings.
+    fun sourceOverrides(id: String): String? =
+        find(id).overrides?.takeIf { it.optBoolean("enabled") }?.toString()
+
     fun readSource(id: String): String {
         val folder = File(root, find(id).folder)
         return File(folder, "config.yaml").readText()

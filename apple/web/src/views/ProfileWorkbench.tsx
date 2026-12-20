@@ -20,6 +20,7 @@ import { messageOf, parseProfile, type Profile } from "@/runtime";
 import { ViewError, ViewGlassField } from "./common";
 import { RoutingEditor } from "../../../../src/routing/RoutingEditor";
 import { invalidRoutes, routeCatalog } from "../../../../src/routing/model";
+import { SourceReader } from "../../../../src/experience/SourceReader";
 import { Help, helpKey, type HelpKey } from "../../../../src/routing/Help";
 import "./profile-workbench.css";
 
@@ -346,6 +347,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
                   preview !== undefined ? t("预览包含尚未保存的改动。", "This preview includes unsaved changes.") :
                   t("已应用保存的覆写。", "Includes saved overrides.")}</CardDescription>
               </div>
+              <SourceReader t={t} source={profile.content} effective={preview ?? effectiveContent(profile)}/>
               <GlassButton type="button" material="tinted" className="apple-glass-button" size="md"
                 icon={<Copy />} iconPosition="start" onClick={() => void copy()}>{t("复制 YAML", "Copy YAML")}</GlassButton>
             </div>

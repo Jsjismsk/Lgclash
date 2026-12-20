@@ -594,20 +594,25 @@ export function AddProfile({ client, back, draft, setDraft }: {
   );
 }
 
+import { SourceReader } from "./experience/SourceReader";
+
 export function ProfileSource({ id, back }: { id: string; back: () => void }) {
   const [yaml, setYaml] = useState<string>();
+  const [effective, setEffective] = useState<string>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let disposed = false;
-    request<{ yaml: string }>({ action: "profileSource", id })
-      .then((value) => { if (!disposed) setYaml(value.yaml); })
+    request<{ yaml: string; merged?:string }>({ action: "profileSource", id })
+      .then((value) => { if (!disposed) { setYaml(value.yaml); setEffective(value.merged); } })
       .catch(() => { if (!disposed) setFailed(true); });
     return () => { disposed = true; };
   }, [id]);
 
   return (
     <section className="page source" data-stagger="">
-      <DetailHeader title={t("配置原文", "Profile source")} back={back} />
+      <DetailHeader title={t("配置原文", "Profile source")} back={back}>
+        {yaml && <SourceReader t={t} source={yaml} effective={effective}/>}
+      </DetailHeader>
       <p className="hint">{t("原文可能含有密钥，请勿分享或截屏。", "This profile may contain secrets. Do not share it or take screenshots.")}</p>
       <div className="flex min-h-0 flex-1 flex-col">
         {yaml === undefined ? (
