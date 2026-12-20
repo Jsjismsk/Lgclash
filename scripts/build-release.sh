@@ -12,6 +12,13 @@ dmg="Lgclash-$version-macOS-universal.dmg"
 android="src-tauri/gen/android/app/build/outputs/apk/universal/release"
 apple=apple/artifacts
 commit="$(git rev-parse HEAD)"
+# Native outputs are in separate trees. Both builds must finish before
+# anything can be staged, even if one of the builds fails.
+mac_pid=""
+if [[ "${LGCLASH_PARALLEL_BUILD:-0}" == 1 ]]; then
+  ./apple/scripts/build-mac.sh "$@" &
+  mac_pid=$!
+fi
 # Rust panic locations can otherwise include the build account's home directory.
 (
   flags=(-C link-arg=-Wl,-z,max-page-size=16384
@@ -20,8 +27,16 @@ commit="$(git rev-parse HEAD)"
   export CARGO_ENCODED_RUSTFLAGS="${flags[*]}"
   unset IFS
   pnpm android:release
-)
-./apple/scripts/build-mac.sh "$@"
+) &
+android_pid=$!
+status=0
+wait "$android_pid" || status=$?
+if [[ -n "$mac_pid" ]]; then
+  wait "$mac_pid" || status=$?
+elif [[ "$status" == 0 ]]; then
+  ./apple/scripts/build-mac.sh "$@"
+fi
+if [[ "$status" != 0 ]]; then exit "$status"; fi
 "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$android/$apk" | grep -F "versionCode='$build_number' versionName='$version'" >/dev/null
 (cd "$android" && shasum -a 256 -c "$apk.sha256")
 (cd "$apple" && shasum -a 256 -c "$dmg.sha256")

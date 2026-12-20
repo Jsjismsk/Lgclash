@@ -17,7 +17,7 @@ export function Reading({t}:{t:Translate}) {
       {code?<pre>{"rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\n  - IP-CIDR,192.0.2.0/24,Proxy,no-resolve"}</pre>:<>
         <b>08:15:26</b>
         <span>128.6 MiB/s</span>
-        <p>{t("同时连接多个设备时，可用流量是上传与下载的合计。","The traffic counter includes both uploads and downloads from connected devices.")}</p>
+        <p>{t("同时连接多个设备时，已用流量是上传与下载的合计。","The traffic counter includes both uploads and downloads from connected devices.")}</p>
       </>}
     </button>
     <Field><FieldLabel>{t("数字字体","Numeral style")}</FieldLabel>
