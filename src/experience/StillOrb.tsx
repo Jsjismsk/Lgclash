@@ -8,7 +8,7 @@ export const StillOrb=memo(function StillOrb({colors,dark}:{colors:string[];dark
  const tones=scenePalette(colors,dark)
  const url=(part:string)=>"url(#"+id+part+")"
  const stops=tones.map((color,i)=><stop key={i} offset={i/(tones.length-1)} stopColor={color}/>)
- return <svg viewBox="0 0 200 200" width="100%" height="100%" className="absolute inset-0 size-full pointer-events-none"
+ return <svg viewBox="0 0 200 200" width="100%" height="100%" className="block size-full pointer-events-none"
   aria-hidden focusable="false" data-static-orb="" data-glass-skip="">
   <defs>
    <linearGradient id={id+"wave"} x1=".1" y1="0" x2=".84" y2=".84">{stops}</linearGradient>

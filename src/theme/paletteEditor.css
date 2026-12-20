@@ -68,7 +68,7 @@
 
 .palette-editor .theme-heading { flex-wrap: wrap; gap: 4px; }
 .palette-editor .theme-heading button { padding-inline: 10px; }
-.orb-preview { aspect-ratio: 1; }
+.orb-preview { position:relative; aspect-ratio:1; min-width:0; overflow:clip; contain:layout paint; }
 .picker-sample { width: 21px; height: 21px; }
 
 /* The keyboard can leave less than a full card on either side of the
