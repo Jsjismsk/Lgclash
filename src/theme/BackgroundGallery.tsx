@@ -1,4 +1,5 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GalleryTools,useGallery } from "../experience/GalleryTools";
 import { OriginalScene } from "../experience/OriginalScene";
 import { isOriginal } from "../experience/sceneTypes";
 import { Check, ImagePlus } from "lucide-react";
@@ -207,6 +208,7 @@ export const BackgroundGallery = memo(function BackgroundGallery({
 }: Omit<Theme, "key"> & {
   graphics: RenderingMode; selected: Background; photo?: string; pending: boolean; onChoose: (name: Background) => void;
 }) {
+  const book=useGallery(tiles,selected);
   const [renderer] = useState(() => new PreviewRenderer());
   const theme = useMemo(() => ({
     colors, dark, full, animate, key: JSON.stringify([colors, dark, full, animate]),
@@ -227,10 +229,12 @@ export const BackgroundGallery = memo(function BackgroundGallery({
   }, [renderer]);
 
   return (
+    <><GalleryTools t={t} id={selected} state={book} onChoose={onChoose} input/>
     <div className="wallpapers" ref={gallery}>
       {tiles.map(name => {
         const label = name === "photo" && pending ? t("读取中…", "Loading…") : backgroundName(name);
         return <Button variant="ghost" className="wallpaper" key={name} type="button" data-background={name}
+          hidden={book.order(name)<0} style={{order:book.order(name)}} data-bookmarked={book.memory.saved.includes(name)}
           aria-pressed={name === selected} disabled={name === "photo" && pending}
           aria-label={label} onClick={() => onChoose(name)}>
           {isOriginal(name)? <div className="wallpaper-art"><OriginalScene name={name} colors={colors} dark={dark} small animated={animate&&graphics!=="static"}/></div> : name === "photo"
@@ -247,6 +251,6 @@ export const BackgroundGallery = memo(function BackgroundGallery({
           {name === selected && <span className="tile-check"><Check strokeWidth={3} aria-hidden /></span>}
         </Button>;
       })}
-    </div>
+    </div></>
   );
 });

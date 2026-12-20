@@ -1,3 +1,4 @@
+import { GalleryTools,useGallery } from "../../../../../src/experience/GalleryTools"
 import { OriginalScene } from "../../../../../src/experience/OriginalScene"
 import { isOriginal } from "../../../../../src/experience/sceneTypes"
 import { Check, Search } from "lucide-react"
@@ -17,7 +18,7 @@ import "./wallpaper.css"
 
 export type BackgroundID = Effect | "solid"
 export const defaultBackground: BackgroundID = "solid"
-const backgrounds = [defaultBackground, ...effects]
+const backgrounds:BackgroundID[] = [defaultBackground, ...effects]
 
 function selectedBackground(value: BackgroundID | undefined): BackgroundID {
   return value && backgrounds.includes(value) ? value : defaultBackground
@@ -25,12 +26,6 @@ function selectedBackground(value: BackgroundID | undefined): BackgroundID {
 
 function englishName(name: Effect) {
   return name.replace(/([a-z])([A-Z])|([A-Z])([A-Z][a-z])/g, "$1$3 $2$4")
-}
-
-function matches(query: string, name: BackgroundID) {
-  if (!query) return true
-  if (name === "solid") return "纯色 solid".includes(query)
-  return `${backgroundLabels[name]} ${englishName(name)} ${name}`.toLowerCase().includes(query)
 }
 
 export const AnimatedBackground = memo(function AnimatedBackground({ value, dark, colors }: {
@@ -59,7 +54,8 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const isEnglish = language === "en"
   const labelFor = (item: BackgroundID) => item === "solid" ? t("纯色", "Solid color") : t(backgroundLabels[item], englishName(item))
   const searchId = useId()
-  const [search, setSearch] = useState("")
+  const book=useGallery(backgrounds,selectedBackground(value))
+  const {query:search,search:setSearch}=book
   const [preview, setPreview] = useState<BackgroundID>()
   const { graphics, liveGlass } = useVisualEffects()
   const [renderer] = useState(() => new PreviewRenderer())
@@ -79,8 +75,6 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
     }
   }, [queue, renderer])
   const name = selectedBackground(value)
-  const query = search.trim().toLowerCase()
-  const hasMatches = backgrounds.some((item) => matches(query, item))
 
   function thumbnail(item: BackgroundID, order: number) {
     if (isOriginal(item)) return <OriginalScene name={item} colors={colors} dark={dark} small animated={graphics!=="static"&&(order===-1||preview===item)}/>
@@ -113,6 +107,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
           <Input id={searchId} type="search" value={search} placeholder={t("搜索动态背景", "Search animated backgrounds")}
             onChange={(event) => setSearch(event.currentTarget.value)} disabled={disabled} />
         </Field>
+        <GalleryTools t={t} id={selectedBackground(value)} state={book} onChoose={onChange} disabled={disabled}/>
         <div className="wallpaper-grid" role="group" aria-label={t("选择动态背景", "Choose an animated background")}>
           {backgrounds.map((item, index) => {
             const active = item === name
@@ -121,7 +116,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
                 onPointerEnter={(event) => { if (event.pointerType !== "touch") setPreview(item) }}
                 onPointerLeave={() => setPreview(undefined)}
                 onFocus={() => setPreview(item)} onBlur={() => setPreview(undefined)}
-                aria-pressed={active} hidden={!matches(query, item)} disabled={disabled} onClick={() => onChange(item)}>
+                aria-pressed={active} hidden={book.order(item)<0} style={{order:book.order(item)}} data-bookmarked={book.memory.saved.includes(item)} disabled={disabled} onClick={() => onChange(item)}>
                 <span className="wallpaper-tile-image">
                   {thumbnail(item, index)}
                   {active && <span className="wallpaper-tile-check"><Check size={14} aria-hidden="true" /></span>}
@@ -132,7 +127,7 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
             )
           })}
         </div>
-        {!hasMatches && <p className="wallpaper-empty" role="status">{t("没有匹配的动态背景。", "No matching backgrounds.")}</p>}
+
       </CardContent>
     </Card>
   )

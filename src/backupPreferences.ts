@@ -1,3 +1,4 @@
+import { decodeGallery,galleryKey } from "./experience/galleryState";
 import { colorShelves } from "./experience/colorBook";
 import { appearanceKey,decodeVisual,readVisual } from "./experience/preferences";
 import { haloSettings } from "./experience/orbitModel";
@@ -19,6 +20,7 @@ export function collectPreferences(appearance: object) {
     interval: localStorage.getItem("interval") ?? "1000",
     language: language(),
     motion: localStorage.getItem("motion") ?? "on",
+    gallery:decodeGallery(localStorage.getItem(galleryKey)),
     shelves:colorShelves(localStorage.getItem("lg.visual.colors")),
     visual:readVisual(localStorage.getItem(appearanceKey)),
     halo:haloSettings(localStorage.getItem("lg.visual.halo")),
@@ -46,6 +48,7 @@ export function parsePreferences(json: string) {
   return {
     appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
     traffic, interval, language, motion, tapToConnect,
+    [galleryKey]:JSON.stringify(decodeGallery(JSON.stringify(prefs.gallery ?? {}))),
     "lg.visual.colors":JSON.stringify(colorShelves(JSON.stringify(prefs.shelves ?? []))),
     [appearanceKey]:JSON.stringify(decodeVisual(prefs.visual)),
     "lg.visual.halo":JSON.stringify(haloSettings(JSON.stringify(prefs.halo ?? {}))),

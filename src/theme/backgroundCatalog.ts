@@ -1,4 +1,4 @@
-import { originals } from "../experience/sceneTypes"
+import { originals } from "../experience/sceneTypes.ts"
 
 // The React Bits gallery follows the order of these labels.
 export const backgroundLabels = {

@@ -1,0 +1,10 @@
+.gallery-tools {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-block:8px}
+.gallery-commands {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gallery-commands [data-slot=button] {min-width:38px;min-height:38px;border-radius:16px}
+.gallery-commands button:first-child {flex:auto}
+.gallery-tools input {border-radius:14px;min-height:42px}
+.wallpaper-tile[hidden],.theme-panel .wallpaper[hidden] {display:none!important}
+.wallpaper[data-bookmarked=true]::before,.wallpaper-tile[data-bookmarked=true]::before{
+  content:"";position:absolute;inset:0 auto auto 9px;z-index:1;width:10px;height:15px;background:var(--studio-tone);pointer-events:none;
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 75%,0 100%)}
+.wallpaper-tile[data-bookmarked=true]{position:relative}
