@@ -1,0 +1,37 @@
+.tap-light[data-hue=single] {--studio-first:var(--studio-tone);--studio-second:var(--studio-tone)}
+.tap-light[data-hue=split] {--studio-tone:var(--studio-first)}
+.tap-light[data-hue=split] i:nth-child(odd) {color:var(--studio-second)}
+.tap-light.arc::after {border:none;width:56px;height:56px;top:-28px;left:-28px;
+ background:conic-gradient(from 20deg,transparent 4%,var(--studio-tone) 27%,transparent 28% 42%,var(--studio-first) 62%,transparent 64% 77%,var(--studio-second) 92%,transparent 94%);
+ -webkit-mask:radial-gradient(circle,transparent 58%,#000 62% 68%,transparent 71%);
+ mask:radial-gradient(circle,transparent 58%,#000 62% 68%,transparent 71%);
+ animation-name:press-arc}
+.tap-light.arc i::after {left:-2px;top:-2px;width:4px;height:4px;animation-name:press-orbit}
+.tap-light.stars::after {width:20px;height:20px;top:-10px;left:-10px;animation-name:press-center}
+.tap-light.stars i::after {left:-4px;top:-4px;width:8px;height:8px;background:currentColor;
+ clip-path:polygon(50% 0,62% 37%,100% 50%,62% 63%,50% 100%,38% 63%,0 50%,38% 37%);
+ animation-name:press-stars}
+.tap-light.stars i:nth-child(odd)::after {width:5px;height:5px;--spark-edge:25px}
+@keyframes press-arc {
+ 0%{transform:rotate(-60deg) scale(.3);opacity:0}
+ 24%{opacity:.88}
+ 100%{transform:rotate(145deg) scale(1.16);opacity:0}
+}
+@keyframes press-orbit {
+ from{opacity:.9;transform:rotate(-60deg) translateY(8px)}
+ to{opacity:0;transform:rotate(145deg) translateY(31px)}
+}
+@keyframes press-center {from{opacity:.8;transform:scale(.4)}to{opacity:0;transform:scale(1.6)}}
+@keyframes press-stars {
+ 0%{transform:rotate(-22deg) translateY(5px) scale(.6);opacity:.92}
+ 42%{opacity:.96}
+ 100%{transform:rotate(18deg) translateY(var(--spark-edge,39px)) scale(.22);opacity:0}
+}
+.design-panel[data-panel=motion] [data-press-picker] .option-list {display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.design-panel[data-panel=motion] [data-press-picker] [data-slot=tabs-trigger]{padding-inline:3px;min-width:0;overflow-wrap:anywhere}
+@container(max-width:350px){
+ .design-panel[data-panel=motion]:lang(en) [data-press-picker] .option-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@container(max-width:270px){
+ .design-panel[data-panel=motion] [data-press-picker] .option-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+}

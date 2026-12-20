@@ -6,8 +6,9 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { Translate } from "../routing/model"
-import { readMotionSettings, motionDefaults, frameOptions, type Pace, type Touch } from "./rhythm"
+import { readMotionSettings, motionDefaults, frameOptions, raysFor, type Pace, type Touch } from "./rhythm"
 import "./studio.css"
+import "./press.css"
 
 export type { Translate }
 const key="lg.visual.rhythm"
@@ -42,17 +43,23 @@ export function useMotionSurface(){
       for(const el of active.splice(0))el.remove()
     }
     function feedback(e:MouseEvent){
-      if(e.detail===0||query.matches||options.pace==="still"||options.touch==="none"||document.hidden)return
+      if((e.detail===0&&(!options.keyboard||!e.isTrusted))||query.matches||options.pace==="still"||options.touch==="none"||document.hidden)return
       const target=e.target instanceof Element ? e.target.closest("button,a,[role=tab],[role=switch],[role=radio],[role=menuitem]"):null
       if(!target || target.closest("[inert],:disabled,[aria-disabled=true],.orb-control,[data-silent]"))return
       const el=document.createElement("div")
       el.className="tap-light "+options.touch
       el.setAttribute("aria-hidden","true")
       el.dataset.glassSkip=""
-      el.style.transform="translate3d("+e.clientX+"px,"+e.clientY+"px,0)"
-      if(options.touch==="prism")for(let i=0;i<7;i++){
+      const rect=options.origin==="control"||e.detail===0?target.getBoundingClientRect():null
+      const x=rect?rect.left+rect.width/2:e.clientX
+      const y=rect?rect.top+rect.height/2:e.clientY
+      const size=options.radius==="small"?.68:options.radius==="large"?1.34:1
+      el.style.transform="translate3d("+x+"px,"+y+"px,0) scale("+size+")"
+      el.dataset.hue=options.hue
+      const rays=raysFor(options.touch)
+      for(let i=0;i<rays;i++){
         const ray=document.createElement("i")
-        ray.style.setProperty("--angle",i*360/7+"deg")
+        ray.style.setProperty("--angle",i*360/rays+"deg")
         el.appendChild(ray)
       }
       if(active.length>=3)active.shift()?.remove()
@@ -120,7 +127,7 @@ export function MotionPanel({t}:{t:Translate}){
   const [reduced,reduce]=useState(()=>motionQuery().matches)
   const {pace,cascade,touch}=prefs
   const paceItems:[Pace,string][]=[["quick",t("轻快","Fast")],["glide",t("流畅","Smooth")],["float",t("舒展","Slow")],["still",t("关闭","Off")]]
-  const touchItems:[Touch,string][]=[["ring",t("涟漪","Ripple")],["prism",t("棱光","Prism")],["none",t("关闭","Off")]]
+  const touchItems:[Touch,string][]=[["ring",t("涟漪","Ripple")],["prism",t("棱光","Prism")],["arc",t("光弧","Arc")],["stars",t("星屑","Stars")],["none",t("关闭","Off")]]
   function apply(patch:Partial<typeof prefs>){
     const value={...prefs,...patch}
     set(value)
@@ -141,10 +148,27 @@ export function MotionPanel({t}:{t:Translate}){
     </Field>
     <Field><StudioSwitch label={t("依次入场","Stagger entrances")} value={cascade} disabled={pace==="still"} change={cascade=>apply({cascade})}/>
       <FieldDescription>{t("开启时，可见内容从上到下依次出现。关闭时，各区域同时进入。","On reveals visible sections from top to bottom. Off brings them in together.")}</FieldDescription></Field>
-    <Field><FieldLabel>{t("点按反馈","Press feedback")}</FieldLabel>
+    <Field data-press-picker=""><FieldLabel>{t("点按反馈","Press feedback")}</FieldLabel>
       <Options label={t("点按反馈","Press feedback")} items={touchItems} value={touch} disabled={pace==="still"} change={touch=>apply({touch})}/>
-      <FieldDescription>{t("涟漪在落点展开一圈光环，棱光向外放射七束短光。关闭后保留按钮本身的按压反馈。","Ripple expands a ring from the tap. Prism sends out seven rays. Off keeps the button’s own feedback.")}</FieldDescription>
+      <FieldDescription>{t("涟漪向外扩散一圈，棱光放射七束短光，光弧沿圆周旋转，星屑散开后消失。关闭后保留控件本身的反馈。","Ripple expands a ring. Prism sends out seven rays. Arc rotates three light trails. Stars scatter and fade. Off keeps the control’s own feedback.")}</FieldDescription>
     </Field>
+    {touch!=="none"&&pace!=="still"&&<>
+      <Field><FieldLabel>{t("光效大小","Effect size")}</FieldLabel>
+        <Options label={t("光效大小","Effect size")} value={prefs.radius} change={radius=>apply({radius})}
+          items={[["small",t("小","Small")],["normal",t("中","Medium")],["large",t("大","Large")]] as const}/>
+      </Field>
+      <Field><FieldLabel>{t("光效配色","Press colors")}</FieldLabel>
+        <Options label={t("光效配色","Press colors")} value={prefs.hue} change={hue=>apply({hue})}
+          items={[["palette",t("主题色组","Palette")],["single",t("主色","Primary")],["split",t("上传与下载","Up and down")]] as const}/>
+        <FieldDescription>{t("光效跟随当前主题。涟漪只使用其中一个颜色。","Colors follow the theme. Ripple uses one color.")}</FieldDescription>
+      </Field>
+      <Field><FieldLabel>{t("光效位置","Origin")}</FieldLabel>
+        <Options label={t("光效位置","Origin")} value={prefs.origin} change={origin=>apply({origin})}
+         items={[["tap",t("点按位置","Pointer")],["control",t("控件中心","Center")]] as const}/>
+      </Field>
+      <Field><StudioSwitch label={t("键盘点按反馈","Keyboard feedback")} value={prefs.keyboard} change={keyboard=>apply({keyboard})}/>
+        <FieldDescription>{t("用键盘触发按钮时，光效从控件中心展开。","Activating a button with the keyboard starts the effect at its center.")}</FieldDescription></Field>
+    </>}
     <FieldDescription>{reduced?t("已遵循系统的减少动态效果设置，保留你的选择。","Reduce Motion is on. Your choices will be kept."):
       t("背景和光球外环的动画单独设置。","Background and orb rotation have separate controls.")}</FieldDescription>
     <Button size="sm" type="button" variant="ghost" onClick={()=>apply(motionDefaults)}><RotateCcw data-icon="inline-start"/>{t("还原动效","Reset motion")}</Button>
