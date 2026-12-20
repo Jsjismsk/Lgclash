@@ -1,0 +1,14 @@
+.color-packs {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,108px),1fr));gap:6px}
+.design-controls .color-pack {display:flex;flex-direction:column;gap:7px;height:auto;min-height:72px;align-items:stretch;text-align:start;padding:7px;border:1px solid var(--studio-frame);font-size:.81rem}
+.design-controls .color-pack[aria-pressed=true]{background:var(--studio-wash);outline:2px solid var(--studio-tone);outline-offset:-1px}
+.color-ribbon {display:flex;flex:1;min-width:0;overflow:clip;border-radius:10px;min-height:31px;box-shadow:0 1px 3px var(--studio-frame)}
+.color-ribbon i {display:block;flex:1;min-height:inherit}
+.color-row {display:flex;gap:5px;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:.9rem}
+.shelf-rows {display:grid;gap:4px}
+.shelf-rows .color-row>button:first-child {flex:1;justify-content:stretch;padding:4px}
+.shelf-rows .color-ribbon{min-height:23px}
+[data-panel=library] textarea {font-family:var(--digits-mono);font-size:.85rem;min-height:66px;line-height:1.55;user-select:text}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  :root:not([data-pace=still]) .color-pack i {transition:transform .27s ease-out;transform-origin:left}
+  :root:not([data-pace=still]) .color-pack:hover i:hover {transform:scaleX(1.5);position:relative}
+}

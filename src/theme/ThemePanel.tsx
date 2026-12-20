@@ -1,5 +1,6 @@
 import { Reading } from "../experience/Reading";
 import { HaloPanel } from "../experience/Halo";
+import { ColorLibrary } from "../experience/ColorLibrary";
 import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
@@ -53,6 +54,7 @@ export function ThemePanel({ back }: { back: () => void }) {
           <ToggleGroupItem key={value} value={value}><Icon aria-hidden />{label}</ToggleGroupItem>)}
       </ToggleGroup>
       <MotionPanel t={t}/>
+      <ColorLibrary t={t} colors={prefs.colors} apply={colors=>{select(0);update({colors})}}/>
       <HaloPanel t={t}/>
       <Reading t={t}/>
       <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
