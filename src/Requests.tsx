@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Choices, ClearableInput } from "@/SettingControls";
 import { Item } from "@/components/ui/item";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FlowWatch } from "./experience/FlowWatch";
 import "./requests.css";
 
 function statusText(status: string) {
@@ -573,6 +574,10 @@ export function Requests({ back }: { back: () => void }) {
                   : <span>{filtering ? rows.length + " / " : ""}{items.length}{t(" 条", items.length === 1 ? " entry" : " entries")}</span>}
               </div>
               {!dns && <div className="flex items-center gap-1">
+                {snapshot?.running&&<FlowWatch t={t} paused={paused||browsing||clearing} read={()=>rows.filter(row=>state(row)==="active").map(row=>({
+                  id:JSON.stringify([row.id,row.time]),host:row.host||row.destination||t("未知目标","Unknown"),protocol:row.network??"—",
+                  upload:row.upload??0,download:row.download??0
+                }))}/>}
                 <Select open={sorting} onOpenChange={setSorting} value={order} onValueChange={value => {
                   if (Object.prototype.hasOwnProperty.call(sortOptions, value)) { setOrder(value as TrafficOrder); top(); }
                 }}>

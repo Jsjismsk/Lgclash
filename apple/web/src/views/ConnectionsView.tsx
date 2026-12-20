@@ -31,6 +31,8 @@ const orders: Record<ConnectionOrder, [string, string]> = {
   uploadRate: ["上传速率", "Upload speed"],
 };
 
+import { FlowWatch } from "../../../../src/experience/FlowWatch"
+
 function speed(rate: number | undefined, language: Language) {
   return rate == null ? "—" : `${formatBytes(rate, language)}/s`;
 }
@@ -159,6 +161,10 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
             onClick={() => { setDescending((value) => !value); setLimit(pageSize); }} />
         </div>}
         <div className="apple-view-actions">
+          {status.running&&data&&<FlowWatch key={status.startedAt} paused={!!paused} t={t} read={()=>matching.map(row=>({
+            id:JSON.stringify([row.id,row.start]),host:destination(row,unknown),protocol:row.metadata.network??"—",
+            upload:row.upload??0,download:row.download??0
+          }))}/>}
           <span className="apple-view-count">{t(`${countLabel} 条连接`, `${countLabel} ${count === 1 ? "connection" : "connections"}`)}</span>
           <GlassButton className="apple-glass-button apple-glass-icon" material="tinted"
             aria-label={paused ? t("继续刷新连接", "Resume connections") : t("暂停刷新连接", "Pause connections")}
