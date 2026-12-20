@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react"
+import { Halo } from "../experience/Halo"
 import { Activity, ArrowLeft, ArrowRight, FileSliders, Waypoints } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover"
@@ -73,6 +74,7 @@ export function OrbControl({ t, phase, running, mode, profile, down, up, actions
           }
         }}>
         {children}
+        <Halo live={running} busy={busy} up={up} down={down}/>
         {hint!==0 && <span className="orb-hint">{hint<0?<><ArrowLeft/>{left}</>:<>{right}<ArrowRight/></>}</span>}
       </button>
     </PopoverTrigger>

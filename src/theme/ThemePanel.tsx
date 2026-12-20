@@ -1,3 +1,4 @@
+import { HaloPanel } from "../experience/Halo";
 import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
@@ -51,6 +52,7 @@ export function ThemePanel({ back }: { back: () => void }) {
           <ToggleGroupItem key={value} value={value}><Icon aria-hidden />{label}</ToggleGroupItem>)}
       </ToggleGroup>
       <MotionPanel t={t}/>
+      <HaloPanel t={t}/>
       <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
       <FontEditor open={editor === "font"} setOpen={open => setEditor(open ? "font" : null)} />
       <Card className="theme-transparency">

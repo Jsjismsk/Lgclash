@@ -1,0 +1,13 @@
+.halo-art {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:.65;overflow:visible}
+.halo-art[data-live=true]{opacity:.95}
+.halo-orbit {transform-origin:center;transform-box:view-box}
+.orbit-tail {fill:none;stroke-width:2;stroke-linecap:round}
+.orbit-demo {position:relative;display:grid;place-items:center;border-radius:18px;background:var(--studio-wash);padding:8px}
+.orbit-demo span {display:grid;place-items:center;width:144px;position:relative;aspect-ratio:1}
+.orbit-demo i {display:block;width:74%;height:74%;border-radius:50%;background:radial-gradient(ellipse at 40% 10%,var(--studio-paper) 15%,transparent 48%),linear-gradient(162deg,var(--studio-first),var(--studio-paper) 47%,var(--studio-second) 53%,var(--studio-tone));box-shadow:inset 0 0 0 2px var(--studio-paper)}
+.orbit-demo small {position:absolute;bottom:7px;right:10px;color:var(--studio-muted);font-size:.73rem}
+@media (prefers-reduced-motion:no-preference){
+  :root:not([data-pace=still]) .halo-art[data-spin=true] .halo-orbit {animation:turn-orbit var(--period) linear infinite}
+  :root:not([data-pace=still]) .halo-art[data-spin=true] .halo-counter {animation-duration:calc(var(--period)*1.61);animation-direction:reverse}
+}
+@keyframes turn-orbit {to{transform:rotate(1turn)}}
