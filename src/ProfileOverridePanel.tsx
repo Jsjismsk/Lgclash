@@ -91,7 +91,7 @@ export function ProfileOverridePanel({ id, back, client }: { id: string; back: (
             {status.phase === "running" && id === status.profile?.id &&
               <FieldDescription>{t("保存后代理会自动重启。", "Saving restarts the proxy.")}</FieldDescription>}
           </FieldGroup>
-          <RoutingEditor key={"routes-"+reset} draft={draft} catalog={saved.catalog} update={update} disabled={!draft.enabled} t={t}/>
+          <RoutingEditor profileId={id} key={"routes-"+reset} draft={draft} catalog={saved.catalog} update={update} disabled={!draft.enabled} t={t}/>
           {issue && <p className="route-error" role="alert">{issue}</p>}
           <OverrideFields key={reset} catalog={saved.catalog} value={draft} update={update} inherited={saved.inherited} effective={saved.effective}
             picker={picker} setPicker={setPicker} />

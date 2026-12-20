@@ -1,0 +1,10 @@
+.chain-shelf {min-width:0;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.chain-shelf details,.chain-shelf section {border-radius:16px;border:1px solid var(--studio-frame);padding:10px 12px}
+.chain-shelf summary {display:flex;align-items:center;gap:8px;min-height:28px;cursor:pointer;list-style:none;font-size:.88rem;font-weight:600}
+.chain-shelf summary svg {width:18px;height:18px;color:var(--studio-tone)}
+.chain-shelf summary::after {content:"+";margin-inline-start:auto}
+.chain-shelf details[open] summary::after {content:"−"}
+.chain-shelf details[open] summary {margin-bottom:10px}
+.chain-shelf input{min-width:0;flex:1;max-width:100%;border-radius:14px}
+.chain-shelf section {display:grid;gap:7px;font-size:.85rem;overflow-wrap:anywhere;background:var(--studio-wash)}
+.chain-shelf section p,.chain-shelf small {font-size:.78rem;line-height:1.55;color:var(--studio-muted)}

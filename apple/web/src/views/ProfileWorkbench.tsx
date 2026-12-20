@@ -317,7 +317,7 @@ export function ProfileWorkbench({ profile, initialPage, controlColor, onBack, o
               onChange={(enabled) => update({ enabled })} disabled={!!pending}
               description={t("仅应用于这份配置。关闭后会保留已保存的覆写。", "Applies only to this profile. Turning it off retains the saved overrides.")} />
           </div>
-          <RoutingEditor draft={draft} catalog={catalog} update={update} t={t} disabled={!!pending || !draft.enabled} />
+          <RoutingEditor profileId={profile.id} draft={draft} catalog={catalog} update={update} t={t} disabled={!!pending || !draft.enabled} />
           {issue && <p role="alert" className="route-error">{issue}</p>}
           <OverrideEditor catalog={catalog} draft={draft} update={update} disabled={!draft.enabled || !!pending} invalidMtu={invalidMtu} />
           <div className="profile-workbench-actions">

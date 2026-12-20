@@ -33,6 +33,7 @@ import { CursorLayer } from "@/effects/cursors/CursorLayer"
 import { I18nProvider, useI18n } from "@/i18n"
 import { cn } from "@/lib/utils"
 import { appVersion, messageOf } from "@/runtime"
+import { removeStalePaths } from "../../../src/routing/chainLibrary"
 import { effectiveContent } from "@/profileOverrides"
 import { TunServiceError, useWorkspace } from "@/useWorkspace"
 import { useAppUpdates } from "@/useAppUpdates"
@@ -72,6 +73,8 @@ export function App() {
 function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspace> }) {
   const { t } = useI18n()
   const { data, activeProfile, status, pending, ready, loadError } = workspace
+  const profileIds=ready&&!loadError ? JSON.stringify(data.profiles.map(p=>p.id)) : undefined
+  useEffect(()=>{if(profileIds)removeStalePaths(JSON.parse(profileIds))},[profileIds])
   const [page, setPage] = useState(currentPage)
   const [more, setMore] = useState(false)
   useMotionSurface()

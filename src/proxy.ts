@@ -176,9 +176,13 @@ export function request<T>(request: Command | DelayCommand | Query) {
 
 export const readWindow = (query: object) => request<import("./timeline").WindowData>({action:"trafficWindow",query});
 
+import {removeStalePaths} from "./routing/chainLibrary"
+
 export function useProxy(trafficVisible: boolean) {
   const [snapshot, setStatus] = useState<Status | undefined>(android ? undefined : initial);
   const status = snapshot ?? initial;
+  const profileIds=snapshot && snapshot!==initial ? JSON.stringify(snapshot.profiles.map(p=>p.id)) : undefined;
+  useEffect(()=>{if(profileIds)removeStalePaths(JSON.parse(profileIds))},[profileIds]);
   const [busy, setBusy] = useState<Command | null>(null);
   const [refreshResult, setRefreshResult] = useState<RefreshResult>();
   useEffect(() => {

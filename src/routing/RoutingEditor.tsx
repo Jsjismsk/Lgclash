@@ -6,10 +6,12 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
+import { ChainShelf } from "./ChainShelf"
 import { Help } from "./Help"
 import { move, newSource, type Catalog, type RouteEdits, type RuleSource, type Translate } from "./model"
 
 interface Props {
+  profileId:string
   draft: RouteEdits
   catalog: Catalog
   update: (patch: Partial<RouteEdits>) => void
@@ -28,7 +30,7 @@ export function Pick({label, value, options, set}: {
   </Select>
 }
 
-function Chain({draft:{chain}, catalog, update, disabled, t}:Props) {
+function Chain({profileId,draft:{chain}, catalog, update, disabled, t}:Props) {
   const [picked, setPicked] = useState("")
   const [drag,setDrag] = useState<{source: number; index: number} | null>(null)
   const [limit,setLimit] = useState(80)
@@ -137,6 +139,7 @@ function Chain({draft:{chain}, catalog, update, disabled, t}:Props) {
           <FieldDescription aria-live="polite">{[t("本机","Device"),...chain,t("目标","Destination")].join(" → ")}</FieldDescription>
           <Button type="button" variant="ghost" size="sm" onClick={()=>update({chain:[]})}>{t("清空","Clear")}</Button>
         </div>}
+        <ChainShelf key={profileId} id={profileId} nodes={catalog.nodes} t={t} hops={chain} load={next=>update({chain:next})}/>
       </fieldset>
     </div>
   </details>
