@@ -22,7 +22,7 @@ export function ConnectionSlide(props: GlassSlideToConfirmProps) {
   </div>
 }
 
-type Drag={id:number;start:number;travel:number}
+type Drag={id:number;start:number;travel:number;thumb:HTMLElement;label:HTMLElement|null;frame:number;offset:number}
 function LightTrack({children,disabled,onConfirm,errorLabel,pendingLabel,successLabel,resetAfter=1500}:GlassSlideToConfirmProps){
   const [state,change]=useState<"idle"|"pending"|"success"|"failed">("idle")
   const [position,move]=useState(0)
@@ -31,8 +31,32 @@ function LightTrack({children,disabled,onConfirm,errorLabel,pendingLabel,success
   const alive=useRef(true)
   const timer=useRef<number>(0)
   const key=useRef(0)
-  function cancel(){
+  function resetDrag(){
+    const active=drag.current
     drag.current=null
+    if(!active)return
+    cancelAnimationFrame(active.frame)
+    active.thumb.style.removeProperty("transform")
+    active.thumb.setAttribute("aria-valuenow","0")
+    active.label?.style.removeProperty("opacity")
+  }
+  function trackPointer(x:number){
+    const current=drag.current
+    if(!current)return
+    current.offset=Math.max(0,Math.min(x-current.start,current.travel))
+    if(current.frame)return
+    // Only two compositor properties change during a drag, never the
+    // whole Slider tree. Keep the accessible value in sync once per frame.
+    current.frame=requestAnimationFrame(()=>{
+      current.frame=0
+      const progress=current.offset/current.travel
+      current.thumb.style.transform="translate3d("+(current.offset-24)+"px,0,0)"
+      current.thumb.setAttribute("aria-valuenow",String(Math.round(progress*100)))
+      if(current.label)current.label.style.opacity=String(1-.9*progress)
+    })
+  }
+  function cancel(){
+    resetDrag()
     window.clearTimeout(key.current)
     key.current=0
     if(!locking.current)move(0)
@@ -43,6 +67,7 @@ function LightTrack({children,disabled,onConfirm,errorLabel,pendingLabel,success
     document.addEventListener("visibilitychange",cancel)
     return ()=>{
       alive.current=false
+      resetDrag()
       window.clearTimeout(key.current)
       window.clearTimeout(timer.current)
       window.removeEventListener("blur",cancel)
@@ -52,7 +77,7 @@ function LightTrack({children,disabled,onConfirm,errorLabel,pendingLabel,success
   useEffect(()=>{if(disabled)cancel()},[disabled])
   async function confirm(){
     if(disabled||locking.current||document.hidden)return
-    drag.current=null;locking.current=true;move(100);change("pending")
+    resetDrag();locking.current=true;move(100);change("pending")
     try{
       await onConfirm()
       if(!alive.current)return
@@ -76,12 +101,16 @@ function LightTrack({children,disabled,onConfirm,errorLabel,pendingLabel,success
           e.preventDefault();return
         }
         window.clearTimeout(key.current);key.current=0
-        drag.current={id:e.pointerId,start:e.clientX,travel:e.currentTarget.getBoundingClientRect().width}
+        const travel=e.currentTarget.getBoundingClientRect().width
+        if(travel<1||!(e.target instanceof HTMLElement)){e.preventDefault();return}
+        move(0)
+        drag.current={id:e.pointerId,start:e.clientX,travel,thumb:e.target,frame:0,offset:0,
+          label:e.currentTarget.parentElement?.querySelector(".light-instruction")??null}
         if(state==="failed")change("idle")
       }}
-      onPointerMove={e=>{if(e.pointerId!==drag.current?.id)e.preventDefault()}}
-      onValueChange={([progress])=>{
-        if(!locking.current&&drag.current)move(progress)
+      onPointerMove={e=>{
+        e.preventDefault()
+        if(e.pointerId===drag.current?.id)trackPointer(e.clientX)
       }}
       onPointerUp={e=>{
         const active=drag.current

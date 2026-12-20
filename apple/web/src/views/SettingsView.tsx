@@ -141,10 +141,10 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
         </span>
         <HealthCheck t={t} read={async()=>({
           platform:status.platform==="macos"?"macOS":status.platform==="ios"?"iOS":"web",
-          version:status.version,profile:hasProfile,running:status.running,mode:status.mode??preferences.mode,
+          version:appVersion,profile:hasProfile,running:status.running,mode:status.running?(status.mode??preferences.mode):preferences.mode,
           problem:!!status.error||!!status.routeWarning,tun:status.running?status.tun:preferences.tun,
           system:status.running?status.systemProxy:preferences.systemProxy,service:status.tunService,
-          conflict:status.tunConflict,graphics,webgl:support,reduced,
+          conflict:status.tunConflict,graphics,webgl:preferences.graphicsAcceleration==="off"?"off":support,reduced,
         })}/>
         <ViewEffect effect="click-spark" className="apple-view-action-effect">
           <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"

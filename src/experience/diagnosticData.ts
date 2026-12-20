@@ -39,7 +39,7 @@ export function supportText(s:DeviceSnapshot,details:boolean){
    "Status flag = "+state(s.problem),
  ]
  if(details){
-   lines.push("Renderer = "+token(s.graphics,["static","balanced","full"])+" / WebGL = "+token(s.webgl,["checking","limited","available","unavailable"]),
+   lines.push("Renderer = "+token(s.graphics,["static","balanced","full"])+" / WebGL = "+token(s.webgl,["off","checking","limited","available","unavailable"]),
     "Reduce motion = "+state(s.reduced),
     "Checks = "+(diagnosticKeys(s).join(", ")||"none"))
    if(s.platform==="Android")lines.push("DNS = "+state(s.dns)+" / IPv6 = "+state(s.ipv6)+" / DNS IPv6 = "+state(s.dns6),
