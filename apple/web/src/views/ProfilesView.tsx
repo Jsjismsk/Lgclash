@@ -18,6 +18,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { libraryFilters, listProfiles, type LibraryFilter } from "../../../../src/profileLibrary";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { HealthBoard } from "../../../../src/experience/HealthBoard";
 import type { ProfileOverrides } from "@/profileOverrides";
 import { cleanProfileURL, messageOf, type Profile, type ProfileInput } from "@/runtime";
 import { ProfileWorkbench, type ProfileWorkbenchPage } from "./ProfileWorkbench";
@@ -261,6 +262,10 @@ export function ProfilesView({
       <div className="apple-view-toolbar">
         <span className="apple-view-count">{t(`${profiles.length} 份配置`, `${profiles.length} ${profiles.length === 1 ? "profile" : "profiles"}`)}</span>
         <div className="apple-view-actions">
+          {!importing&&<HealthBoard t={t}
+            items={summaries.map(({profile,...metadata})=>({...metadata,id:profile.id}))}
+            locate={item=>{setFilter("all");setQuery(item.name)}}
+            refresh={async id=>{await onRefresh(id);return true}}/>}
           {onRefreshAll && profiles.some((profile) => profile.source) && <GlassButton type="button" material="tinted"
             className="apple-glass-button" disabled={!!pending || importing}
             aria-label={t("更新全部订阅", "Update all subscriptions")} icon={pending === "refresh-all" ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}

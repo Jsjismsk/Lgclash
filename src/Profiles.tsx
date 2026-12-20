@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState 
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import {
-  CheckCircle2, Circle, ClipboardPaste, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
+  CalendarClock, CheckCircle2, Circle, ClipboardPaste, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
   Pencil, Pin, PinOff, RefreshCw, Search, SlidersHorizontal, Tag, Trash2, Upload, X,
 } from "lucide-react";
 import { PageTitle } from "@/PageTitle";
@@ -17,7 +17,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { CometDial } from "@/components/CometDial";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
 import { SaveActionButton, successDuration } from "@/SaveButton";
-import { HeaderButtonGroup } from "@/Toolbar";
+import { HealthBoard } from "./experience/HealthBoard";
+import { HeaderButton, HeaderButtonGroup } from "@/Toolbar";
 import {
   GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator, GlassButtonGroupText, GlassCard,
 } from "@/components/liquid-glass";
@@ -299,6 +300,10 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
       <header className="page-header">
         <PageTitle>{t("配置", "Profiles")}</PageTitle>
         <div className="page-header-actions">
+          <HealthBoard items={profiles} t={t}
+            trigger={<HeaderButton iconOnly className="me-2 bg-glacier text-accent" aria-label={t("配置概览","Profile overview")} icon={<CalendarClock aria-hidden/>}/>}
+            locate={item=>{ setFilter("all");setQuery(item.name) }}
+            refresh={id=>run({action:"refreshProfile",id})}/>
           <GlassDropdownMenu open={menu === "add"} onOpenChange={(open) => setMenu(open ? "add" : null)}>
             <HeaderButtonGroup aria-label={t("配置管理", "Manage profiles")} className="bg-glacier text-accent">
               <GlassButtonGroupItem
