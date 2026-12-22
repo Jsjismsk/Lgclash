@@ -52,28 +52,50 @@ final class PrivateStorage {
     var proxySnapshot: URL { directory.appendingPathComponent("system-proxy.plist") }
     private var state: URL { directory.appendingPathComponent("state.json") }
 
+    private var settings: URL { directory.appendingPathComponent("preferences.json") }
+    private var workspaceRevision: String?
+    private var writing = false
+
     func load() throws -> Any {
         guard FileManager.default.fileExists(atPath: state.path) else {
             activeProfile = nil
+            workspaceRevision = nil
+            profileIDs = nil
             return NSNull()
         }
-        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: state))
+        guard var saved = try JSONSerialization.jsonObject(with: Data(contentsOf: state)) as? [String: Any] else {
+            throw MacError("应用数据格式有误。")
+        }
+        workspaceRevision = saved.removeValue(forKey: "_workspaceRevision") as? String
+        // A crash just after a new workspace is committed may leave the
+        // previous settings file on disk. Never apply it to another revision.
+        if let revision = workspaceRevision,
+           let bytes = try? Data(contentsOf: settings),
+           let changes = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+           changes["revision"] as? String == revision,
+           let preferences = changes["preferences"] as? [String: Any] {
+            saved["preferences"] = preferences
+        }
         profileIDs = Self.ids(in: saved)
         activeProfile = ActiveProfile(saved)
         return saved
     }
 
-    private var writing = false
-
-    // Only app preferences cross the WKWebView bridge for small edits. Keep
-    // one atomic state file so an updated subscription cannot be paired with
-    // preferences from a different revision.
+    // Each complete save includes a preferences checkpoint. Small edits between
+    // checkpoints should take constant time regardless of subscription size.
     func savePreferences(_ preferences: [String: Any]) async throws {
         guard !writing else { throw MacError("正在保存，请稍后重试。") }
         writing = true
         defer { writing = false }
-        let file = state
-        try await Task.detached(priority: .userInitiated) {
+        let file = state, overlay = settings
+        if let revision = workspaceRevision {
+            try await Task.detached(priority: .userInitiated) {
+                try Self.write(["revision": revision, "preferences": preferences], to: overlay)
+            }.value
+            return
+        }
+        // First save on a new install or after upgrading a legacy state file.
+        workspaceRevision = try await Task.detached(priority: .userInitiated) {
             var workspace: [String: Any] = ["profiles": [], "activeId": NSNull()]
             if FileManager.default.fileExists(atPath: file.path) {
                 guard let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
@@ -81,7 +103,7 @@ final class PrivateStorage {
                 workspace = saved
             }
             workspace["preferences"] = preferences
-            try Self.write(workspace, to: file)
+            return try Self.checkpoint(workspace, state: file, settings: overlay)
         }.value
     }
 
@@ -89,9 +111,9 @@ final class PrivateStorage {
         guard !writing else { throw MacError("正在保存，请稍后重试。") }
         writing = true
         defer { writing = false }
-        let file = state
-        try await Task.detached(priority: .userInitiated) {
-            try Self.write(value, to: file)
+        let file = state, overlay = settings
+        workspaceRevision = try await Task.detached(priority: .userInitiated) {
+            try Self.checkpoint(value, state: file, settings: overlay)
         }.value
         committed(value)
     }
@@ -99,8 +121,17 @@ final class PrivateStorage {
     // Also used by command-line tests without the WebView event loop.
     func save(_ value: Any) throws {
         guard !writing else { throw MacError("正在保存，请稍后重试。") }
-        try Self.write(value, to: state)
+        workspaceRevision = try Self.checkpoint(value, state: state, settings: settings)
         committed(value)
+    }
+
+    nonisolated private static func checkpoint(_ value: Any, state: URL, settings: URL) throws -> String {
+        guard var data = value as? [String: Any] else { throw MacError("应用数据格式有误。") }
+        let revision = UUID().uuidString
+        data["_workspaceRevision"] = revision
+        try write(data, to: state)
+        try? FileManager.default.removeItem(at: settings)
+        return revision
     }
 
     nonisolated private static func write(_ value: Any, to file: URL) throws {
