@@ -5,9 +5,7 @@ import { GlassButton } from "@/components/liquid-glass/glass-button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { useReducedMotion } from "@/effects/backgrounds/scene"
 import { DashboardEffect } from "@/effects/library/dashboard"
-import ClickSpark from "@/effects/library/dashboard/upstream/ClickSpark"
 import { AnimatedTitle } from "@/effects/library/text-micro"
 import { useI18n } from "@/i18n"
 import { ViewGlassField } from "@/views/common"
@@ -62,7 +60,6 @@ export function PaletteEditor({ colors: saved, disabled, onChange }: {
   colors: string[]; disabled: boolean; onChange: (colors: string[]) => void
 }) {
   const { t } = useI18n()
-  const reduced = useReducedMotion()
   const [index, setIndex] = useState(0)
   const [pendingMove, setPendingMove] = useState<{ colors: string[]; original: string[]; index: number }>()
   const colors = disabled && pendingMove ? pendingMove.colors : saved
@@ -98,9 +95,7 @@ export function PaletteEditor({ colors: saved, disabled, onChange }: {
       <CardContent className="palette-content">
         <div className="palette-swatches-row">
           <Swatches colors={colors} active={active} disabled={disabled} select={setIndex} move={move} />
-          <ClickSpark className="palette-action-effect" style={{ width: "fit-content", height: "auto" }}
-            sparkColor={color} sparkRadius={16} sparkSize={7} sparkCount={7} duration={400}
-            disabled={disabled || reduced}>
+          <div className="palette-action-effect">
             <div className="palette-actions">
               <GlassButton size="sm" material="tinted" className="palette-icon bg-glass-control text-foreground"
                 icon={<Minus />} aria-label={t("移除颜色", "Remove color")} disabled={disabled || colors.length === 1}
@@ -118,7 +113,7 @@ export function PaletteEditor({ colors: saved, disabled, onChange }: {
                 icon={<RotateCcw />} aria-label={t("恢复默认配色", "Restore default palette")} disabled={disabled}
                 onClick={() => { setIndex(0); onChange(defaultColors) }} />
             </div>
-          </ClickSpark>
+          </div>
         </div>
         <ColorEditor key={`${active}-${color}`} color={color} disabled={disabled}
           label={active === 0 ? t("主色 HEX", "Primary hex") : t("辅助色 HEX", "Accent hex")}

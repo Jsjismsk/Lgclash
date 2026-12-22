@@ -1,26 +1,21 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { GlassActionButton, type GlassActionButtonProps } from "@/components/liquid-glass";
 import { HeaderButton } from "@/Toolbar";
-import { gatherPage } from "@/components/liquid-glass/glass-gather";
+import { actionRipple } from "./experience/actionRipple";
 import { t } from "@/locale";
 import { RequestIcon } from "@/RequestFeedback";
 
 export const successDuration = 1600;
 
-// Only start the wave after the native operation has committed and the button
-// has painted its success state. Keep its live check above the glass snapshot.
+// Start feedback only after the native operation has committed.
 export function useSaveConfirmation() {
   const [button, setButton] = useState<HTMLElement>();
   useEffect(() => {
     if (!button) return;
-    let stop: (() => void) | null = null;
+    let stop: (() => void) | undefined;
     const frame = requestAnimationFrame(() => {
       if (!button.isConnected || button.closest("[inert]")) return;
-      const rect = button.getBoundingClientRect();
-      const x = rect.left + rect.width / 2;
-      const y = rect.top + rect.height / 2;
-      const span = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-      stop = gatherPage({ x, y }, { span, keep: button, skip: el => el === button });
+      stop = actionRipple(button.getBoundingClientRect());
     });
     const timer = window.setTimeout(() => setButton(undefined), successDuration);
     return () => {

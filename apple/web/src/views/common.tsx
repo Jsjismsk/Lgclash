@@ -24,13 +24,19 @@ function formatters(language: Language) {
   return format;
 }
 
+const byteFormats = new Map<string, Intl.NumberFormat>();
 const byteUnits = ["B", "KB", "MB", "GB", "TB"];
 
 export function formatBytes(value?: number, language: Language = "zh-CN") {
   if (value == null || !Number.isFinite(value) || value < 0) return "—";
   const exponent = value >= 1 ? Math.min(Math.floor(Math.log(value) / Math.log(1024)), byteUnits.length - 1) : 0;
   const digits = exponent === 0 ? 0 : 1;
-  const number = new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const key=language+digits;
+  let number=byteFormats.get(key);
+  if(!number){
+    number=new Intl.NumberFormat(language, { useGrouping: false, minimumFractionDigits: digits, maximumFractionDigits: digits });
+    byteFormats.set(key,number);
+  }
   return `${number.format(value / 1024 ** exponent)} ${byteUnits[exponent]}`;
 }
 

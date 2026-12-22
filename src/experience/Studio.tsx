@@ -46,6 +46,7 @@ export function useMotionSurface(){
       if((e.detail===0&&(!options.keyboard||!e.isTrusted))||query.matches||options.pace==="still"||options.touch==="none"||document.hidden)return
       const target=e.target instanceof Element ? e.target.closest("button,a,[role=tab],[role=switch],[role=radio],[role=menuitem]"):null
       if(!target || target.closest("[inert],:disabled,[aria-disabled=true],.orb-control,[data-silent]"))return
+      if(root.dataset.frameBudget==="still"&&target.closest("[data-glass-host]"))return
       const el=document.createElement("div")
       el.className="tap-light "+options.touch
       el.setAttribute("aria-hidden","true")

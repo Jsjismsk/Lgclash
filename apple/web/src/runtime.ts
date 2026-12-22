@@ -277,6 +277,7 @@ export const runtime = {
   inspectRules: <T>(query: object) => invoke<T>("inspectRules", { query }),
   sharing: (operation: string, address: string, port: number) =>
     invoke<import("../../../src/routing/model").SharingState>("sharing", { operation, address, port }),
+  dragWindow: (x: number, y: number) => invoke<void>("dragWindow",{x,y}),
   checkUpdate: (): Promise<AppUpdate> => invoke("checkUpdate"),
   downloadUpdate: (version: string): Promise<AppUpdate> => invoke("downloadUpdate", { version }),
   openUpdate: (version: string): Promise<{ launched: boolean }> => invoke("openUpdate", { version }),
@@ -297,6 +298,8 @@ export const runtime = {
     delete preferences.visualEffects
     return { ...saved, preferences }
   },
+
+  savePreferences: (preferences: Preferences) => invoke<void>("savePreferences", { preferences }),
 
   async saveData(data: AppData): Promise<void> {
     if (handler()) {

@@ -22,7 +22,7 @@ import { useMotionSurface } from "../../../src/experience/Studio";
 import { AppearanceView } from "@/effects/AppearanceView"
 import { useGraphics, VisualEffectsProvider } from "@/effects/library/preferences"
 import { useReducedMotion } from "@/effects/backgrounds/scene"
-import { warmActionSweep } from "@/effects/actionSweep"
+import { enableActionSweep } from "@/effects/actionSweep"
 import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro"
 import {
   BreadcrumbLabel, CompactTools, ConnectionCheck, ConnectionFlap, ProfileCount,
@@ -35,6 +35,7 @@ import { cn } from "@/lib/utils"
 import { appVersion, messageOf } from "@/runtime"
 import { removeStalePaths } from "../../../src/routing/chainLibrary"
 import { effectiveContent } from "@/profileOverrides"
+import { useWindowChrome } from "./windowChrome"
 import { TunServiceError, useWorkspace } from "@/useWorkspace"
 import { useAppUpdates } from "@/useAppUpdates"
 import { ConnectionsView, LogsView, ProfilesView, ProxiesView, RulesView, SettingsView } from "@/views"
@@ -75,6 +76,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const { data, activeProfile, status, pending, ready, loadError } = workspace
   const profileIds=ready&&!loadError ? JSON.stringify(data.profiles.map(p=>p.id)) : undefined
   useEffect(()=>{if(profileIds)removeStalePaths(JSON.parse(profileIds))},[profileIds])
+  useWindowChrome(status.platform==="macos")
   const [page, setPage] = useState(currentPage)
   const [more, setMore] = useState(false)
   useMotionSurface()
@@ -94,7 +96,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
   const reduced = useReducedMotion()
   const animate = graphics !== "static" && !reduced
   const liveGlass = graphics === "full" && !reduced && preferences.background !== "solid" && glassTransparency < 100
-  useEffect(() => animate ? warmActionSweep() : undefined, [animate])
+  useEffect(() => animate ? enableActionSweep() : undefined, [animate])
   const { savePreferences } = workspace
   const activeAppearance=useDaylight()??preferences.appearance
   const dark = activeAppearance === "dark" || (activeAppearance === "system" && systemDark)
@@ -157,7 +159,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     return (
       <a key={key} className="shell-nav-link" href={`#${key}`} aria-current={selected ? "page" : undefined}
         data-glass-host={selected ? "" : undefined} onClick={() => setMore(false)}>
-        {selected && <GlassLayer material="clear" tint={0.22} blur={10} live={liveGlass} swell={false} />}
+        {selected && <GlassLayer material="clear" tint={0.22} blur={10} live={liveGlass} swell={false} pull={false} disabled={graphics==="static"} />}
         <span className="shell-nav-copy">
           <Icon className="nav-symbol" size={19} aria-hidden="true" />
           <span>{selected ? <AnimatedTitle text={t(label, english)} effect="decrypted-text" colors={preferences.colors} /> : t(label, english)}</span>
@@ -277,7 +279,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
             )}
           </div>
         </header>
-        <main className="content" ref={content}>
+        <main className="content" ref={content} data-glass-skip={liveGlass && page==="overview" ? undefined : ""}>
           <ConnectionsProvider status={status}>
             <div className="content-inner" key={page}>
               <RouteHeading title={title} />

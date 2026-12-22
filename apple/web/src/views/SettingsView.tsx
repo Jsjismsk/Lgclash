@@ -17,7 +17,6 @@ import { runtime, appVersion, messageOf, type Preferences, type RuntimeStatus } 
 import type { AppUpdates } from "@/useAppUpdates";
 import { ViewError, ViewGlassField } from "./common";
 import { BusinessStatusMark } from "./BusinessEffects";
-import { ViewEffect } from "./ViewEffect";
 
 import { useHours } from "../../../../src/experience/useDaylight";
 import { Sharing } from "../../../../src/routing/Sharing";
@@ -146,13 +145,13 @@ export function SettingsView({ status, preferences, onSave, onManageTun, updates
           system:status.running?status.systemProxy:preferences.systemProxy,service:status.tunService,
           conflict:status.tunConflict,graphics,webgl:preferences.graphicsAcceleration==="off"?"off":support,reduced,
         })}/>
-        <ViewEffect effect="click-spark" className="apple-view-action-effect">
+        <div className="apple-view-action-effect">
           <GlassButton type="submit" material="tinted" className="apple-glass-button apple-glass-button-primary"
             disabled={!changed || !validPort || pending}
             icon={<Check />} iconPosition="start">
             {operation === "save" ? t("正在保存", "Saving") : t("保存设置", "Save settings")}
           </GlassButton>
-        </ViewEffect>
+        </div>
       </div>
       <ViewError message={error} />
       <div className="apple-settings-grid">

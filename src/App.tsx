@@ -123,7 +123,7 @@ export default function App() {
   return (
     <div className="scene shell" data-page={currentTab} data-route={shown}>
       <CommandPalette system="android" hasProfile={showProxy} t={t} navigate={next=>{if(next!=="logs")navigate(next)}}/>
-      <main>
+      <main data-glass-skip={shown === "home" ? undefined : ""}>
         <AnimatedContent
           key={locale + shown}
           className="pane"

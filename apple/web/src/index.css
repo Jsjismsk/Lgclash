@@ -434,3 +434,15 @@ button:enabled { cursor: pointer; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* Apply to portals as well as the workspace. Text entry keeps its normal
+   selection, editing, shortcuts and input-method composition. */
+html[data-mac-window] body, html[data-mac-window] body * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+html[data-mac-window] body :is(input:not([readonly]),textarea:not([readonly]),[contenteditable=true],[contenteditable=plaintext-only]),
+html[data-mac-window] body :is([contenteditable=true],[contenteditable=plaintext-only]) * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
+}
+html[data-mac-window] body :is(a,img,svg) { -webkit-user-drag: none; }

@@ -390,7 +390,7 @@ export function ProfilesView({
                     </div>
                   )}
 
-                  <ViewEffect effect="click-spark" className="reflective-profile-actions">
+                  <div className="reflective-profile-actions">
                     <footer className="apple-profile-actions">
                       {!active && <Button variant="secondary" size="sm" className="apple-row-action reflective-use-profile" disabled={locked}
                         onClick={() => void run(`select:${profile.id}`, () => onSelect(profile.id))}>
@@ -414,7 +414,7 @@ export function ProfilesView({
                           onClick={() => setRemoving(profile)}><Trash2 /></Button>
                       </div>
                     </footer>
-                  </ViewEffect>
+                  </div>
                 </ReflectiveSurface>
               </article>
             );

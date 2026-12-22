@@ -93,6 +93,12 @@ export function useWorkspace() {
     setData(next)
   }
 
+  function persistPreferences(preferences: Preferences) {
+    return status.platform === "macos"
+      ? runtime.savePreferences(preferences)
+      : runtime.saveData({ ...data, preferences })
+  }
+
   async function exclusive<T>(kind: NonNullable<typeof pending>, operation: () => Promise<T>) {
     if (transaction.current) throw new Error(t("另一项更改正在进行，请稍候。", "Another change is in progress. Please wait."))
     if (!ready) throw new Error(loadError ?? t("配置正在载入。", "Profiles are loading."))
@@ -327,7 +333,8 @@ export function useWorkspace() {
           if (changeRunningMode) await runtime.setMode(preferences.mode)
           if (changeSystemProxy) await runtime.setSystemProxy(preferences.systemProxy)
         }
-        await save({ ...data, preferences })
+        await persistPreferences(preferences)
+        setData({ ...data, preferences })
       } catch (error) {
         try {
           if (restart && activeProfile) {
@@ -359,7 +366,7 @@ export function useWorkspace() {
         const next = await runtime.start(effectiveContent(profile), preferences, profile.id, profile.failoverGroup)
         if (route) {
           try {
-            await runtime.saveData({ ...data, preferences })
+            await persistPreferences(preferences)
           } catch (error) {
             await disconnect()
             throw error

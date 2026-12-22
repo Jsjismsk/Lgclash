@@ -14,17 +14,11 @@ export function dismissRequestFailure() {
   notifications.dismiss(failureId);
 }
 
-// Start the request immediately. Keep even a cached response visible for a
-// short turn of the spinner, without adding any time to a slower operation.
-export async function withPendingFeedback<T>(work: Promise<T>): Promise<T> {
+// Let native completion release the controls immediately. The check mark
+// has its own animation and should never hold the request queue.
+export function withPendingFeedback<T>(work: Promise<T>): Promise<T> {
   dismissRequestFailure();
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return work;
-  const minimum = new Promise<void>(resolve => window.setTimeout(resolve, 320));
-  try {
-    return await work;
-  } finally {
-    await minimum;
-  }
+  return work;
 }
 
 function notify(title: string, description: string) {

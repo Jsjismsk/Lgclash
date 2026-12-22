@@ -63,12 +63,55 @@ final class PrivateStorage {
         return saved
     }
 
+    private var writing = false
+
+    // Only app preferences cross the WKWebView bridge for small edits. Keep
+    // one atomic state file so an updated subscription cannot be paired with
+    // preferences from a different revision.
+    func savePreferences(_ preferences: [String: Any]) async throws {
+        guard !writing else { throw MacError("正在保存，请稍后重试。") }
+        writing = true
+        defer { writing = false }
+        let file = state
+        try await Task.detached(priority: .userInitiated) {
+            var workspace: [String: Any] = ["profiles": [], "activeId": NSNull()]
+            if FileManager.default.fileExists(atPath: file.path) {
+                guard let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
+                      saved["profiles"] is [[String: Any]] else { throw MacError("应用数据格式有误。") }
+                workspace = saved
+            }
+            workspace["preferences"] = preferences
+            try Self.write(workspace, to: file)
+        }.value
+    }
+
+    func saveWorkspace(_ value: Any) async throws {
+        guard !writing else { throw MacError("正在保存，请稍后重试。") }
+        writing = true
+        defer { writing = false }
+        let file = state
+        try await Task.detached(priority: .userInitiated) {
+            try Self.write(value, to: file)
+        }.value
+        committed(value)
+    }
+
+    // Also used by command-line tests without the WebView event loop.
     func save(_ value: Any) throws {
+        guard !writing else { throw MacError("正在保存，请稍后重试。") }
+        try Self.write(value, to: state)
+        committed(value)
+    }
+
+    nonisolated private static func write(_ value: Any, to file: URL) throws {
         guard value is [String: Any], JSONSerialization.isValidJSONObject(value) else {
             throw MacError("应用数据格式有误。")
         }
-        let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
-        try data.write(to: state, options: .atomic)
+        let data = try JSONSerialization.data(withJSONObject: value)
+        try data.write(to: file, options: .atomic)
+    }
+
+    private func committed(_ value: Any) {
         activeProfile = ActiveProfile(value)
         // Delete only records belonging to profiles removed by this committed
         // save. Never infer a removal from malformed data or a missing file.

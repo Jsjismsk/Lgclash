@@ -35,7 +35,7 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             view.loadFileURL(page, allowingReadAccessTo: root)
 
             let frame = NSRect(x: 0, y: 0, width: 1110, height: 760)
-            let window = NSWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            let window = WorkspaceWindow(contentRect: frame, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
             window.title = "Lgclash"
             window.titleVisibility = .hidden
@@ -104,6 +104,13 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
         guard message.frameInfo.isMainFrame, isLocalPage(message.frameInfo.request.url),
               let args = message.body as? [String: Any], let action = args["action"] as? String else {
             replyHandler(nil, "无效的应用请求。")
+            return
+        }
+        if action == "dragWindow" {
+            if let x = args["x"] as? NSNumber, let y = args["y"] as? NSNumber {
+                (window as? WorkspaceWindow)?.dragFromWebContent(x: x.doubleValue, y: y.doubleValue)
+            }
+            replyHandler(nil, nil)
             return
         }
         Task {
@@ -177,10 +184,17 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
             }
             return try await previewProfileOverrides(string("content"), overrides: overrides)
         case "loadData": return try storage.load()
-        case "saveData":
-            guard let data = args["data"] else { throw MacError("缺少应用数据。") }
-            try storage.save(data)
-            let preferredEnglish = usesEnglish(data)
+        case "saveData", "savePreferences":
+            let preferredEnglish: Bool
+            if action == "savePreferences" {
+                guard let prefs = args["preferences"] as? [String: Any] else { throw MacError("缺少应用设置。") }
+                try await storage.savePreferences(prefs)
+                preferredEnglish = prefs["language"] as? String == "en"
+            } else {
+                guard let data = args["data"] else { throw MacError("缺少应用数据。") }
+                try await storage.saveWorkspace(data)
+                preferredEnglish = usesEnglish(data)
+            }
             if english != preferredEnglish {
                 english = preferredEnglish
                 installMenus()

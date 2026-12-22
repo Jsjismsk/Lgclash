@@ -29,4 +29,7 @@ done
 xcrun swiftc -swift-version 5 "$apple_dir"/macos/{MacSupport,MacProxySelections,MacTunService,tests/MacTunServiceTests}.swift \
   -o "$bin/MacTunServiceTests"
 "$bin/MacTunServiceTests" "$apple_dir/macos/com.liquidglassproxy.apple.tun.plist"
+xcrun swiftc -swift-version 5 "$apple_dir"/macos/{MacSupport,MacProxySelections,WorkspaceWindow,tests/MacWorkspaceTests}.swift \
+  -o "$bin/MacWorkspaceTests"
+"$bin/MacWorkspaceTests"
 node --test "$apple_dir"/web/tests/*.test.mjs

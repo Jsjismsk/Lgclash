@@ -45,3 +45,9 @@
   :root[data-cascade=true]:not([data-pace=still]) .app-shell .content-inner :is(.appearance-page,.apple-view,.dashboard)>:nth-child(n+3):nth-child(-n+5) {animation-delay:calc(var(--view-duration)*.17)}
   @keyframes surface-step {from{opacity:.2;translate:0 9px} to{opacity:1;translate:0 0}}
 }
+.action-ripple{
+ position:fixed;z-index:2147483000;pointer-events:none;contain:strict;
+ width:256px;height:256px;margin:-128px;opacity:0;transform-origin:center;
+ background:radial-gradient(circle,transparent 48%,color-mix(in srgb,var(--studio-first) 15%,transparent) 57%,
+  color-mix(in srgb,var(--studio-tone) 33%,transparent) 64%,color-mix(in srgb,var(--studio-second) 18%,transparent) 67%,transparent 70%);
+}
