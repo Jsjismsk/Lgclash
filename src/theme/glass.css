@@ -72,3 +72,25 @@ button.toolbar-glass:not(.save-button),
     transition:transform min(235ms,var(--view-duration,210ms)) cubic-bezier(.23,.81,.24,1);
   }
 }
+
+/* Retain the same tint, outline and highlights on a software renderer.
+   These surfaces share the transparency slider without reading the page. */
+.traffic-tint {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(165deg, #ffffff38, transparent 62%), var(--color-ice);
+  box-shadow: inset 0 1px 0 #ffffff55, inset 0 -1px 0 #0000000c, 0 9px 20px #1014260c;
+  opacity: var(--glass-surface-alpha);
+}
+.dark .traffic-tint { background: linear-gradient(165deg, #ffffff0f, transparent 62%), var(--color-ice); }
+.toolbar-button[data-light-tint] {
+  position:relative;
+  box-shadow:inset 0 1px 1px color-mix(in srgb, white calc(42% * var(--glass-surface-alpha)), transparent);
+}
+.toolbar-button[data-light-tint]:enabled:active {background-color:var(--glass-track-surface)}
+@media(prefers-reduced-motion:no-preference){
+  :root:not([data-pace=still]) .toolbar-button[data-light-tint]:enabled:active {transform:scale(.97)}
+}

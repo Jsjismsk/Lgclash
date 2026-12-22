@@ -32,7 +32,7 @@ export default function AnimatedContent({
 
   useLayoutEffect(() => {
     const el = ref.current!;
-    el.scrollTop = restored.current;
+    if (restored.current > 0) el.scrollTop = restored.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     if (localStorage.getItem("motion") === "off" || reduced.matches || document.hidden) return;
 

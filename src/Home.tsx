@@ -118,9 +118,12 @@ function Instrument({status, interval, reload, traffic, live, busy, phase, actio
   phase: string; actions: OrbActions
 }) {
   const sample = useTraffic(status, live ? interval : 0, reload);
+  const { graphics, budget } = useAppearance();
+  const lightweight = graphics === "static" || budget === "light";
   const active = status.phase === "running";
   const card = <>
-      <GlassCard aria-hidden material="tinted" className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-ice opacity-25" />
+      {lightweight ? <span aria-hidden className="traffic-tint" /> :
+        <GlassCard aria-hidden material="tinted" className="pointer-events-none absolute inset-0 -z-10 rounded-[inherit] bg-ice opacity-25" />}
       <Transfer rate={sample.down} total={sample.downTotal} />
       <Transfer up rate={sample.up} total={sample.upTotal} />
     </>;
