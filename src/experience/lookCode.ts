@@ -1,6 +1,21 @@
 import { parseLook,type Look } from "./lookbook.ts"
 import { initialVisual,schema,type VisualSettings } from "./preferences.ts"
 
+// Old values are validated but never applied or written into new codes.
+const retiredOptions:Record<string,readonly string[]>={
+  numerals:["mono","system","serif","match"],
+  weight:["normal","strong","heavy"],
+  readingScale:["100","110","120","135"],
+  depth:["normal","close","far"],
+  turn:["right","left"],
+  lightAxis:["forward","vertical","diagonal","reverse"],
+  lightContrast:["standard","soft","high"],
+  sceneSpeed:["normal","slow","fast"],
+  sceneDetail:["normal","light","rich"],
+  sceneTouch:["yes","no"],
+  sceneAim:["tap","follow"],
+  zeros:["normal","slash"],
+}
 export const limit=1400
 export function encodeLook(look:Look){
  const valid=parseLook(look)
@@ -17,8 +32,9 @@ export function decodeLook(raw:string){
  const visual:Record<string,string>={}
  for(const pair of pairs){
   const [k,v,extra]=pair.split("=")
-  if(!v||extra!==undefined||Object.prototype.hasOwnProperty.call(visual,k)||!Object.prototype.hasOwnProperty.call(schema,k))return null
-  const options:readonly string[]=schema[k as keyof VisualSettings]
+  if(!v||extra!==undefined||Object.prototype.hasOwnProperty.call(visual,k))return null
+  const options:readonly string[]=Object.prototype.hasOwnProperty.call(schema,k)?schema[k as keyof VisualSettings]:
+   Object.prototype.hasOwnProperty.call(retiredOptions,k)?retiredOptions[k]:[]
   if(!options.includes(v))return null
   visual[k]=v
  }

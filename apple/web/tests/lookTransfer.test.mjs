@@ -4,9 +4,9 @@ import { encodeLook,decodeLook } from "../../../src/experience/lookCode.ts"
 import { initialVisual } from "../../../src/experience/preferences.ts"
 
 test("appearance shares an allowlisted subset, never source, title, photos or credentials",()=>{
- const look={background:"WarpBloom",colors:["#fAfafa","#000000"],visual:{...initialVisual,density:"roomy",weight:"heavy"}}
+ const look={background:"Galaxy",colors:["#fAfafa","#000000"],visual:{...initialVisual,density:"roomy",leading:"loose"}}
  const text=encodeLook({...look,name:"Private",url:"https://example.invalid",content:"secret",visual:{...look.visual,account:"Secret"}})
- assert.equal(text,"Lg1~WarpBloom~fAfafa-000000~weight=heavy~density=roomy")
+ assert.equal(text,"Lg1~Galaxy~fAfafa-000000~leading=loose~density=roomy")
  assert.deepEqual(decodeLook(text),look)
  assert.equal(encodeLook({...look,background:"photo"}),"")
 })
@@ -16,4 +16,10 @@ test("unknown versions, unlisted properties, duplicates, excessive input and CSS
    "Lg1~solid~rgb(1,2,3)","a".repeat(1600),"Lg1~photo~000000","Lg1~solid~000000~weight=normal=x"]){
    assert.equal(decodeLook(value),null)
  }
+})
+
+test("old appearance codes keep user colors and migrate retired properties",()=>{
+ assert.deepEqual(decodeLook("Lg1~WarpBloom~124578~sceneSpeed=fast~numerals=system~glyph=wire"),
+  {background:"solid",colors:["#124578"],visual:{...initialVisual,glyph:"wire"}})
+ assert.equal(decodeLook("Lg1~WarpBloom~124578~sceneSpeed=malformed"),null)
 })

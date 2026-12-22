@@ -1,8 +1,6 @@
-import { Reading } from "../experience/Reading";
 import { HaloPanel } from "../experience/Halo";
 import { ColorLibrary } from "../experience/ColorLibrary";
 import { GlyphPanel } from "../experience/GlyphPanel";
-import { ScenePanel } from "../experience/ScenePanel";
 import { useHours } from "../experience/useDaylight";
 import { Looks } from "../experience/Looks";
 import { PerformancePanel } from "../experience/PerformancePanel";
@@ -63,11 +61,9 @@ export function ThemePanel({ back }: { back: () => void }) {
       <MotionPanel t={t}/>
       <PerformancePanel t={t} graphics={graphics} automatic={prefs.graphicsAcceleration==="auto"}/>
       <Looks t={t} value={prefs.background} colors={prefs.colors} apply={look=>{select(0);update({background:look.background,colors:look.colors})}}/>
-      <ScenePanel t={t} value={prefs.background} choose={choose} colors={prefs.colors} dark={dark} animate={prefs.motion && graphics!=="static" && !reduceMotion}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={prefs.colors} apply={colors=>{select(0);update({colors})}}/>
       <HaloPanel t={t}/>
-      <Reading t={t}/>
       <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
       <FontEditor open={editor === "font"} setOpen={open => setEditor(open ? "font" : null)} />
       <Card className="theme-transparency">

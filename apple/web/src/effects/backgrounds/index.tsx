@@ -1,6 +1,4 @@
 import { GalleryTools,useGallery } from "../../../../../src/experience/GalleryTools"
-import { OriginalScene } from "../../../../../src/experience/OriginalScene"
-import { isOriginal } from "../../../../../src/experience/sceneTypes"
 import { Check, Search } from "lucide-react"
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
@@ -33,12 +31,11 @@ export const AnimatedBackground = memo(function AnimatedBackground({ value, dark
   dark: boolean
   colors: string[]
 }) {
-  const {graphics}=useVisualEffects()
   const name = selectedBackground(value)
   if (name === "solid") return null
   return (
     <div className="apple-wallpaper" data-wallpaper-effect={name} aria-hidden="true">
-      {isOriginal(name)?<OriginalScene name={name} colors={colors} dark={dark} balanced={graphics==="balanced"} animated={graphics!=="static"}/>:<WallpaperScene key={name} name={name} dark={dark} colors={colors} />}
+      {<WallpaperScene key={name} name={name} dark={dark} colors={colors} />}
     </div>
   )
 })
@@ -77,7 +74,6 @@ export function BackgroundPicker({ value, dark, colors, onChange, disabled }: {
   const name = selectedBackground(value)
 
   function thumbnail(item: BackgroundID, order: number) {
-    if (isOriginal(item)) return <OriginalScene name={item} colors={colors} dark={dark} small animated={graphics!=="static"&&(order===-1||preview===item)}/>
     if (item === "solid") return <span className="wallpaper-solid" />
     if (graphics === "static") return <StillScene name={item} dark={dark} />
     return <WallpaperThumbnail key={item} name={item} theme={theme} renderer={renderer} queue={queue} order={order}

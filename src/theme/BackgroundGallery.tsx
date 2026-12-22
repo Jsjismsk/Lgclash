@@ -1,7 +1,5 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GalleryTools,useGallery } from "../experience/GalleryTools";
-import { OriginalScene } from "../experience/OriginalScene";
-import { isOriginal } from "../experience/sceneTypes";
 import { Check, ImagePlus } from "lucide-react";
 import LatticeLoader from "@/components/LatticeLoader";
 import { Badge } from "@/components/ui/badge";
@@ -237,7 +235,7 @@ export const BackgroundGallery = memo(function BackgroundGallery({
           hidden={book.order(name)<0} style={{order:book.order(name)}} data-bookmarked={book.memory.saved.includes(name)}
           aria-pressed={name === selected} disabled={name === "photo" && pending}
           aria-label={label} onClick={() => onChoose(name)}>
-          {isOriginal(name)? <div className="wallpaper-art"><OriginalScene name={name} colors={colors} dark={dark} small animated={animate&&graphics!=="static"}/></div> : name === "photo"
+          {name === "photo"
             ? photo ? <div className="wallpaper-art"><img src={photo} alt="" /></div> : <ImagePlus size={22} aria-hidden />
             : name !== "solid" && (graphics === "static"
               ? <div className="wallpaper-art" aria-hidden data-glass-skip=""><Still name={name} colors={colors} dark={dark} /></div>

@@ -42,7 +42,7 @@ function Transfer({items,current,save,t,busy,apply}:Props){
  const changes=current&&look?Object.entries(current.visual).filter(([k,v])=>look.visual[k as keyof Look["visual"]]!==v).length:0
  return <div className="look-transfer-grid">
   <Options label={t("外观码操作","Look code")} value={page} change={v=>{go(v);say("")}} items={[["export",t("导出","Export")],["import",t("导入","Import")]] as const}/>
-  <FieldDescription>{t("外观码仅含内置背景、色板、图标、阅读和场景选项。没有方案名称、照片、订阅或代理凭据。","Only built-in backgrounds, palette, icons, reading and scene options are included. No look name, photos, subscriptions or credentials.")}</FieldDescription>
+  <FieldDescription>{t("外观码仅含内置背景、色板、图标、排版和布局。没有方案名称、照片、订阅或代理凭据。","Only built-in backgrounds, palette, icons, text and layout options are included. No look name, photos, subscriptions or credentials.")}</FieldDescription>
   {page==="export"?<>
     {!!items.length&&<Pick label={t("导出对象","Export source")} value={saved?"n"+saved.name:"-"} options={options} set={s=>{pick(s.slice(1));say("")}}/>}
     {look?<Field>
@@ -63,7 +63,7 @@ function Transfer({items,current,save,t,busy,apply}:Props){
    <div>{look.colors.map((color,i)=><i key={i} style={{background:color}} title={color}/>)}</div>
    <strong>{look.background==="solid"?t("纯色","Solid"):t(backgroundLabels[look.background],look.background)}</strong>
    <small>{t(look.colors.length+" 色",look.colors.length+" colors")}{current&&" · "+(equal?t("与当前一致","Identical"):
-     t(changes+" 项图标、阅读或场景设置有变化",changes+" icon, reading or scene settings differ"))}</small>
+     t(changes+" 项图标、排版或布局设置有变化",changes+" icon, text or layout settings differ"))}</small>
    <code>{look.colors.join("  ")}</code>
   </div>}
   {page==="import"&&look&&<>

@@ -1,8 +1,6 @@
-import { Reading } from "../../../../src/experience/Reading"
 import { HaloPanel } from "../../../../src/experience/Halo"
 import { ColorLibrary } from "../../../../src/experience/ColorLibrary"
 import { GlyphPanel } from "../../../../src/experience/GlyphPanel"
-import { ScenePanel } from "../../../../src/experience/ScenePanel"
 import { Looks } from "../../../../src/experience/Looks"
 import { PerformancePanel } from "../../../../src/experience/PerformancePanel"
 import { MotionPanel } from "../../../../src/experience/Studio"
@@ -53,11 +51,9 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
       <MotionPanel t={t}/>
       <PerformancePanel t={t} graphics={graphics} automatic={preferences.graphicsAcceleration==="auto"}/>
       <Looks t={t} value={preferences.background} colors={preferences.colors} busy={busy} apply={async look=>{await onChange({background:look.background,colors:look.colors})}}/>
-      <ScenePanel t={t} value={preferences.background} choose={background=>void commit({background})} colors={preferences.colors} dark={dark} animate={graphics!=="static"} disabled={busy}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={preferences.colors} busy={busy} apply={colors=>void commit({colors})}/>
       <HaloPanel t={t}/>
-      <Reading t={t}/>
       <Card className="appearance-card glass-settings">
         <CardHeader>
           <CardTitle className="appearance-title"><SlidersHorizontal /> {t("玻璃材质", "Glass material")}</CardTitle>

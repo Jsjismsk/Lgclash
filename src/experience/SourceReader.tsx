@@ -1,3 +1,4 @@
+import { saveVisual, useVisual } from "./preferencesReact"
 import { useDeferredValue,useMemo,useState } from "react"
 import { ChevronDown,ChevronUp,FileSearch,Eye,EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -19,6 +20,7 @@ export function SourceReader({t,...props}:Props) {
 }
 
 function Reader({t,source,effective}:Props){
+ const {wrap,leading}=useVisual()
  const [tab,go]=useState<"source"|"merged"|"diff">("source")
  const original=useMemo(()=>documentMap(source),[source])
  const merged=useMemo(()=>effective && effective!==source ? documentMap(effective) : original,[effective,source,original])
@@ -35,6 +37,9 @@ function Reader({t,source,effective}:Props){
  function find(text:string){focus(0);set(text);reveal(false)}
  const shifts:Record<string,string>={added:t("新增","New"),removed:t("移除","Removed"),changed:t("文本变化","Changed"),same:t("相同","Unchanged")}
  return <>
+   <StudioSwitch label={t("配置原文自动换行","Wrap source lines")} value={wrap==="yes"} change={v=>saveVisual({wrap:v?"yes":"no"})}/>
+   <Options label={t("原文行距","Line spacing")} value={leading} change={value=>saveVisual({leading:value})}
+     items={[["dense",t("紧凑行距","Tight")],["normal",t("标准行距","Normal")],["loose",t("宽松行距","Open")]] as const}/>
    {original!==merged&&<Options label={t("检查范围","Inspection scope")} value={tab}
       items={[["source",t("原文","Source")],["merged",t("合并后","Merged")],["diff",t("比较","Compare")]] as const}
       change={value=>{go(value);find("")}}/>}

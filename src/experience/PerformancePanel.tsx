@@ -5,7 +5,6 @@ import { FieldDescription } from "@/components/ui/field"
 import { Panel,Options,type Translate } from "./Studio"
 import { budgetHit,thresholds } from "./frameStats"
 import { startSample,stopSample,clearSamples,currentFrameSession,followFrameSession } from "./frameSession"
-import { useVisual,saveVisual } from "./preferencesReact"
 import "./performance-panel.css"
 
 export function PerformancePanel({t,graphics,automatic}:{t:Translate;graphics:string;automatic:boolean}){
@@ -13,7 +12,6 @@ export function PerformancePanel({t,graphics,automatic}:{t:Translate;graphics:st
  const [length,duration]=useState<"5"|"12">("5")
  const [target,set]=useState<"60"|"90"|"120">("60")
  const [stamp,select]=useState(0)
- const {sceneDetail}=useVisual()
  const result=records.find(r=>r.stamp===stamp)??records[0]
  const stats=result?[t("中位帧时","Median"),"P95",t("最长","Longest")].map((label,i)=>[label,[result.median,result.p95,result.worst][i].toFixed(1)+" ms"]):[]
  const mode=graphics==="static"?t("静态","Static"):graphics==="balanced"?t("均衡","Balanced"):t("完整","Full")
@@ -50,8 +48,7 @@ export function PerformancePanel({t,graphics,automatic}:{t:Translate;graphics:st
    {automatic&&<Button size="sm" type="button" variant="outline" disabled={!!seconds} onClick={()=>window.dispatchEvent(new Event("lg:retry-performance"))}><RotateCw/>{t("重新评估负载","Recheck load")}</Button>}
   </div>
   {result&&result.p95>20&&<FieldDescription>
-   {t("慢帧较多时，可以先降低动态场景细节，再运行相同操作对照。设备节能或后台限制也会改变结果。","Try lighter scene detail and repeat the same actions. Power saving can affect results.")}
-   {sceneDetail!=="light"&&<Button type="button" variant="outline" size="sm" disabled={!!seconds} onClick={()=>saveVisual({sceneDetail:"light"})}>{t("降低场景细节","Use light detail")}</Button>}
+   {t("慢帧较多时，可换成纯色背景后重复相同操作对照。设备节能或后台限制也会改变结果。","Try a solid background and repeat the same actions. Power saving can affect results.")}
   </FieldDescription>}
  </Panel>
 }

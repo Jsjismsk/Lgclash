@@ -1,4 +1,3 @@
-import { isOriginal } from "./sceneTypes.ts"
 import { backgroundLabels } from "../theme/backgroundCatalog.ts"
 
 export type ShowMode="all"|"saved"|"recent"
@@ -29,6 +28,6 @@ export function findPapers<T extends string>(all:T[],state:GalleryMemory,mode:Sh
   return source.filter(id=>{
     if(!text)return true
     const label=id==="photo"?"相册照片图片photo":id==="solid"?"纯色solid":backgroundLabels[id as keyof typeof backgroundLabels]
-    return (label+" "+id+(isOriginal(id)?" 动态场景原创lgclash":"")).toLowerCase().replace(/[\s_-]/g,"").includes(text)
+    return (label+" "+id).toLowerCase().replace(/[\s_-]/g,"").includes(text)
   })
 }

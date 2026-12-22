@@ -1,3 +1,4 @@
+import { migrateBackground } from "../../../src/theme/backgroundCatalog"
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
 import appPackage from "../../../package.json"
 import { profileValues } from "@/subscription"
@@ -294,6 +295,7 @@ export const runtime = {
 
     // Leave retired dashboard choices and uploaded images out of future saves.
     const preferences: Preferences & { dashboardArt?: unknown; artImages?: unknown; visualEffects?: unknown } = { ...saved.preferences }
+    preferences.background=migrateBackground(preferences.background)
     delete preferences.dashboardArt
     delete preferences.artImages
     delete preferences.visualEffects

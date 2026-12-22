@@ -1,25 +1,13 @@
 // Only registered, enumerated preferences cross the backup boundary.
 // A restore cannot introduce arbitrary storage keys, markup or CSS.
 export const schema={
-  numerals:["mono","system","serif","match"],
-  weight:["normal","strong","heavy"],
   leading:["normal","loose","dense"],
-  readingScale:["100","110","120","135"],
   wrap:["yes","no"],
   glyph:["duo","wire","lens"],
   stroke:["regular","fine","bold"],
   navMotion:["lift","tilt","off"],
   emphasis:["plain","line","light"],
   density:["normal","compact","roomy"],
-  depth:["normal","close","far"],
-  turn:["right","left"],
-  lightAxis:["forward","vertical","diagonal","reverse"],
-  lightContrast:["standard","soft","high"],
-  sceneSpeed:["normal","slow","fast"],
-  sceneDetail:["normal","light","rich"],
-  sceneTouch:["yes","no"],
-  sceneAim:["tap","follow"],
-  zeros:["normal","slash"],
 } as const
 export type VisualSettings={ [K in keyof typeof schema]:typeof schema[K][number] }
 export const appearanceKey="lg.visual.preferences"

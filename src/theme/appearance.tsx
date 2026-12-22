@@ -1,3 +1,4 @@
+import { migrateBackground } from "./backgroundCatalog";
 import {useDaylight} from "../experience/useDaylight";
 import { useFrameBudget } from "../experience/useFrameBudget";
 import { t } from "@/locale";
@@ -38,6 +39,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 function readSettings(): Preference {
   try {
     const saved = JSON.parse(localStorage.getItem("appearance") ?? "{}");
+    saved.background=migrateBackground(saved.background);
     return {
       font: isTypeface(saved.font) ? saved.font : defaults.font,
       fontScale: isFontScale(saved.fontScale) ? saved.fontScale : defaults.fontScale,

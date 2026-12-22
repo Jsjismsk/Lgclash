@@ -1,34 +1,15 @@
 :root {
   --digits-mono:"Chivo Mono","Chivo Mono Variable",ui-monospace,monospace;
-  --digits-serif:Georgia,"Times New Roman",serif;
-  --digits-system:-apple-system,BlinkMacSystemFont,Roboto,sans-serif;
-  --digits-face:var(--digits-mono);
-  --digits-weight:480;
-  --digits-style:tabular-nums;
-  --copy-size:1;
+  --digits-face:var(--app-font,var(--font-sans,inherit));
   --copy-leading:1.58;
 }
-:root[data-numerals=serif]{--digits-face:var(--digits-serif)}
-:root[data-numerals=system]{--digits-face:var(--digits-system)}
-:root[data-numerals=match]{--digits-face:var(--app-font,var(--font-sans,var(--digits-system)))}
-:root[data-weight=strong]{--digits-weight:600}
-:root[data-weight=heavy]{--digits-weight:730}
-:root[data-zeros=slash]{--digits-style:tabular-nums slashed-zero}
 :root[data-leading=loose]{--copy-leading:1.92}
 :root[data-leading=dense]{--copy-leading:1.32}
-:root[data-reading-scale="110"]{--copy-size:1.1}
-:root[data-reading-scale="120"]{--copy-size:1.2}
-:root[data-reading-scale="135"]{--copy-size:1.35}
-:root[data-numerals] :is(.type-proof b,.type-proof>span,.timer,.speed strong,.metric-value,.dashboard-clock,.quality-score strong,.timeline-totals strong,.desk-summary strong,.limit-status strong){
-  font-family:var(--digits-face);font-variant-numeric:var(--digits-style);font-weight:var(--digits-weight)
+:is(.timer,.speed strong,.metric-value,.dashboard-clock,.quality-score strong,.timeline-totals strong,.desk-summary strong,.limit-status strong){
+  font-family:var(--digits-face);font-variant-numeric:tabular-nums
 }
-:root[data-leading] :is(pre.source-code,textarea.profile-workbench-yaml,.rule-full code,.type-proof pre,.type-proof p,.context-note p,.limit-dialog [data-slot=dialog-description]) {
-  font-size:calc(.86rem * var(--copy-size) * var(--font-scale,1));line-height:var(--copy-leading)
+:root[data-leading] :is(pre.source-code,textarea.profile-workbench-yaml,.rule-full code,.reader-lines code) {
+  font-size:calc(.86rem * var(--font-scale,1));line-height:var(--copy-leading)
 }
-:root[data-wrap=yes] :is(pre.source-code,textarea.profile-workbench-yaml,.type-proof pre){white-space:pre-wrap;overflow-wrap:anywhere}
-:root[data-wrap=no] :is(pre.source-code,textarea.profile-workbench-yaml,.type-proof pre){white-space:pre;overflow-x:auto;overflow-wrap:normal}
-.type-proof {display:grid;gap:7px;border-radius:18px;background:var(--studio-wash);align-content:center;padding:16px;text-align:left;grid-template-columns:minmax(0,1fr)}
-.type-proof b {font-size:clamp(1.6rem,9cqw,2.65rem);color:var(--studio-tone);line-height:1.2}
-.type-proof>span {font-size:1.13rem;color:var(--studio-first)}
-.type-proof pre,.type-proof p {max-width:100%;text-align:start;margin:0}
-.type-proof small {color:var(--studio-muted);font-size:.77rem}
+:root[data-wrap=yes] :is(pre.source-code,textarea.profile-workbench-yaml,.reader-lines code){white-space:pre-wrap;overflow-wrap:anywhere}
+:root[data-wrap=no] :is(pre.source-code,textarea.profile-workbench-yaml,.reader-lines code){white-space:pre;overflow-x:auto;overflow-wrap:normal}

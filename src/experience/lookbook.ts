@@ -1,7 +1,7 @@
 import {decodeVisual,type VisualSettings} from "./preferences.ts"
 import {eligibleWallpaper} from "./galleryState.ts"
 import {isHex} from "../theme/palette.ts"
-import type {Effect} from "../theme/backgroundCatalog.ts"
+import {migrateBackground,type Effect} from "../theme/backgroundCatalog.ts"
 
 export type Look={colors:string[];background:Effect|"solid";visual:VisualSettings}
 export type NamedLook=Look & { name:string }
@@ -28,8 +28,9 @@ export function scheduledMode(p:Schedule,date:Date):"dark"|"light"|undefined{
 export function parseLook(value:unknown):Look|null{
  if(!value||typeof value!=="object")return null
  const p=value as Look
- if(typeof p.background!=="string"||!eligibleWallpaper(p.background)||!Array.isArray(p.colors)||p.colors.length<1||p.colors.length>7||!p.colors.every(isHex))return null
- return {background:p.background,colors:p.colors.slice(),visual:decodeVisual(p.visual)}
+ const background=migrateBackground(p.background)
+ if(typeof background!=="string"||!eligibleWallpaper(background)||!Array.isArray(p.colors)||p.colors.length<1||p.colors.length>7||!p.colors.every(isHex))return null
+ return {background,colors:p.colors.slice(),visual:decodeVisual(p.visual)}
 }
 export function readLooks(raw:string|null):NamedLook[]{
  try{

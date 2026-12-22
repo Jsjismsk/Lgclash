@@ -1,3 +1,4 @@
+import { migrateBackground } from "./theme/backgroundCatalog";
 import {hours,shelf,readHours,readLooks} from "./experience/lookbook";
 import { decodeGallery,galleryKey } from "./experience/galleryState";
 import { colorShelves } from "./experience/colorBook";
@@ -38,7 +39,8 @@ export function parsePreferences(json: string) {
   const prefs = JSON.parse(json);
   const { appearance, traffic, interval, language, motion, tapToConnect = "off" } = prefs;
   // Backups from before 0.1.21 lack typography fields.
-  const { mode, colors, background, intensity, font = "system", fontScale = scale.initial } = appearance;
+  const background=migrateBackground(appearance.background);
+  const { mode, colors, intensity, font = "system", fontScale = scale.initial } = appearance;
   const { glassTransparency = defaultGlassTransparency } = appearance;
   const graphicsAcceleration = normalizeGraphicsAcceleration(appearance.graphicsAcceleration);
   const toggle = (value: unknown) => value === "on" || value === "off";

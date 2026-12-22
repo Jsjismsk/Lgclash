@@ -52,7 +52,7 @@ export function Looks({t,colors,value,apply,busy=false}:{
      </div>
      {renaming&&<Button type="button" variant="ghost" onClick={()=>{type("");rename("")}}>{t("取消重命名","Cancel rename")}</Button>}
      <FieldDescription>{duplicate?t("该名称已使用。","Name already in use."):!current?t("请先选择内置背景。相册图片不会加入方案。","Choose a built-in wallpaper. Photos stay outside looks."):
-       t("最多八组，保存内置背景、色板、数字排版和图标选项。","Save up to eight sets of built-in wallpapers, colors, numeric settings and icons.")}</FieldDescription>
+       t("最多八组，保存内置背景、色板、图标和菜单布局。","Save up to eight sets of built-in wallpapers, colors, icons and menu layouts.")}</FieldDescription>
    </Field>
    <LookTransfer t={t} current={current} busy={busy} items={items} save={item=>store([item,...items])} apply={restore}/>
    {items.map(item=><div className="look-row" key={item.name}>

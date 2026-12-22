@@ -1,8 +1,5 @@
-import { originals } from "../experience/sceneTypes.ts"
-
 // The React Bits gallery follows the order of these labels.
 export const backgroundLabels = {
-  ...originals,
   DotGrid: "点阵",
   Aurora: "极光",
   Silk: "丝绸",
@@ -75,3 +72,11 @@ export const backgroundLabels = {
 export type Effect = keyof typeof backgroundLabels;
 export type Background = Effect | "solid" | "photo";
 export const effects = Object.keys(backgroundLabels) as Effect[];
+
+// Read-only migration for saved profiles, appearance codes and backups from
+// v0.2–0.6. Unknown wallpaper IDs must still fail validation.
+const retired = new Set(["FluxField","PrismRose","MeteorRain","CrystalShell","ArcKnot","GlassRidge",
+  "PrismTide","SolarLens","VeilArc","OrbitDrift","WarpBloom","StarWeave"])
+export function migrateBackground<T>(id:T):T|"solid" {
+  return typeof id==="string"&&retired.has(id)?"solid":id
+}

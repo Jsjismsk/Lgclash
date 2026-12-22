@@ -1,3 +1,4 @@
+import "./reading.css"
 import {useLayoutEffect,useSyncExternalStore} from "react"
 import { appearanceKey,decodeVisual,readVisual,type VisualSettings } from "./preferences"
 
