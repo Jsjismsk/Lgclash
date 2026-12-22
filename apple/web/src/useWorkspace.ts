@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { effectiveContent, type ProfileOverrides } from "@/profileOverrides"
 import { sweepAction } from "@/effects/actionSweep"
 import { normalizeGraphicsAcceleration } from "@/effects/graphics"
+import { readRoles } from "../../../src/theme/palette"
 import { normalizeColors } from "@/effects/palette/theme"
 import { normalizeCursorEffect } from "@/effects/cursors/catalog"
 import { normalizeFont } from "@/fonts"
@@ -57,12 +58,13 @@ export function useWorkspace() {
       .then((stored) => {
         if (active && stored) {
           const preferences = { ...defaultPreferences, ...stored.preferences }
+          const colors = normalizeColors(preferences.colors)
           const glassTransparency = Number.isFinite(preferences.glassTransparency)
             ? Math.max(0, Math.min(100, Math.round(preferences.glassTransparency)))
             : defaultPreferences.glassTransparency
           setData({
             ...stored,
-            preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor), colors: normalizeColors(preferences.colors), tun: preferences.tun === true,
+            preferences: { ...preferences, glassTransparency, cursor: normalizeCursorEffect(preferences.cursor), colors, roles:readRoles(stored.preferences?.roles,colors), tun: preferences.tun === true,
               language: normalizeLanguage(preferences.language), font: normalizeFont(preferences.font),
               graphicsAcceleration: normalizeGraphicsAcceleration(preferences.graphicsAcceleration),
               automaticUpdates: preferences.automaticUpdates !== false },

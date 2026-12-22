@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react"
-import { isHex, paletteRoles, readableColor } from "../../../../../src/theme/palette"
+import { isHex, paletteRoles, readableColor, type RoleColors } from "../../../../../src/theme/palette"
 
 export { isHex, paletteRoles, readableColor }
 
@@ -28,15 +28,15 @@ function hue(hex: string): number {
   return (sector * 60 + 360) % 360
 }
 
-export function usePaletteStyles(colors: string[], dark: boolean) {
+export function usePaletteStyles(colors: string[], roles:RoleColors, dark: boolean) {
   useLayoutEffect(() => {
-    const [primary, secondary, warm, light, cool, blue, deep] = paletteRoles(colors)
+    const [primary, secondary, warm, light, cool, blue, deep] = paletteRoles(colors,roles)
     const foreground = dark ? "#faf6ff" : "#140e20"
     const paper = dark ? "#15121b" : "#fbf9fd"
     const pigment = dark ? blendColor(secondary, "#19141f", 0.78) : blendColor(light, "#ffffff", 0.76)
-    const success = readableColor(blendColor("#279a73", cool, 0.32), dark)
-    const warning = readableColor(blendColor("#e39225", warm, 0.46), dark)
-    const error = readableColor(blendColor("#e34359", warm, 0.27), dark)
+    const success = readableColor("#279a73", dark)
+    const warning = readableColor("#e39225", dark)
+    const error = readableColor("#e34359", dark)
     const info = readableColor(blendColor(primary, blue, 0.44), dark)
     const ink = readableColor(primary, dark)
     const palePrimary = blendColor(primary, dark ? "#f1e8ff" : "#ffffff", 0.63)
@@ -53,8 +53,12 @@ export function usePaletteStyles(colors: string[], dark: boolean) {
       "--glass-bright": blendColor(light, "#ffffff", 0.72),
       "--glass-primary-pigment": palePrimary,
       "--glass-primary-foreground": blendColor(deep, "#160e20", 0.78),
-      "--glass-aura": blendColor(light, deep, dark ? 0.75 : 0.35),
-      "--glass-tint": pigment,
+      "--glass-aura": blendColor(cool, deep, dark ? 0.75 : 0.35),
+      "--glass-tint": blendColor(pigment, cool, .12),
+      "--glass-cool": cool,
+      "--glass-light": light,
+      "--app-secondary": readableColor(secondary,dark),
+      "--color-deep":readableColor(deep,dark),
       "--download": readableColor(blue, dark),
       "--upload": readableColor(warm, dark),
       "--success": success,
@@ -69,5 +73,5 @@ export function usePaletteStyles(colors: string[], dark: boolean) {
     const root = document.documentElement
     for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value)
     return () => { for (const name of Object.keys(variables)) root.style.removeProperty(name) }
-  }, [colors, dark])
+  }, [colors, roles, dark])
 }

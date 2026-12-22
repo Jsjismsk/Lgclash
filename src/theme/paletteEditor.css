@@ -30,7 +30,7 @@
   -webkit-touch-callout: none;
 }
 
-.color-swatch > span, .picker-sample {
+.color-swatch > span {
   display: block;
   border-radius: 50%;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 14%, transparent);
@@ -69,71 +69,3 @@
 .palette-editor .theme-heading { flex-wrap: wrap; gap: 4px; }
 .palette-editor .theme-heading button { padding-inline: 10px; }
 .orb-preview { position:relative; aspect-ratio:1; min-width:0; overflow:clip; contain:layout paint; }
-.picker-sample { width: 21px; height: 21px; }
-
-/* The keyboard can leave less than a full card on either side of the
-   trigger. Shift only the part that would fall outside the visible area. */
-.settings-popup.palette-popup {
-  --available: var(--radix-popover-content-available-height, 100dvh);
-  display: grid;
-  gap: 12px;
-  width: min(320px, 100vw - 24px);
-  border-radius: 18px;
-  max-height: calc(100dvh - 24px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.palette-popup[data-side="bottom"] {
-  translate: 0 min(0px, var(--available) - 100%);
-}
-.palette-popup[data-side="top"] {
-  translate: 0 max(0px, 100% - var(--available));
-}
-/* The Android keyboard can push the anchor completely offscreen. Keep the
-   open popover centered in the space above the keyboard in that case. */
-@media (max-height: 440px) {
-  [data-radix-popper-content-wrapper]:has(> .palette-popup) {
-    inset: 0 !important;
-    margin: auto;
-    width: max-content;
-    height: max-content;
-    transform: none !important;
-  }
-  .palette-popup[data-side] { translate: none; }
-}
-@media (max-height: 350px) {
-  .settings-popup.palette-popup { gap: 7px; padding-block: 10px; }
-}
-.palette-popup [data-slot="input-group-control"] { text-transform: uppercase; user-select: text; }
-
-.picker-plane {
-  height: clamp(74px, 19dvh, 160px);
-  margin: 3px 4px;
-  border-radius: 14px;
-  background: var(--color-area-background);
-  box-shadow: inset 0 0 0 1px #0001;
-  cursor: crosshair;
-  user-select: none;
-}
-.picker-point {
-  transform: translate(-50%, -50%);
-  background-color: var(--color-picker-color);
-  width: 21px;
-  height: 21px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1px #0002, 0 2px 5px #0005, inset 0 0 0 1px #0002;
-  border: 3px solid white;
-}
-.picker-hue {
-  margin-inline: 8px;
-  height: 32px;
-  cursor: pointer;
-}
-.picker-hue::before {
-  content: "";
-  position: absolute;
-  inset: 8px -3px;
-  border-radius: 999px;
-  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
-}
-.picker-hue .picker-point { top: 50%; }

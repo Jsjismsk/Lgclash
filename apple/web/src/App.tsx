@@ -107,7 +107,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
     : status.running && status.platform === "macos" && !status.tun && !status.systemProxy ? t("仅本地", "Local")
     : status.running ? t("在线", "Online") : t("离线", "Offline")
   const feedbackStatus = status.error ? "failed" : pending === "start" || pending === "stop" ? "running" : status.running ? "done" : "pending"
-  usePaletteStyles(preferences.colors, dark)
+  usePaletteStyles(preferences.colors, preferences.roles, dark)
   useAppFont(preferences.font)
 
   useEffect(() => {
@@ -329,7 +329,7 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
           </button>
         </nav>
       </div>
-      <CursorLayer effect={preferences.cursor} dark={dark} colors={preferences.colors} />
+      <CursorLayer effect={preferences.cursor} dark={dark} colors={preferences.colors} roles={preferences.roles} />
       <AppToaster />
     </div>
     </VisualEffectsProvider>

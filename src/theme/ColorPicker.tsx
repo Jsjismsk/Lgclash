@@ -5,14 +5,18 @@ import {
 } from "@ui-sdk/react/color-picker";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError } from "@/components/ui/field";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
-import { t } from "@/locale";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "../components/ui/input-group";
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from "../components/ui/popover";
+import type { Translate } from "../routing/model";
+import "./palettePicker.css";
 import { isHex } from "./palette";
 
 export type PickerState = { open: boolean; setOpen: (open: boolean) => void };
 
-export function ColorPicker({ color, label, apply, open, setOpen }: PickerState & {
+export function ColorPicker({ t, color, label, apply, open, setOpen, disabled = false, accessibleName }: PickerState & {
+  t: Translate;
+  disabled?: boolean;
+  accessibleName?:string;
   color: string;
   label: string;
   apply: (hex: string) => void;
@@ -29,7 +33,7 @@ export function ColorPicker({ color, label, apply, open, setOpen }: PickerState 
     if (isHex(hex)) setPreview(hex.toLowerCase());
   }
   function commit() {
-    if (!valid) return;
+    if (!valid || disabled) return;
     if (preview !== color) apply(preview);
     setOpen(false);
   }
@@ -40,14 +44,14 @@ export function ColorPicker({ color, label, apply, open, setOpen }: PickerState 
       setOpen(next);
     }}>
       <PopoverTrigger asChild>
-        <Button variant="outline" className="w-full" aria-label={t("自定义主题色", "Custom color")}
+        <Button type="button" disabled={disabled} variant="outline" className="w-full" aria-label={accessibleName??t("自定义主题色", "Custom color")}
           aria-description={label + " " + color}>
           <span className="picker-sample" style={{ backgroundColor: color }} />
           <span>{color.toUpperCase()}</span>
           <Pipette data-icon="inline-end" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="settings-popup palette-popup" align="end" sideOffset={6}
+      {open&&<PopoverContent className="settings-popup palette-popup" align="end" sideOffset={6}
         collisionPadding={12} aria-labelledby={title}>
         <PopoverHeader className="flex-row items-center justify-between">
           <PopoverTitle id={title}>{t(`编辑${label}`, `Edit ${label}`)}</PopoverTitle>
@@ -83,11 +87,11 @@ export function ColorPicker({ color, label, apply, open, setOpen }: PickerState 
           </InputGroup>
           {!valid && <FieldError id={error}>{t("需 6 位十六进制", "6 hex digits")}</FieldError>}
         </Field>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 palette-picker-actions">
           <Button variant="outline" onClick={() => setOpen(false)}>{t("取消", "Cancel")}</Button>
-          <Button disabled={!valid} onClick={commit}>{t("应用", "Apply")}</Button>
+          <Button disabled={!valid||disabled} onClick={commit}>{t("应用", "Apply")}</Button>
         </div>
-      </PopoverContent>
+      </PopoverContent>}
     </Popover>
   );
 }

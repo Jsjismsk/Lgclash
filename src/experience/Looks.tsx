@@ -3,6 +3,7 @@ import { BookmarkPlus, Camera, Check, Moon, PenLine, Sun, Trash2, Undo2 } from "
 import { Button } from "@/components/ui/button"
 import { Field,FieldLabel,FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import type { RoleColors } from "../theme/palette"
 import { backgroundLabels } from "../theme/backgroundCatalog"
 import { LookTransfer } from "./LookTransfer"
 import { Panel,StudioSwitch,type Translate } from "./Studio"
@@ -11,8 +12,8 @@ import { saveVisual,useVisual } from "./preferencesReact"
 import { useHours,changeHours } from "./useDaylight"
 import "./looks.css"
 
-export function Looks({t,colors,value,apply,busy=false}:{
- t:Translate;colors:string[];value:string;busy?:boolean;apply:(look:Look)=>void|Promise<void>
+export function Looks({t,colors,roles,value,apply,busy=false}:{
+ t:Translate;colors:string[];roles:RoleColors;value:string;busy?:boolean;apply:(look:Look)=>void|Promise<void>
 }) {
  const [items,show]=useState(()=>readLooks(localStorage.getItem(shelf)))
  const visual=useVisual()
@@ -24,7 +25,7 @@ export function Looks({t,colors,value,apply,busy=false}:{
  const [undo,remember]=useState<Look>()
  const [error,fail]=useState(false)
  const [invalid,setInvalid]=useState(false)
- const current=parseLook({background:value,colors,visual})
+ const current=parseLook({background:value,colors,roles,visual})
  const name=input.trim()
  const duplicate=items.some(v=>v.name===name&&v.name!==renaming)
  function store(next:NamedLook[]){

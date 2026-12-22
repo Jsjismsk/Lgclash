@@ -1,0 +1,25 @@
+.role-editor {
+  container-type:inline-size;min-width:0;max-width:100%;display:grid;gap:8px;
+  background:var(--studio-frost);border:1px solid var(--studio-frame);
+  padding:14px 16px 7px;border-radius:22px;color:var(--studio-ink)
+}
+.role-editor header {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.role-editor h2 {font-size:1rem;font-weight:600;line-height:1.3}
+.role-editor p,.role-editor small {color:var(--studio-muted);font-size:.79rem;line-height:1.5;overflow-wrap:anywhere}
+.role-editor header svg {width:14px;height:14px}
+.role-grid {display:grid;grid-template-columns:minmax(0,1fr);column-gap:24px}
+.role-grid>[data-role-color] {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
+  column-gap:10px;padding:12px 0;border-top:1px solid var(--studio-frame)
+}
+.role-grid strong,.role-grid small {display:block}
+.role-grid strong {font-size:.9rem;font-weight:560}
+.role-grid [data-slot=button]{min-height:39px;gap:6px;padding-inline:10px;
+  font-family:var(--digits-mono);font-size:.78rem;border-radius:15px;background:var(--studio-wash);border-color:var(--studio-frame)}
+.role-grid [data-slot=button] svg{width:14px;height:14px}
+@container (min-width:660px){.role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:308px){.role-grid [data-slot=button] svg{display:none}.role-grid [data-slot=button]{padding-inline:7px}}
+@container (max-width:235px){.role-grid>[data-role-color]{grid-template-columns:1fr;gap:6px}}
+:root[data-mac-window] .palette-popup {background:var(--background);border:1px solid var(--border);color:var(--foreground);z-index:105;padding:16px;box-shadow:0 16px 42px #140e2021}
+:root[data-mac-window] .palette-popup [data-slot=input-group] {background:var(--glass-control);border-radius:12px}
+:root[data-mac-window] .palette-popup input {min-height:32px}

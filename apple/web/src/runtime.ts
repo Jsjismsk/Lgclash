@@ -1,3 +1,4 @@
+import { readRoles, type RoleColors } from "../../../src/theme/palette"
 import { migrateBackground } from "../../../src/theme/backgroundCatalog"
 import { isMap, isSeq, parseDocument, type Document, YAMLMap } from "yaml"
 import appPackage from "../../../package.json"
@@ -69,6 +70,7 @@ export interface Preferences {
   cursor: CursorEffect
   glassTransparency: number
   colors: string[]
+  roles: RoleColors
 }
 
 export interface AppData {
@@ -148,6 +150,7 @@ export const defaultPreferences: Preferences = {
   cursor: defaultCursorEffect,
   glassTransparency: 62,
   colors: defaultColors,
+  roles:readRoles(undefined,defaultColors),
 }
 
 const webDataKey = "lgclash.apple.data.v1"

@@ -38,7 +38,8 @@ export function ColorLibrary({t,colors,apply,busy=false}:{
         aria-pressed={p===preset} onClick={()=>use(p.colors)}>
         <Ribbon colors={p.colors}/><span>{t(p.zh,p.en)}</span>
       </Button>)}</div>
-    <div className="color-row"><strong>{t("当前配色","Current colors")}</strong>
+    <small className="design-note">{t("配色库只替换主色组，保留各用途的独立颜色。","Presets replace the primary palette only. Individual colors stay unchanged.")}</small>
+    <div className="color-row"><strong>{t("当前主色","Primary colors")}</strong>
       <Button type="button" size="sm" variant="outline" aria-pressed={starred}
         onClick={()=>writeShelf(starred?shelf.filter(x=>x.join(" ")!==selected):[colors,...shelf])}>
         <Bookmark data-icon="inline-start"/>{starred?t("已收藏","Saved"):t("收藏配色","Save colors")}</Button>

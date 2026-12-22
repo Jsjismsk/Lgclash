@@ -1,3 +1,5 @@
+import { RoleEditor } from "../experience/RoleEditor";
+import { defaultColors, readRoles, type ColorRole } from "./palette";
 import { HaloPanel } from "../experience/Halo";
 import { ColorLibrary } from "../experience/ColorLibrary";
 import { GlyphPanel } from "../experience/GlyphPanel";
@@ -33,7 +35,7 @@ const modes = [
 export function ThemePanel({ back }: { back: () => void }) {
   const { prefs, update, dark, reset, pending, error, photo, setWallpaper, reduceMotion, budget, graphics, accelerated, support } = useAppearance();
   const [index, select] = useState(0);
-  const [editor, setEditor] = useState<"font" | "color" | null>(null);
+  const [editor, setEditor] = useState<"font" | "color" | ColorRole | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const schedule=useHours();
   const selected = prefs.background;
@@ -60,11 +62,13 @@ export function ThemePanel({ back }: { back: () => void }) {
       {schedule.enabled && <p className="hint">{t("正在按日夜时间表切换，请在「外观方案与日夜」管理。","Scheduled appearance is enabled. Update it in Looks and daylight.")}</p>}
       <MotionPanel t={t}/>
       <PerformancePanel t={t} graphics={graphics} automatic={prefs.graphicsAcceleration==="auto"}/>
-      <Looks t={t} value={prefs.background} colors={prefs.colors} apply={look=>{select(0);update({background:look.background,colors:look.colors})}}/>
+      <Looks t={t} value={prefs.background} colors={prefs.colors} roles={prefs.roles} apply={look=>{select(0);update({background:look.background,colors:look.colors,roles:look.roles??readRoles(undefined,look.colors)})}}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={prefs.colors} apply={colors=>{select(0);update({colors})}}/>
       <HaloPanel t={t}/>
       <PaletteEditor index={index} select={select} open={editor === "color"} setOpen={open => setEditor(open ? "color" : null)} />
+      <RoleEditor t={t} defaults={defaultColors} value={prefs.roles} change={roles=>update({roles})}
+        active={editor&&editor!=="font"&&editor!=="color"?editor:undefined} choose={key=>setEditor(key??null)}/>
       <FontEditor open={editor === "font"} setOpen={open => setEditor(open ? "font" : null)} />
       <Card className="theme-transparency">
         <CardContent>

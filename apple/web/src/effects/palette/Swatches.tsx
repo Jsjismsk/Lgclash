@@ -91,7 +91,7 @@ export function Swatches({ colors, active, disabled, select, move }: {
           data-moving={preview?.from === position || undefined} title={swatch.toUpperCase()}
           aria-pressed={active === position}
           aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Alt+Home Alt+End"
-          aria-label={position === 0 ? t(`主色 ${swatch}`, `Primary color ${swatch}`) : t(`第 ${position + 1} 种颜色 ${swatch}`, `Color ${position + 1} ${swatch}`)}
+          aria-label={t(`主色 ${position + 1} ${swatch}`, `Primary ${position + 1} ${swatch}`)}
           style={{ "--swatch": swatch, "--swatch-shift": preview && `${preview.offsets[position]}px` } as React.CSSProperties}
           onPointerDown={(event) => begin(event, position)}
           onPointerMove={(event) => track(event)}

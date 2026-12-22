@@ -6,7 +6,7 @@ import {
   createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode,
 } from "react";
 import { android, request } from "@/proxy";
-import { defaultColors, paletteRoles, readColors, readableColor } from "./palette";
+import { defaultColors, paletteRoles, readColors, readableColor, readRoles, type RoleColors } from "./palette";
 import { effects, type Background } from "./catalog";
 import { fontScale, isFontScale, isTypeface, useTypography, type Typeface } from "./fonts";
 import { defaultGlassTransparency, isGlassTransparency } from "./glass";
@@ -20,6 +20,7 @@ type Preference = {
   font: Typeface;
   fontScale: number;
   colors: string[];
+  roles: RoleColors;
   background: Background;
   intensity: number;
   glassTransparency: number;
@@ -31,7 +32,7 @@ const defaults: Preference = {
   graphicsAcceleration: "auto",
   font: "system", fontScale: fontScale.initial,
   glassTransparency: defaultGlassTransparency,
-  mode: "system", colors: defaultColors, background: "DotGrid", intensity: 70, motion: true,
+  mode: "system", colors: defaultColors, roles:readRoles(null,defaultColors), background: "DotGrid", intensity: 70, motion: true,
 };
 const scheme = matchMedia("(prefers-color-scheme: dark)");
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -40,12 +41,13 @@ function readSettings(): Preference {
   try {
     const saved = JSON.parse(localStorage.getItem("appearance") ?? "{}");
     saved.background=migrateBackground(saved.background);
+    const colors = readColors(saved.colors, saved.accent);
     return {
       font: isTypeface(saved.font) ? saved.font : defaults.font,
       fontScale: isFontScale(saved.fontScale) ? saved.fontScale : defaults.fontScale,
       mode: ["system", "dark", "light"].includes(saved.mode) ? saved.mode : defaults.mode,
       background: [...effects, "solid", "photo"].includes(saved.background) ? saved.background : defaults.background,
-      colors: readColors(saved.colors, saved.accent),
+      colors, roles:readRoles(saved.roles,colors),
       intensity: Number.isFinite(saved.intensity) ? Math.min(100, Math.max(10, saved.intensity)) : defaults.intensity,
       glassTransparency: isGlassTransparency(saved.glassTransparency) ? saved.glassTransparency : defaults.glassTransparency,
       motion: saved.motion !== false,
@@ -78,7 +80,7 @@ function useSettings() {
     root.classList.toggle("dark", dark);
     root.dataset.theme = dark ? "dark" : "light";
     root.style.setProperty("--color-accent", ink);
-    const [main, accent, warm, glow, cool, blue, base] = paletteRoles(prefs.colors);
+    const [main, accent, warm, glow, cool, blue, base] = paletteRoles(prefs.colors,prefs.roles);
     root.style.setProperty("--accent-fill", readableColor(main, false));
     root.style.setProperty("--color-secondary", readableColor(accent, dark));
     root.style.setProperty("--color-upload", readableColor(warm, dark));
@@ -87,7 +89,7 @@ function useSettings() {
     root.style.setProperty("--color-download", readableColor(blue, dark));
     root.style.setProperty("--color-deep", readableColor(base, dark));
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#10141c" : "#ffffff");
-  }, [dark, ink, prefs.colors]);
+  }, [dark, ink, prefs.colors, prefs.roles]);
 
   useLayoutEffect(() => {
     // The glass engine watches root theme changes. Compositing an existing

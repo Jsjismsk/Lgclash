@@ -1,3 +1,4 @@
+import { readRoles } from "./theme/palette";
 import { migrateBackground } from "./theme/backgroundCatalog";
 import {hours,shelf,readHours,readLooks} from "./experience/lookbook";
 import { decodeGallery,galleryKey } from "./experience/galleryState";
@@ -53,7 +54,7 @@ export function parsePreferences(json: string) {
     || !Number.isFinite(intensity) || intensity < 10 || intensity > 100
     || typeof appearance.motion !== "boolean") throw new Error("invalid backup settings");
   return {
-    appearance: JSON.stringify({ mode, colors, background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
+    appearance: JSON.stringify({ mode, colors, roles:readRoles(appearance.roles,colors), background, intensity, glassTransparency, font, fontScale, graphicsAcceleration, motion: appearance.motion }),
     traffic, interval, language, motion, tapToConnect,
     [modeKey]:slideMode(prefs.slideStyle),
     [hours]:JSON.stringify(readHours(JSON.stringify(prefs.hours??{}))),

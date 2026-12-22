@@ -11,7 +11,7 @@ import { defaultColors } from "./palette";
 import { useAppearance } from "./appearance";
 import "./paletteEditor.css";
 
-const role = (index: number) => index ? t(`辅助色 ${index}`, `Accent ${index}`) : t("主色", "Primary");
+const role = (index: number) => t(`主色 ${index + 1}`, `Primary ${index + 1}`);
 
 type Selection = { index: number; select: (i: number) => void };
 
@@ -116,7 +116,7 @@ export function PaletteEditor({ index, select, open, setOpen }: Selection & Pick
   return (
     <section aria-label={t("主题色", "Colors")} className="theme-section palette" data-stagger="">
       <div className="theme-heading">
-        <h2>{t("主题色", "Colors")}<span className="palette-count">{colors.length} / {defaultColors.length}</span></h2>
+        <h2>{t("主色组", "Primary palette")}<span className="palette-count">{colors.length} / {defaultColors.length}</span></h2>
         <ButtonGroup aria-label={t("编辑主题色", "Edit colors")}>
           <Button variant="outline" size="icon-lg" aria-label={t("移除颜色", "Remove color")} disabled={colors.length === 1} onClick={remove}>
             <Minus />
@@ -126,11 +126,12 @@ export function PaletteEditor({ index, select, open, setOpen }: Selection & Pick
           </Button>
         </ButtonGroup>
       </div>
+      <p className="hint">{t("光球和动态背景按顺序使用 1–7 种主色。第一种还用于按钮和选中标记。", "Use 1–7 colors for the orb and backgrounds. The first also colors buttons and selections.")}</p>
       <Swatches colors={colors} index={index} select={select} move={move} />
       {colors.length > 1 && (
         <p className="hint flex items-center gap-1.5 text-xs!">
           <ArrowLeftRight size={14} aria-hidden />
-          {t("拖动色块调整顺序，第一位为主色", "Drag to reorder. First color is primary.")}
+          {t("拖动色块调整顺序", "Drag to reorder.")}
         </p>
       )}
       <div className="palette-editor">
@@ -140,11 +141,11 @@ export function PaletteEditor({ index, select, open, setOpen }: Selection & Pick
             <span aria-live="polite" className="text-sm font-semibold">{role(index)}</span>
             {index !== 0 && (
               <Button variant="outline" size="sm" onClick={() => move(index, 0)}>
-                {t("设为主色", "Set primary")}
+                {t("移到首位", "Make first")}
               </Button>
             )}
           </div>
-          <ColorPicker color={current} label={role(index)} open={open} setOpen={setOpen}
+          <ColorPicker t={t} color={current} label={role(index)} open={open} setOpen={setOpen}
             apply={hex => update({ colors: colors.map((color, i) => i === index ? hex : color) })} />
         </div>
       </div>

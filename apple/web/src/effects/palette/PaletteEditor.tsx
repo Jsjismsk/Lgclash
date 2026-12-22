@@ -88,9 +88,9 @@ export function PaletteEditor({ colors: saved, disabled, onChange }: {
       <CardHeader>
         <CardTitle className="appearance-title">
           <Paintbrush />
-          <AnimatedTitle text={t("主题色", "Theme colors")} effect="gradient-text" colors={colors} />
+          <AnimatedTitle text={t("主色组", "Primary palette")} effect="gradient-text" colors={colors} />
         </CardTitle>
-        <CardDescription>{t("可用 1–7 种颜色，第一位为主色。拖动色块调整顺序。", "Use 1–7 colors. The first is primary. Drag swatches to reorder.")}</CardDescription>
+        <CardDescription>{t("光球和动态背景按顺序使用 1–7 种主色。第一种还用于按钮和选中标记。拖动色块可排序。", "Use 1–7 colors for the orb and backgrounds. The first also colors buttons and selections. Drag to reorder.")}</CardDescription>
       </CardHeader>
       <CardContent className="palette-content">
         <div className="palette-swatches-row">
@@ -110,13 +110,13 @@ export function PaletteEditor({ colors: saved, disabled, onChange }: {
                 icon={<ArrowRight />} aria-label={t("右移颜色", "Move color right")} disabled={disabled || active >= colors.length - 1}
                 onClick={() => move(active, active + 1)} />
               <GlassButton size="sm" material="tinted" className="palette-icon bg-glass-control text-foreground"
-                icon={<RotateCcw />} aria-label={t("恢复默认配色", "Restore default palette")} disabled={disabled}
+                icon={<RotateCcw />} aria-label={t("恢复默认主色组", "Restore default primary palette")} disabled={disabled}
                 onClick={() => { setIndex(0); onChange(defaultColors) }} />
             </div>
           </div>
         </div>
         <ColorEditor key={`${active}-${color}`} color={color} disabled={disabled}
-          label={active === 0 ? t("主色 HEX", "Primary hex") : t("辅助色 HEX", "Accent hex")}
+          label={t("主色 ","Primary ")+(active+1)+" · HEX"}
           onApply={(value) => onChange(colors.map((item, position) => position === active ? value : item))} />
       </CardContent>
     </Card>

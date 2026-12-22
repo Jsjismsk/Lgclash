@@ -1,3 +1,6 @@
+import { RoleEditor } from "../../../../src/experience/RoleEditor"
+import { readRoles,type ColorRole } from "../../../../src/theme/palette"
+import { defaultColors } from "./palette/theme"
 import { HaloPanel } from "../../../../src/experience/Halo"
 import { ColorLibrary } from "../../../../src/experience/ColorLibrary"
 import { GlyphPanel } from "../../../../src/experience/GlyphPanel"
@@ -20,7 +23,7 @@ import { useVisualEffects } from "./library/preferences"
 import { cursorOptions, type CursorEffect } from "./cursors/catalog"
 import "./appearance.css"
 
-type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors" | "font">
+type VisualPreferences = Pick<Preferences, "background" | "cursor" | "colors" | "roles" | "font">
 
 export function AppearanceView({ preferences, dark, busy, glassTransparency, glassReady, onGlassChange, onChange }: {
   preferences: VisualPreferences & Pick<Preferences,"graphicsAcceleration">
@@ -34,6 +37,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
   const { t } = useI18n()
   const { liveGlass,graphics } = useVisualEffects()
   const cursorId = useId()
+  const [editingRole,editRole]=useState<ColorRole>()
   const [error, setError] = useState("")
   const cursor = cursorOptions.find(({ value }) => value === preferences.cursor)
 
@@ -50,7 +54,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
     <div className="appearance-page">
       <MotionPanel t={t}/>
       <PerformancePanel t={t} graphics={graphics} automatic={preferences.graphicsAcceleration==="auto"}/>
-      <Looks t={t} value={preferences.background} colors={preferences.colors} busy={busy} apply={async look=>{await onChange({background:look.background,colors:look.colors})}}/>
+      <Looks t={t} value={preferences.background} colors={preferences.colors} roles={preferences.roles} busy={busy} apply={async look=>{await onChange({background:look.background,colors:look.colors,roles:look.roles??readRoles(undefined,look.colors)})}}/>
       <GlyphPanel t={t} />
       <ColorLibrary t={t} colors={preferences.colors} busy={busy} apply={colors=>void commit({colors})}/>
       <HaloPanel t={t}/>
@@ -69,6 +73,8 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
 
       <FontPicker value={preferences.font} disabled={busy} onChange={(font) => void commit({ font })} />
       <PaletteEditor colors={preferences.colors} disabled={busy} onChange={(colors) => void commit({ colors })} />
+      <RoleEditor t={t} value={preferences.roles} defaults={defaultColors} disabled={busy} active={editingRole}
+        choose={editRole} change={roles=>void commit({roles})}/>
       <Card className="appearance-card">
         <CardHeader>
           <CardTitle className="appearance-title"><MousePointer2 /> {t("光标效果", "Pointer effects")}</CardTitle>

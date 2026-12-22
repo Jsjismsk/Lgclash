@@ -82,12 +82,12 @@ function SimpleTrail({ color }) {
   </svg>
 }
 
-export function CursorLayer({ effect, dark, colors }) {
+export function CursorLayer({ effect, dark, colors, roles }) {
   const selected = normalizeCursorEffect(effect)
   const { graphics } = useVisualEffects()
   const idleGlow = selected === "glow" && graphics === "static"
   const layer = useRef(null)
-  const [primary, , , light, cool, , deep] = paletteRoles(colors)
+  const [primary, , , light, cool, , deep] = paletteRoles(colors,roles)
   const tint = blendColor(primary, light, 0.28)
   const outline = readableColor(deep, false)
   const [hasPointer, setHasPointer] = useState(() => matchMedia(finePointer).matches)

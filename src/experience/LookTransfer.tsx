@@ -36,7 +36,7 @@ function Transfer({items,current,save,t,busy,apply}:Props){
  const label=title.trim()
  const repeated=items.some(p=>p.name===label)
  const equal=current&&look&&text===encodeLook(current)
- const patch=look&&(mode==="palette"&&current?{...current,colors:look.colors}:look)
+ const patch=look&&(mode==="palette"&&current?{...current,colors:look.colors,roles:look.roles}:look)
  const unchanged=patch&&current&&encodeLook(patch)===encodeLook(current)
  const options:[string,string][]=[["-",t("当前外观","Current look")],...items.map((p):[string,string]=>["n"+p.name,p.name])]
  const changes=current&&look?Object.entries(current.visual).filter(([k,v])=>look.visual[k as keyof Look["visual"]]!==v).length:0
@@ -65,6 +65,7 @@ function Transfer({items,current,save,t,busy,apply}:Props){
    <small>{t(look.colors.length+" 色",look.colors.length+" colors")}{current&&" · "+(equal?t("与当前一致","Identical"):
      t(changes+" 项图标、排版或布局设置有变化",changes+" icon, text or layout settings differ"))}</small>
    <code>{look.colors.join("  ")}</code>
+   {look.roles&&<small>{t("含 6 个独立用途色","Includes six single-purpose colors")}</small>}
   </div>}
   {page==="import"&&look&&<>
     {current?<><Options label={t("应用范围","Apply")} value={mode} change={v=>{set(v);say("")}} items={[["all",t("整套方案","Full look")],["palette",t("只用配色","Colors only")]] as const}/>

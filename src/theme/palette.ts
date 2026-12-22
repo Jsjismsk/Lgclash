@@ -17,9 +17,24 @@ export function readColors(colors: unknown, legacyAccent?: unknown): string[] {
   return defaultColors;
 }
 
-// Pick the closest user swatch for each of the seven roles, even with one color.
-export function paletteRoles(colors: string[]) {
-  return defaultColors.map((_, i) => colors[Math.round(i * (colors.length - 1) / (defaultColors.length - 1))]);
+export const roleKeys = ["secondary","upload","light","cool","download","deep"] as const;
+export type ColorRole = typeof roleKeys[number];
+export type RoleColors = Record<ColorRole,string>;
+
+// Older versions sampled every UI color from the primary gradient. Do that
+// once on migration. Future gradient edits leave each role unchanged.
+export function readRoles(value: unknown, colors: readonly string[]): RoleColors {
+  const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const palette = colors.length ? colors : defaultColors;
+  return Object.fromEntries(roleKeys.map((role, index) => {
+    const saved = record[role];
+    const legacy = palette[Math.round((index + 1) * (palette.length - 1) / roleKeys.length)];
+    return [role, isHex(saved) ? saved.toLowerCase() : legacy.toLowerCase()];
+  })) as RoleColors;
+}
+
+export function paletteRoles(colors: string[], roles: RoleColors) {
+  return [colors[0], ...roleKeys.map(key => roles[key])];
 }
 
 // Preserve the user's hue while keeping small labels readable on tinted glass.

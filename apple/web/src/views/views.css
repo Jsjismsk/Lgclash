@@ -509,8 +509,7 @@
   color: var(--foreground);
 }
 
-.apple-connection-summary dt,
-.apple-connection-bytes span {
+.apple-connection-summary dt {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -518,8 +517,7 @@
   font-size: 12px;
 }
 
-.apple-connection-summary dt svg,
-.apple-connection-bytes svg {
+.apple-connection-summary dt svg {
   width: 14px;
   height: 14px;
   flex: 0 0 14px;
@@ -531,8 +529,11 @@
   font-variant-numeric: tabular-nums;
 }
 .apple-connection-summary dt { grid-column: 1 / -1; }
+.apple-connection-summary > :first-child { --counter-color:var(--download); }
+.apple-connection-summary > :last-child { --counter-color:var(--upload); }
+.apple-connection-summary dt svg {color:var(--counter-color)}
 .apple-connection-summary .apple-connection-speed {
-  color: var(--primary);
+  color: var(--counter-color);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
