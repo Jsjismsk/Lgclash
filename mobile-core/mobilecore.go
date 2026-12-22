@@ -136,7 +136,7 @@ func StartWithSelections(yaml, home string, fd int64, protector Protector, mode,
 		}
 	}()
 
-	cfg, err := parseWithNetwork(yaml, home, network)
+	cfg, err := prepareProfile(yaml, home, network, true)
 	if err != nil {
 		return err
 	}

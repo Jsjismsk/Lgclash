@@ -74,6 +74,16 @@ struct MacSessionLimitTests {
         close(reserved)
         let args: [String: Any] = ["config": config, "mixedPort": Int(port), "systemProxy": false, "tun": false]
         _ = try await runtime.start(args)
+        let document = try await runtime.runtimeProfile()
+        let text = document["yaml"] as! String
+        precondition(text.contains("mixed-port: " + String(port)))
+        precondition(text.contains("allow-lan: false") && text.contains("mode: rule"))
+        precondition(!text.contains("external-controller") && !text.contains("secret:"))
+        _ = try await runtime.setMode("direct")
+        let changed = try await runtime.runtimeProfile()
+        precondition((changed["yaml"] as? String)?.contains("mode: direct") == true)
+        precondition(changed["startedAt"] as? Double == document["startedAt"] as? Double)
+        _ = try await runtime.setMode("rule")
         let initial = try await runtime.sessionLimits(["operation": "read"]) as! [String: Any]
         let id = initial["session"] as! String
         precondition(initial["active"] as? Bool == false)
@@ -93,6 +103,9 @@ struct MacSessionLimitTests {
         let current = try await runtime.sessionLimits(["operation":"read"]) as! [String: Any]
         precondition(current["active"] as? Bool == false && current["session"] as? String != id)
         _ = try await runtime.stop(interactive: false)
+        let stale = try? await runtime.runtimeProfile()
+        precondition(stale == nil)
+        print("macOS live configuration and disconnect isolation passed")
         print("Mac session plan: timer extension, cancellation, 1 MiB auto disconnect and clean restart passed")
     }
 }

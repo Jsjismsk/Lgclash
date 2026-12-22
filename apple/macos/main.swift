@@ -157,6 +157,7 @@ private final class MacApp: NSObject, NSApplicationDelegate, WKNavigationDelegat
                                                  profileID: args["profileId"] as? String)
         case "setFailoverGroup": return try await runtime.setFailoverGroup(string("group"))
         case "testProxy": return try await runtime.testProxy(name: string("name"), profileID: args["profileId"] as? String)
+        case "runtimeProfile": return try await runtime.runtimeProfile()
         case "connections": return try await runtime.connections()
         case "closeConnection": return try await runtime.closeConnection(id: args["id"] as? String)
         case "sessionLimits":

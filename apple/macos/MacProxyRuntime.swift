@@ -283,6 +283,26 @@ final class MacProxyRuntime {
         ], session: latencyController)
     }
 
+    // The core writes its sanitized, platform-adjusted input atomically before
+    // signalling readiness. Never read a stopped session or the offline probe.
+    func runtimeProfile() async throws -> [String: Any] {
+        let run = try connected()
+        let file = storage.coreDirectory.appendingPathComponent("config.yaml")
+        let currentMode = mode.rawValue
+        let text = try await Task.detached(priority: .userInitiated) {
+            guard let bytes = try? Data(contentsOf: file, options: .mappedIfSafe),
+                  bytes.count <= 16 * 1024 * 1024, var source = String(data: bytes, encoding: .utf8),
+                  let line = source.range(of: #"(?m)^mode: (rule|global|direct)$"#, options: .regularExpression)
+            else { throw MacError("无法读取当前运行配置。") }
+            source.replaceSubrange(line, with: "mode: " + currentMode)
+            return source
+        }.value
+        guard run === child, state == "connected", run.process.isRunning, mode.rawValue == currentMode,
+              let startedAt else { throw MacError("配置或连接状态已更改。") }
+        return ["yaml":text, "startedAt":startedAt, "mode":currentMode, "tun":run.tun,
+                "systemProxy":systemProxy.enabled, "port":mixedPort]
+    }
+
     func connections() async throws -> Any {
         guard let run = child, state == "connected" else {
             return ["connections": [], "uploadTotal": 0, "downloadTotal": 0] as [String: Any]

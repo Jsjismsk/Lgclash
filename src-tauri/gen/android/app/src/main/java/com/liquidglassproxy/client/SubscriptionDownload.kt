@@ -35,6 +35,11 @@ internal fun secureSubscriptionUrl(value: String): URL {
     return url
 }
 
+// Compare HTTP endpoints without URL.equals(), which can resolve names.
+internal fun subscriptionIdentity(url: URL): String =
+    url.host.lowercase() + ":" + (if (url.port < 0) 443 else url.port) +
+        url.path.ifEmpty { "/" } + (url.query?.let { "?" + it } ?: "")
+
 internal class SubscriptionValidationError :
     ProxyError("Mihomo 校验失败，请检查 YAML 格式、节点、规则和外部资源。")
 

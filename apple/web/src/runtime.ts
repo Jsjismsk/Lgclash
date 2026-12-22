@@ -277,6 +277,7 @@ export const runtime = {
   inspectRules: <T>(query: object) => invoke<T>("inspectRules", { query }),
   sharing: (operation: string, address: string, port: number) =>
     invoke<import("../../../src/routing/model").SharingState>("sharing", { operation, address, port }),
+  runtimeProfile: () => invoke<import("../../../src/experience/RuntimeProfile").RunningDocument>("runtimeProfile"),
   dragWindow: (x: number, y: number) => invoke<void>("dragWindow",{x,y}),
   checkUpdate: (): Promise<AppUpdate> => invoke("checkUpdate"),
   downloadUpdate: (version: string): Promise<AppUpdate> => invoke("downloadUpdate", { version }),

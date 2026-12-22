@@ -19,9 +19,11 @@ import { libraryFilters, listProfiles, type LibraryFilter } from "../../../../sr
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ManualProfile } from "../../../../src/experience/ManualProfile";
+import {RuntimeProfile, type LiveSession} from "../../../../src/experience/RuntimeProfile";
+import {SubscriptionEditor} from "../../../../src/experience/SubscriptionEditor";
 import { HealthBoard } from "../../../../src/experience/HealthBoard";
 import type { ProfileOverrides } from "@/profileOverrides";
-import { cleanProfileURL, messageOf, type Profile, type ProfileInput } from "@/runtime";
+import { runtime, cleanProfileURL, messageOf, type Profile, type ProfileInput } from "@/runtime";
 import { ProfileWorkbench, type ProfileWorkbenchPage } from "./ProfileWorkbench";
 import { formatBytes, formatTimestamp, ViewEmpty, ViewError, ViewGlassField, ViewSearch } from "./common";
 import { ViewEffect } from "./ViewEffect";
@@ -35,6 +37,8 @@ type ProfilesProps = {
   onImport: (input: ProfileInput, button: Element | null, close: () => void) => Promise<void>;
   onSelect: (id: string) => Promise<void>;
   onOrganize: (id: string, edit: { name?: string; pinned?: boolean }) => Promise<void>;
+  session?: LiveSession;
+  onChangeLink: (id:string,value:string)=>Promise<void>;
   onRefresh: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onRefreshAll?: () => Promise<void>;
@@ -210,7 +214,7 @@ function ImportProfile({ onImport, cancel, supportsAge }: {
 }
 
 export function ProfilesView({
-  profiles, activeId, supportsAge, controlColor, onImport, onSelect, onOrganize, onRefresh, onDelete, onRefreshAll, onSaveOverrides, onPreviewOverrides,
+  profiles, activeId, supportsAge, controlColor, onImport, onSelect, onOrganize, onChangeLink, session, onRefresh, onDelete, onRefreshAll, onSaveOverrides, onPreviewOverrides,
 }: ProfilesProps) {
   const { t, language } = useI18n();
   const { colors } = useVisualEffects();
@@ -218,6 +222,8 @@ export function ProfilesView({
   const [workbench, setWorkbench] = useState<{ id: string; page: ProfileWorkbenchPage }>();
   const openedProfile = profiles.find((profile) => profile.id === workbench?.id);
   const [removing, setRemoving] = useState<Profile>();
+  const [editingLink,setEditingLink]=useState<string>();
+  const remote=profiles.find(p=>p.id===editingLink&&p.source);
   const [renaming, setRenaming] = useState<{ id: string; name: string }>();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<LibraryFilter>("all");
@@ -267,6 +273,7 @@ export function ProfilesView({
       <div className="apple-view-toolbar">
         <span className="apple-view-count">{t(`${profiles.length} 份配置`, `${profiles.length} ${profiles.length === 1 ? "profile" : "profiles"}`)}</span>
         <div className="apple-view-actions">
+          {session&&!importing&&<RuntimeProfile t={t} session={session} load={runtime.runtimeProfile}/>}
           {!importing&&<HealthBoard t={t}
             items={summaries.map(({profile,...metadata})=>({...metadata,id:profile.id}))}
             locate={item=>{setFilter("all");setQuery(item.name)}}
@@ -406,6 +413,9 @@ export function ProfilesView({
                           aria-label={t(`配置覆写 ${profile.name}`, `Edit overrides for ${profile.name}`)}
                           title={t("配置覆写", "Edit overrides")}
                           onClick={() => setWorkbench({ id: profile.id, page: "overrides" })}><SlidersHorizontal /></Button>}
+                        {profile.source&&<Button variant="ghost" size="icon" className="apple-row-action" disabled={locked}
+                          title={t("编辑订阅链接","Edit subscription URL")} aria-label={t("编辑订阅链接 ","Edit subscription URL ")+profile.name}
+                          onClick={()=>setEditingLink(profile.id)}><Link2/></Button>}
                         {profile.source && <Button variant="ghost" size="icon" className="apple-row-action" aria-label={t(`更新 ${profile.name}`, `Update ${profile.name}`)} disabled={locked}
                           onClick={() => void run(`refresh:${profile.id}`, () => onRefresh(profile.id))}>
                           {refreshing ? <LoaderCircle className="motion-safe:animate-spin" /> : <RefreshCw />}
@@ -421,6 +431,9 @@ export function ProfilesView({
           })}
         </div>
       )}
+      {remote?.source&&<SubscriptionEditor key={remote.id} name={remote.name} t={t}
+        active={!!session?.running&&remote.id===activeId} load={async()=>remote.source!}
+        save={async value=>{await onChangeLink(remote.id,value);return true}} close={()=>setEditingLink(undefined)}/>}
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(undefined); }}>
         <GlassDialogContent>
           <GlassDialogTitle>{t("删除这份配置？", "Delete this profile?")}</GlassDialogTitle>

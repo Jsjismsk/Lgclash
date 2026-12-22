@@ -162,6 +162,16 @@ internal object ProxyRuntime {
     fun sourceOverrides(id: String) = profiles.sourceOverrides(id)
 
     fun profileSource(id: String): String = profiles.readSource(id)
+    fun subscriptionLink(id: String): String = profiles.subscriptionLink(id)
+
+    fun runningDocument(): JSObject {
+        val plan = service?.plan ?: throw ProxyError("代理尚未启动。")
+        val yaml = try { Mobilecore.runtimeProfile() }
+        catch (_: Exception) { throw ProxyError("无法读取当前运行配置。") }
+        return JSObject().put("yaml", yaml).put("startedAt", startedAt).put("mode", profiles.mode)
+            .put("tun", plan.getBoolean("tunEnabled")).put("systemProxy", plan.getBoolean("systemProxy"))
+            .put("port", if (plan.getBoolean("systemProxy")) plan.getInt("proxyPort") else 0)
+    }
 
     fun organizeProfile(id: String, name: String?, pinned: Boolean?) = profiles.organize(id, name, pinned)
 

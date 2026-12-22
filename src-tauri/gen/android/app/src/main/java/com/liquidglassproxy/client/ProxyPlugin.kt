@@ -341,6 +341,22 @@ class ProxyPlugin(host: Activity) : Plugin(host) {
     }
 
     @Command
+    fun subscriptionLink(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(JSObject().put("url", subscriptionLink(invoke.getArgs().getString("id"))))
+    }
+
+    @Command
+    fun changeSubscription(invoke: Invoke) = command(invoke) {
+        val args = invoke.getArgs()
+        editProfile { changeSubscription(args.getString("id"), args.getString("url")) }
+    }
+
+    @Command
+    fun runtimeProfile(invoke: Invoke) = ProxyRuntime.execute(app, invoke) {
+        invoke.resolve(runningDocument())
+    }
+
+    @Command
     fun refreshProfile(invoke: Invoke) = command(invoke) {
         editProfile { refresh(invoke.getArgs().getString("id")) }
     }

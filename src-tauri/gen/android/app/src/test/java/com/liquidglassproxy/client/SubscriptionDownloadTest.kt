@@ -15,6 +15,13 @@ class SubscriptionDownloadTest {
     private val sample = "proxies:\n  - name: 测试节点\n"
 
     @Test
+    fun comparesSubscriptionEndpointsWithoutDroppingQueryTokens() {
+        val key = subscriptionIdentity(secureSubscriptionUrl("https://Sub.example:443/?key=a%2Fb#name"))
+        assertEquals(key, subscriptionIdentity(secureSubscriptionUrl("https://sub.example?key=a%2Fb")))
+        assertEquals(false, key == subscriptionIdentity(secureSubscriptionUrl("https://sub.example/?key=a/b")))
+    }
+
+    @Test
     fun normalizesUnicodeLinkWithoutChangingTokens() {
         val url = secureSubscriptionUrl("https://订阅.example:2096/clash/🇺🇳?token=a%2Fb%2B%3D&label=星河")
         assertEquals("https://xn--xc3ao8r.example:2096/clash/%F0%9F%87%BA%F0%9F%87%B3?token=a%2Fb%2B%3D&label=%E6%98%9F%E6%B2%B3", url.toString())

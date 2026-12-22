@@ -23,13 +23,18 @@ type parsedProfile struct {
 	*config.Config
 	groupOrder     []string
 	implicitGlobal bool
+	runtimeYAML    string
 }
 
 func parseProfile(text, home string) (*parsedProfile, error) {
 	return parseWithNetwork(text, home, networkOptions{})
 }
 
-func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfile, err error) {
+func parseWithNetwork(text, home string, opts networkOptions) (*parsedProfile, error) {
+	return prepareProfile(text, home, opts, false)
+}
+
+func prepareProfile(text, home string, opts networkOptions, capture bool) (cfg *parsedProfile, err error) {
 	// Never expose subscription fragments, credentials or download URLs over JNI.
 	defer func() {
 		if recover() != nil {
@@ -74,6 +79,9 @@ func parseWithNetwork(text, home string, opts networkOptions) (cfg *parsedProfil
 		raw.ProxyGroup = []map[string]any{{"name": "GLOBAL", "type": "select", "include-all": true}}
 	}
 	preferIncludedNode(raw)
+	if capture {
+		cfg.runtimeYAML = runtimeDocument(raw, opts)
+	}
 	cfg.Config, err = config.ParseRawConfig(raw)
 	if err != nil {
 		return nil, errProfile

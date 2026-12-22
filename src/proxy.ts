@@ -74,6 +74,7 @@ type Command =
   | { action: "start" | "stop" | "refreshAllProfiles" }
   | { action: "refreshProfile" | "removeProfile" | "selectProfile"; id: string }
   | { action: "setProfileOverrides"; id: string; options: ProfileOverrides }
+  | { action: "changeSubscription"; id: string; url: string }
   | { action: "importProfile"; url: string; name?: string }
   | { action: "importLocalProfile"; content: string; encoded: boolean; name: string }
   | { action: "organizeProfile"; id: string; name?: string; pinned?: boolean }
@@ -167,7 +168,8 @@ type Query =
   | { action: "openRepository"; repository?: string }
   | { action: "updateCheck" }
   | { action: "updateDownload" | "updateInstall"; version: string }
-  | { action: "profileSource" | "profileOverrides"; id: string }
+  | { action: "runtimeProfile" }
+  | { action: "profileSource" | "profileOverrides" | "subscriptionLink"; id: string }
   | { action: "setAppearance"; mode: "system" | "light" | "dark" };
 
 export function request<T>(request: Command | DelayCommand | Query) {
@@ -275,7 +277,7 @@ export function useProxy(trafficVisible: boolean) {
         notifyImportFailure(nativeMessage(message));
       } else if (refreshing || command.action === "selectProfile" || command.action === "removeProfile") {
         notifyRequestFailure(nativeMessage(message));
-      } else if (command.action === "setProfileOverrides" || command.action === "organizeProfile" || command.action === "favoriteNode") {
+      } else if (command.action === "changeSubscription" || command.action === "setProfileOverrides" || command.action === "organizeProfile" || command.action === "favoriteNode") {
         notifyFailure(nativeMessage(message));
       } else {
         setError(message);

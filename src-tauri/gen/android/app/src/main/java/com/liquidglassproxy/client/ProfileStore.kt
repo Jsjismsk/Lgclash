@@ -330,6 +330,23 @@ internal class ProfileStore(context: Context) {
 
     fun activate(id: String) = persist(entries, find(id))
 
+    fun subscriptionLink(id: String): String =
+        find(id).source.takeIf { it.isNotBlank() } ?: throw ProxyError("本地配置没有订阅链接。")
+
+    fun changeSubscription(id: String, value: String) {
+        val item = find(id)
+        if (item.source.isEmpty()) throw ProxyError("本地配置没有订阅链接。")
+        val url = secureSubscriptionUrl(value)
+        if (entries.any { it.id != id && it.source.isNotEmpty() &&
+                subscriptionIdentity(secureSubscriptionUrl(it.source)) == subscriptionIdentity(url) }) {
+            throw ProxyError("这条订阅链接已经添加。")
+        }
+        if (item.source == url.toExternalForm()) return
+        // Use the standard validated replacement and live rollback transaction.
+        // Never activate a different profile merely because its URL changed.
+        replace(url, item, current?.id == id)
+    }
+
     fun refresh(id: String) {
         val item = find(id)
         if (item.source.isEmpty()) throw ProxyError("本地配置无需同步。")

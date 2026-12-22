@@ -18,6 +18,8 @@ import { CometDial } from "@/components/CometDial";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
 import { SaveActionButton, successDuration } from "@/SaveButton";
 import { ManualProfile } from "./experience/ManualProfile";
+import { RuntimeProfile, type RunningDocument } from "./experience/RuntimeProfile";
+import { SubscriptionEditor } from "./experience/SubscriptionEditor";
 import { HealthBoard } from "./experience/HealthBoard";
 import { HeaderButton, HeaderButtonGroup } from "@/Toolbar";
 import {
@@ -52,6 +54,7 @@ type RowActions = ProfileActions & {
   run: ProxyClient["run"];
   remove: (id: string) => void;
   rename: (id: string) => void;
+  editLink: (id: string) => void;
   setMenu: (id: string | null) => void;
 };
 
@@ -78,7 +81,7 @@ function ProfileLabel({ item }: { item: Pick<Profile, "name" | "expiresAt" | "ov
 // Status replies contain a new copy of every profile. Pass the visible values
 // individually so opening a menu or refreshing a subscription only renders that row.
 const ProfileRow = memo(function ProfileRow({
-  id, name, expiresAt, remainingPercent, overridden, local, pinned, notice, selected, syncState, locked, open, setMenu, run, view, editOverrides, remove, rename,
+  id, name, expiresAt, remainingPercent, overridden, local, pinned, notice, selected, syncState, locked, open, setMenu, run, view, editOverrides, remove, rename, editLink,
 }: Omit<Profile, "updatedAt"> & RowActions & { notice: string; selected: boolean; syncState: RequestState; locked: boolean; open: boolean }) {
   const timeId = useId();
   const expiry = expiresAt && expiresAt >= Date.UTC(2000, 0) && expiresAt < Date.UTC(2100, 0) ? expiresAt : undefined;
@@ -134,6 +137,9 @@ const ProfileRow = memo(function ProfileRow({
           <DropdownMenuItem disabled={locked} onSelect={() => rename(id)}>
             <Pencil />{t("详情与改名", "Details & rename")}
           </DropdownMenuItem>
+          {!local && <DropdownMenuItem disabled={locked} onSelect={()=>editLink(id)}>
+            <Link2/>{t("编辑订阅链接","Edit subscription URL")}
+          </DropdownMenuItem>}
           <DropdownMenuItem disabled={locked} onSelect={() => void run({ action: "organizeProfile", id, pinned: !pinned })}>
             {pinned ? <PinOff /> : <Pin />}{pinned ? t("取消置顶", "Unpin") : t("置顶", "Pin")}
           </DropdownMenuItem>
@@ -272,6 +278,9 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
   const removing = status.profiles.find(item => item.id === removingId);
   const [menu, setMenu] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string>();
+  const [linkId,setLinkId]=useState<string>();
+  const [runtimeOpen,setRuntimeOpen]=useState(false);
+  const linkProfile=status.profiles.find(p=>p.id===linkId&&!p.local);
   const [filter, setFilter] = useState<LibraryFilter>("all");
   const [query, setQuery] = useState("");
   const [now, setNow] = useState(Date.now);
@@ -283,8 +292,10 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
     setRemoving(null);
     setMenu(null);
     setEditingId(undefined);
-  }, []);
-  useBack(menu || removing || editingId ? dismiss : undefined);
+    setRuntimeOpen(false);
+    if(busy!=="changeSubscription")setLinkId(undefined);
+  }, [busy]);
+  useBack(menu || removing || editingId || linkId || runtimeOpen ? dismiss : undefined);
   const profiles = status.profiles;
   const editing = profiles.find(profile => profile.id === editingId);
   const { visible, attention } = listProfiles(profiles, filter, query, now, t);
@@ -301,6 +312,9 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
       <header className="page-header">
         <PageTitle>{t("配置", "Profiles")}</PageTitle>
         <div className="page-header-actions">
+          <RuntimeProfile t={t} session={{running:status.phase==="running",mode:status.mode,startedAt:status.startedAt,systemProxy:status.network?.systemProxy}}
+            visible={runtimeOpen} onOpenChange={setRuntimeOpen} load={()=>request<RunningDocument>({action:"runtimeProfile"})}
+            trigger={<HeaderButton iconOnly aria-label={t("运行配置","Running configuration")} className="me-2 bg-glacier text-accent" icon={<FileCode2 aria-hidden/>}/>}/>
           <HealthBoard items={profiles} t={t}
             trigger={<HeaderButton iconOnly className="me-2 bg-glacier text-accent" aria-label={t("配置概览","Profile overview")} icon={<CalendarClock aria-hidden/>}/>}
             locate={item=>{ setFilter("all");setQuery(item.name) }}
@@ -357,8 +371,13 @@ export const Profiles = memo(function Profiles({ client, add, view, editOverride
       </div> : (
         <ProfileRows profiles={visible} initialScrollTop={initialScrollTop} selected={status.profile?.id}
           locked={locked} syncing={busy === "refreshProfile" ? busyId : undefined} updating={updating} result={refreshResult}
-          menu={menu} run={run} setMenu={setMenu} remove={setRemoving} rename={setEditingId} view={view} editOverrides={editOverrides} />
+          menu={menu} run={run} setMenu={setMenu} remove={setRemoving} rename={setEditingId} editLink={setLinkId} view={view} editOverrides={editOverrides} />
       )}
+      {linkProfile&&<SubscriptionEditor key={linkProfile.id} t={t} name={linkProfile.name}
+        load={async()=> (await request<{url:string}>({action:"subscriptionLink",id:linkProfile.id})).url}
+        active={status.phase==="running"&&status.profile?.id===linkProfile.id}
+        paste={async()=> (await request<{text:string}>({action:"readClipboard"})).text}
+        save={url=>run({action:"changeSubscription",id:linkProfile.id,url})} close={()=>setLinkId(undefined)}/>}
       <span className="sr-only" role="status">{announcement}</span>
       <GlassDialog alert open={!!removing} onOpenChange={(open) => { if (!open) setRemoving(null); }}>
         <GlassDialogContent>

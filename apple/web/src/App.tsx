@@ -211,6 +211,8 @@ function WorkspaceView({ workspace }: { workspace: ReturnType<typeof useWorkspac
         onImport={workspace.importProfile}
         onOrganize={workspace.organizeProfile}
         onRefresh={workspace.refreshProfile}
+        onChangeLink={workspace.changeSubscription}
+        session={status.platform==="macos"?status:undefined}
         onRefreshAll={workspace.refreshAll}
         onSelect={workspace.selectProfile}
         onDelete={workspace.deleteProfile}

@@ -1,0 +1,21 @@
+.runtime-trigger[data-slot=button] {min-height:38px;border-radius:16px;gap:6px}
+[data-slot=dialog-content].runtime-sheet {width:min(800px,calc(100vw - 24px));max-width:800px}
+.runtime-sheet .session-source {min-height:0;grid-auto-rows:auto;overflow:auto}
+.session-strip,.session-actions {display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0;flex-wrap:wrap}
+.session-strip {font-size:.82rem;font-weight:570;overflow-wrap:anywhere}
+.session-strip span:first-child{display:inline-flex;align-items:center;gap:7px;border-radius:99px;padding:5px 11px;background:var(--studio-wash);color:var(--studio-tone)}
+.session-strip i{height:6px;width:6px;background:currentColor;border-radius:50%}
+.session-actions {justify-content:flex-end}
+.session-actions [data-slot=button]{font-size:.82rem;gap:5px;padding-inline:11px}
+.session-empty {display:flex;align-items:center;gap:9px;font-weight:550;border-radius:16px;background:var(--studio-wash);padding:16px}
+.session-yaml.source-code {padding:14px;margin:0;max-width:100%;max-height:48dvh;min-height:140px;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--studio-wash);border-radius:16px;font-family:var(--digits-mono,monospace);font-size:.82rem;line-height:1.55;tab-size:2}
+.link-edit-field {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:3px;align-items:center;border-radius:16px;background:var(--studio-wash);border:1px solid var(--studio-frame);padding:4px;min-width:0}
+.link-edit-field:focus-within {border-color:var(--studio-tone)}
+.link-edit-field input[data-slot=input] {width:100%;min-width:0;border:0;outline:0;box-shadow:none;background:transparent;min-height:38px;user-select:text}
+.link-sheet p[role=alert],.session-source p[role=alert]{color:var(--destructive,var(--color-destructive));font-size:.85rem;overflow-wrap:anywhere}
+.link-sheet [data-slot=dialog-description]{overflow-wrap:anywhere}
+.link-sheet [data-slot=button]{border-radius:18px}
+.link-sheet label {font-size:.88rem;font-weight:600}
+.link-sheet .link-edit-field [data-slot=button] {padding:0;width:36px}
+.link-sheet small,.session-source small {line-height:1.56}
+@media(max-width:385px){.session-actions{gap:4px}.session-actions [data-slot=button]{font-size:.77rem;padding-inline:8px}}

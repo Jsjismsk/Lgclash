@@ -208,6 +208,20 @@ export function useWorkspace() {
     return { ...profile, content: result.content, effectiveConfig, userInfo: result.userInfo, updatedAt: Date.now() }
   }
 
+  async function changeSubscription(id: string, value: string) {
+    await exclusive("change",async()=>{
+      const profile=data.profiles.find(item=>item.id===id)
+      if(!profile?.source) throw new Error(t("本地配置没有订阅链接。","Local profiles have no subscription URL."))
+      const source=cleanProfileURL(value).href
+      if(data.profiles.some(item=>item.id!==id && item.source===source))
+        throw new Error(t("这条订阅链接已经添加。","This subscription URL has already been added."))
+      if(profile.source===source)return
+      const update=await refreshed({...profile,source})
+      await applyProfile({...data,profiles:data.profiles.map(item=>item.id===id?update:item)})
+      toast.success(t("订阅链接已更新并同步","Subscription changed and refreshed"))
+    })
+  }
+
   async function refreshProfile(id: string) {
     await exclusive("change", async () => {
       const profile = data.profiles.find((item) => item.id === id)
@@ -382,6 +396,6 @@ export function useWorkspace() {
     }),
     stop: () => exclusive("stop", disconnect),
     setMode: (mode: Mode) => savePreferences({ ...data.preferences, mode }),
-    setFailoverGroup, favoriteNode, savePreferences, importProfile, refreshProfile, refreshAll, selectProfile, organizeProfile, deleteProfile, previewOverrides, saveOverrides,
+    setFailoverGroup, favoriteNode, savePreferences, importProfile, refreshProfile, changeSubscription, refreshAll, selectProfile, organizeProfile, deleteProfile, previewOverrides, saveOverrides,
   }
 }
