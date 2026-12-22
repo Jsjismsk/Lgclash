@@ -38,11 +38,16 @@
 :root[data-pace=still] .pane {transition:none}
 @media (prefers-reduced-motion:reduce){.tap-light {display:none}}
 @media (prefers-reduced-motion:no-preference) {
-  :root[data-cascade=true]:not([data-pace=still]) .app-shell .content-inner :is(.appearance-page,.apple-view,.dashboard)>:nth-child(n+2):nth-child(-n+5) {
+  :root[data-cascade=true]:not([data-pace=still]):not([data-frame-budget=still]) .app-shell .content-inner :is(.appearance-page,.apple-view,.dashboard)>:nth-child(n+2):nth-child(-n+5) {
     animation:surface-step var(--view-duration) cubic-bezier(.18,.82,.22,1) backwards;
     animation-delay:calc(var(--view-duration)*.09)
   }
-  :root[data-cascade=true]:not([data-pace=still]) .app-shell .content-inner :is(.appearance-page,.apple-view,.dashboard)>:nth-child(n+3):nth-child(-n+5) {animation-delay:calc(var(--view-duration)*.17)}
+  :root[data-cascade=true]:not([data-pace=still]):not([data-frame-budget=still]) .app-shell .content-inner :is(.appearance-page,.apple-view,.dashboard)>:nth-child(n+3):nth-child(-n+5) {animation-delay:calc(var(--view-duration)*.17)}
+  :root[data-frame-budget=still]:not([data-pace=still]) .app-shell .content-inner {
+    animation:workspace-fade 180ms cubic-bezier(.2,.85,.25,1)
+  }
+  :root[data-frame-budget=still] .app-shell .hero-art {animation:none}
+  @keyframes workspace-fade {from{opacity:.2} to{opacity:1}}
   @keyframes surface-step {from{opacity:.2;translate:0 9px} to{opacity:1;translate:0 0}}
 }
 .action-ripple{

@@ -19,7 +19,7 @@ function currentSettings(){
 }
 export function pageMotion(){
   const {pace,cascade}=currentSettings()
-  return frameOptions(pace,motionQuery().matches,cascade)
+  return frameOptions(pace,motionQuery().matches,cascade,document.documentElement.dataset.frameBudget==="still")
 }
 export function setTransitions(enabled:boolean) {
   const options=currentSettings()

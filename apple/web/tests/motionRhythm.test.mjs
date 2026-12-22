@@ -8,3 +8,15 @@ test("motion settings recover old preferences and obey reduce motion",()=>{
   assert.equal(frameOptions("glide",false,false).gap,0)
   assert.equal(frameOptions("quick",false,true).exit,35)
 })
+
+test("the lightest automatic mode uses one short fade and respects all explicit motion settings",()=>{
+  for (const pace of ["quick","glide","float"]) {
+    const lite=frameOptions(pace,false,true,true)
+    assert.equal(lite.duration,180)
+    assert.equal(lite.rise,0)
+    assert.equal(lite.gap,0)
+    assert.equal(frameOptions(pace,true,true,true).duration,0)
+    assert.ok(frameOptions(pace,false,true).rise>0)
+  }
+  assert.equal(frameOptions("still",false,true,true).duration,0)
+})

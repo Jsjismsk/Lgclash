@@ -37,6 +37,7 @@ const phases = {
 };
 
 const clockFormat = { minimumIntegerDigits: 2, useGrouping: false } as const;
+const clockNumber = new Intl.NumberFormat(undefined, clockFormat);
 
 const marks = Array.from({ length: 60 }, (_, i) => (
   <path
@@ -48,6 +49,7 @@ const marks = Array.from({ length: 60 }, (_, i) => (
 ));
 
 function Elapsed({ start, phase, live, orb }: { start?: number; phase: string; live: boolean; orb: import("react").ReactNode }) {
+  const { graphics, reduceMotion } = useAppearance();
   const [time, setTime] = useState(Date.now);
   useEffect(() => {
     if (!start || !live) return;
@@ -67,6 +69,9 @@ function Elapsed({ start, phase, live, orb }: { start?: number; phase: string; l
   }, [start, live]);
   const seconds = start ? Math.max(0, Math.floor((time - start) / 1000)) : 0;
   const Icon = start ? ShieldCheck : Shield;
+  const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  // No need to build six reels of hidden digits for a stationary clock.
+  const rolling = !!start && graphics !== "static" && !reduceMotion && document.documentElement.dataset.pace !== "still";
   return (
     <div className="instrument" data-stagger="">
       <div className="relay">
@@ -81,11 +86,13 @@ function Elapsed({ start, phase, live, orb }: { start?: number; phase: string; l
         {phase}
       </div>
       <div className="timer" role="timer" aria-label={t("连接时长", "Connection duration")}>
-        <GlassCounter value={Math.floor(seconds / 3600)} format={clockFormat} />
-        <span>:</span>
-        <GlassCounter value={Math.floor(seconds / 60) % 60} format={clockFormat} />
-        <span>:</span>
-        <GlassCounter value={seconds % 60} format={clockFormat} />
+        {rolling ? <>
+          <GlassCounter value={parts[0]} format={clockFormat} />
+          <span>:</span>
+          <GlassCounter value={parts[1]} format={clockFormat} />
+          <span>:</span>
+          <GlassCounter value={parts[2]} format={clockFormat} />
+        </> : <span>{parts.map(n => clockNumber.format(n)).join(":")}</span>}
       </div>
     </div>
   );

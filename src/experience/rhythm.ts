@@ -21,7 +21,10 @@ export function readMotionSettings(raw:string|null) {
     return {pace,touch,cascade:value.cascade!==false,radius,origin,hue,keyboard:value.keyboard===true}
   } catch { return motionDefaults }
 }
-export function frameOptions(pace:Pace, reduced:boolean, cascade:boolean) {
+export function frameOptions(pace:Pace, reduced:boolean, cascade:boolean, constrained=false) {
   const values=paces[reduced?"still":pace]
+  if(constrained&&values.duration>0){
+    return {...values,duration:180,gap:0,rise:0}
+  }
   return {...values,gap:cascade?values.gap:0}
 }

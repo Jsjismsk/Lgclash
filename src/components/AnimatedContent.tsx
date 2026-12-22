@@ -39,24 +39,29 @@ export default function AnimatedContent({
     // Measure once after restoring the page. Large subscriptions should cost
     // only one tween per visible group, even when returning far down a list.
     const pace = pageMotion();
-    if(!pace.duration)return;
-    const view = el.getBoundingClientRect();
-    const targets = items(el).filter(target => {
+    if (!pace.duration) return;
+    // A sustained slow frame rate calls for a single opacity layer. In that
+    // mode the WebView can skip both layout reads and per-control promotion.
+    const fadeOnly = pace.rise === 0;
+    const view = fadeOnly ? null : el.getBoundingClientRect();
+    const targets = !view ? [el] : items(el).filter(target => {
       const rect = target.getBoundingClientRect();
       return rect.height > 0 && rect.bottom > view.top && rect.top < view.bottom;
     });
     if (!targets.length) return;
 
-    const keyframes = (nativeEasing ? [0, 1] : curve).map(progress => ({
-      transform: `translateY(${(distance ?? pace.rise) * (1 - progress)}px)`,
-      opacity: progress,
-    }));
+    const keyframes = fadeOnly ? [{ opacity: .2 }, { opacity: 1 }] :
+      (nativeEasing ? [0, 1] : curve).map(progress => ({
+        transform: `translateY(${(distance ?? pace.rise) * (1 - progress)}px)`,
+        opacity: progress,
+      }));
     const gap = Math.min(stagger == null ? pace.gap : stagger * 1000, 220 / Math.max(1, targets.length - 1));
     const animations: Animation[] = [];
     targets.forEach((target, i) => {
       const delay = gap * i;
       animations.push(target.animate(keyframes, {
-        duration: duration == null ? pace.duration : duration * 1000, easing: nativeEasing ? easing : "linear", delay, fill: "backwards",
+        duration: duration == null || fadeOnly ? pace.duration : duration * 1000,
+        easing: fadeOnly ? "cubic-bezier(.2,.85,.25,1)" : nativeEasing ? easing : "linear", delay, fill: "backwards",
       }));
       // Keep controls waiting for their entrance out of hit testing and focus.
       if (delay) animations.push(target.animate([{ visibility: "hidden" }, { visibility: "hidden" }], delay));
