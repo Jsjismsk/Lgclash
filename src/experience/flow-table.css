@@ -9,7 +9,7 @@
   background:var(--studio-frost);color:var(--studio-ink);
 }
 .flow-measure{position:absolute;visibility:hidden;height:var(--flow-height);pointer-events:none}
-.request-feed>.flow-scroller{flex:1;max-height:none;background:var(--glass-panel-surface)}
+.request-feed>.flow-scroller{container-type:inline-size;flex:1;max-height:none;background:var(--glass-panel-surface)}
 .request-insights>.flow-scroller{max-height:100%}
 .flow-table {width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;
   font-size:.8rem;font-variant-numeric:tabular-nums;line-height:1.4}
@@ -62,3 +62,17 @@
 .flow-table td[data-metric=close]{background:var(--flow-paper);z-index:1}
 .flow-table th[data-metric=close]{z-index:3}
 .flow-table td[data-metric=close] button{border-radius:50%}
+
+/* Fit a target and two complete, readable metrics on the phone. The
+   remaining columns stay available with a horizontal swipe. */
+@supports (width:1cqw) {
+  @container (max-width:500px) {
+    .request-feed .flow-table {
+      --flow-col-1:max(4.7rem,27cqw);
+      --flow-col-2:max(4.95rem,28cqw);
+      --flow-col-0:max(6.2rem,calc(100cqw - var(--flow-col-1) - var(--flow-col-2)));
+    }
+    .request-feed .flow-table td:not(:first-child){padding-inline:.35rem}
+    .request-feed .flow-table th:not(:first-child) button{padding-inline:.3rem}
+  }
+}

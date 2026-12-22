@@ -38,7 +38,7 @@ export function SubscriptionEditor({t,name,active,load,paste,save,close}:Props){
    if(busy||original===undefined||!clean||clean===original)return
    try{
     const url=new URL(clean)
-    if(!/^https:\/\//i.test(clean)||url.protocol!=="https:"||!url.hostname||url.port==="0"||/[\r\n]/.test(clean))throw Error()
+    if(!/^https:\/\//i.test(clean)||url.protocol!=="https:"||!url.hostname||url.username||url.password||url.port==="0"||/[\r\n]/.test(clean))throw Error()
    }catch{report(invalid);return}
    lock(true);report("")
    try{

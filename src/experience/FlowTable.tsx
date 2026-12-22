@@ -20,6 +20,7 @@ type Props<Row>={
 export function FlowTable<Row>({rows,columns,rowKey,initialOrder,title,hold}:Props<Row>){
  const [{id,descending},sort]=useState({id:initialOrder,descending:true})
  const column=columns.find(c=>c.id===id)
+ const widths=columns.map(({width},i)=>`var(--flow-col-${i},${i?width+"rem":`min(${width}rem,45vw)`})`)
  const list=useRef<HTMLDivElement>(null)
  const probe=useRef<HTMLSpanElement>(null)
  const [height,measure]=useState(64)
@@ -59,8 +60,8 @@ export function FlowTable<Row>({rows,columns,rowKey,initialOrder,title,hold}:Pro
        is inserted. Keep the scroll extent stable for the entire update. */}
    <div style={{minHeight:height*rows.length}}>
    <table className="flow-table" aria-label={title} aria-rowcount={rows.length+1}
-     style={{minWidth:"calc(min("+columns[0].width+"rem,45vw) + "+columns.slice(1).reduce((n,c)=>n+c.width,0)+"rem)"}}>
-     <colgroup>{columns.map((c,i)=><col key={c.id} style={i?{width:c.width+"rem"}:undefined}/>)}</colgroup>
+     style={{minWidth:"calc("+widths.join(" + ")+")"}}>
+     <colgroup>{columns.map((c,i)=><col key={c.id} style={i?{width:widths[i]}:undefined}/>)}</colgroup>
      <thead><tr aria-rowindex={1}>{columns.map(c=>{
        const active=c.id===id
        const Icon=active?(descending?ArrowDown:ArrowUp):ChevronsUpDown
@@ -89,7 +90,7 @@ export function trafficColumns<Row extends Traffic>(t:Translate,format:(value:nu
  sample:(item:Row)=>Sample|undefined,start:(item:Row)=>number,clock:(item:Row)=>string):FlowColumn<Row>[]{
  const metrics: [TrafficOrder,string,number][]=[
    ["total",t("总流量","Total"),6.5],
-   ["download",t("下载量","Downloaded"),7.35],["upload",t("上传量","Uploaded"),6.85],
+   ["download",t("下载量","Down"),7.35],["upload",t("上传量","Up"),6.85],
    ["downloadRate",t("下载速率","Down/s"),7.8],["uploadRate",t("上传速率","Up/s"),7.8],
    ["start",t("开始时间","Started"),7.3]
  ]

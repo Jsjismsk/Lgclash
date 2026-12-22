@@ -321,7 +321,7 @@ export function useProxy(trafficVisible: boolean) {
       if (!document.hidden && !pending.current) {
         try {
           const stats = await request<Stats>({ action: "stats" });
-          if (!cancelled && status.phase !== stats.phase) await reload();
+          if (!cancelled && (status.phase !== stats.phase || status.startedAt !== stats.startedAt)) await reload();
         } catch {
           if (!cancelled) await reload();
         }
@@ -333,7 +333,7 @@ export function useProxy(trafficVisible: boolean) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [transitioning, reload, status.phase, trafficVisible]);
+  }, [transitioning, reload, status.phase, status.startedAt, trafficVisible]);
 
   const clearError = useCallback(() => setError(""), []);
   return useMemo(() => ({

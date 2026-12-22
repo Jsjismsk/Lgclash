@@ -260,7 +260,7 @@ export function cleanProfileURL(source: string): URL {
   } catch {
     throw new Error(translateCurrent("请输入有效的 HTTPS 订阅链接。", "Enter a valid HTTPS subscription URL."))
   }
-  if (url.protocol !== "https:") {
+  if (url.protocol !== "https:" || url.username || url.password || url.port === "0") {
     throw new Error(translateCurrent("请输入有效的 HTTPS 订阅链接。", "Enter a valid HTTPS subscription URL."))
   }
   url.hash = ""
