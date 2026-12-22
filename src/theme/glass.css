@@ -94,3 +94,14 @@ button.toolbar-glass:not(.save-button),
 @media(prefers-reduced-motion:no-preference){
   :root:not([data-pace=still]) .toolbar-button[data-light-tint]:enabled:active {transform:scale(.97)}
 }
+
+/* Keep independent raster tiles for the few large, overlapping surfaces.
+   Some Android WebViews otherwise reuse pixels from a retired page after
+   compositing a fade. These hints live only as long as the active page.
+   Never promote every list row or create a viewport-sized backing layer. */
+.shell .page-header,
+.shell .home .relay,
+.shell .home .traffic,
+.shell .settings > .settings-section {
+  will-change: transform;
+}
