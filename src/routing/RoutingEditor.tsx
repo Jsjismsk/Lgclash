@@ -1,5 +1,5 @@
 import { useRef, useState, type PointerEvent } from "react"
-import { ChevronDown, ChevronUp, FolderSync, GripVertical, ListPlus, Network, Plus, Trash2 } from "lucide-react"
+import { ChevronDown, ChevronUp, FolderSync, GripVertical, ListPlus, Network, Plus, Trash2 } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"

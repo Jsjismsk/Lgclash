@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { animate } from "motion/mini"
-import { ChevronDown, Sparkles, RotateCcw } from "lucide-react"
+import { ChevronDown, Sparkles, RotateCcw } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Switch } from "@/components/ui/switch"

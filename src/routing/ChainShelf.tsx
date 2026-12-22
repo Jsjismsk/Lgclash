@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ArrowDownUp, Bookmark, Pencil, Trash2, Undo2 } from "lucide-react"
+import { ArrowDownUp, Bookmark, Pencil, Trash2, Undo2 } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { FieldDescription } from "@/components/ui/field"

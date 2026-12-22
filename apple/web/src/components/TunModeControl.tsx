@@ -1,4 +1,4 @@
-import { Laptop, Network, type LucideIcon } from "lucide-react"
+import { Laptop, Network, type LucideIcon } from "@/icons"
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Switch } from "@/components/liquid-glass/controls/Switch"
 import { toast } from "@/components/liquid-glass/glass-toast"

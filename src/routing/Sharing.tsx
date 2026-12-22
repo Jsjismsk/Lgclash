@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Eye, EyeOff, RefreshCw, Wifi } from "lucide-react"
+import { Eye, EyeOff, RefreshCw, Wifi } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"

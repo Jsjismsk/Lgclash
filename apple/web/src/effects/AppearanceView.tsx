@@ -7,7 +7,7 @@ import { GlyphPanel } from "../../../../src/experience/GlyphPanel"
 import { Looks } from "../../../../src/experience/Looks"
 import { PerformancePanel } from "../../../../src/experience/PerformancePanel"
 import { MotionPanel } from "../../../../src/experience/Studio"
-import { Check, MousePointer2, SlidersHorizontal } from "lucide-react"
+import { Check, MousePointer2, SlidersHorizontal } from "@/icons"
 import { useId, useState } from "react"
 import { RangeSlider } from "@/components/liquid-glass/controls/RangeSlider"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
@@ -55,7 +55,7 @@ export function AppearanceView({ preferences, dark, busy, glassTransparency, gla
       <MotionPanel t={t}/>
       <PerformancePanel t={t} graphics={graphics} automatic={preferences.graphicsAcceleration==="auto"}/>
       <Looks t={t} value={preferences.background} colors={preferences.colors} roles={preferences.roles} busy={busy} apply={async look=>{await onChange({background:look.background,colors:look.colors,roles:look.roles??readRoles(undefined,look.colors)})}}/>
-      <GlyphPanel t={t} />
+      <GlyphPanel t={t} mac />
       <ColorLibrary t={t} colors={preferences.colors} busy={busy} apply={colors=>void commit({colors})}/>
       <HaloPanel t={t}/>
       <Card className="appearance-card glass-settings">

@@ -1,5 +1,5 @@
 import { useEffect,useState } from "react"
-import { Bookmark,Check,History,LocateFixed,Shuffle,X } from "lucide-react"
+import { Bookmark,Check,History,LocateFixed,Shuffle,X } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Options,type Translate } from "./Studio"

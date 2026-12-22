@@ -9,7 +9,7 @@ import { PerformancePanel } from "../experience/PerformancePanel";
 import { MotionPanel } from "../experience/Studio";
 import { t } from "@/locale";
 import { useCallback, useRef, useState } from "react";
-import { ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "lucide-react";
+import { ImagePlus, Moon, RotateCcw, Smartphone, Sun, Trash2 } from "@/icons";
 import { DetailHeader } from "@/Detail";
 import { HeaderButton } from "@/Toolbar";
 import { Choices, Toggle } from "@/SettingControls";

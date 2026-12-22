@@ -1,4 +1,4 @@
-import {RotateCcw} from "lucide-react"
+import {RotateCcw} from "@/icons"
 import {Button} from "@/components/ui/button"
 import {ColorPicker} from "../theme/ColorPicker"
 import {readRoles, type ColorRole, type RoleColors} from "../theme/palette"

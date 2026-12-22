@@ -1,4 +1,4 @@
-import { CircleAlert, Search, type LucideIcon } from "lucide-react";
+import { CircleAlert, Search, type LucideIcon } from "@/icons";
 import { useEffect, useRef, type ReactNode } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassLayer } from "@/components/liquid-glass/glass-layer";

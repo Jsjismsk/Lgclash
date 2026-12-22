@@ -1,5 +1,5 @@
 import { useMemo, useState, useRef, type PointerEvent } from "react"
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical, ListPlus, Undo2 } from "lucide-react"
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, ListPlus, Undo2 } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { Checkbox } from "../components/ui/checkbox"

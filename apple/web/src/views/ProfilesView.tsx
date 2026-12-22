@@ -1,6 +1,6 @@
 import { translateCurrent, useI18n } from "@/i18n";
 import { subscriptionUsage } from "@/subscription";
-import { Check, CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Pencil, Pin, PinOff, Plus, RefreshCw, SearchX, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Check, CloudDownload, Eye, FileCode2, Files, Link2, LoaderCircle, Pencil, Pin, PinOff, Plus, RefreshCw, SearchX, SlidersHorizontal, Trash2, X } from "@/icons";
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";

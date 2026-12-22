@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { ChartSpline, Trash2 } from "lucide-react"
+import { ChartSpline, Trash2 } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { trend, type Trial } from "./comparisonLog"
 import type { Translate } from "./Studio"

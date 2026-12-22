@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react"
-import {ClipboardPaste,Eye,EyeOff,LoaderCircle,RefreshCw} from "lucide-react"
+import {ClipboardPaste,Eye,EyeOff,LoaderCircle,RefreshCw} from "@/icons"
 import {Button} from "@/components/ui/button"
 import {Input} from "@/components/ui/input"
 import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription} from "../components/ui/dialog"

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Minus, Paintbrush, Plus, RotateCcw } from "lucide-react"
+import { ArrowLeft, ArrowRight, Minus, Paintbrush, Plus, RotateCcw } from "@/icons"
 import { useLayoutEffect, useState } from "react"
 import { ColorPicker, ColorPickerArea, ColorPickerAreaThumb, ColorPickerSlider, ColorPickerSliderThumb } from "@ui-sdk/react/color-picker"
 import { GlassButton } from "@/components/liquid-glass/glass-button"

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Eraser } from "lucide-react";
+import { Eraser } from "@/icons";
 import { Button } from "@/components/ui/button";
 import { RequestIcon, type RequestState } from "@/RequestFeedback";
 import { notifyRequestFailure, withPendingFeedback } from "@/feedback";

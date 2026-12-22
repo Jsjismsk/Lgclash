@@ -1,6 +1,6 @@
 import {
   ArrowLeft, Braces, Check, Copy, Eye, ListPlus, LoaderCircle, RotateCcw, SlidersHorizontal,
-} from "lucide-react";
+} from "@/icons";
 import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from "@/components/liquid-glass/glass-dialog";

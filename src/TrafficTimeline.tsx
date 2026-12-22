@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactElement } from "react"
-import { ArrowDownLeft, ArrowUpRight, Flag, Pause, Play, RefreshCw, TimerReset } from "lucide-react"
+import { ArrowDownLeft, ArrowUpRight, Flag, Pause, Play, RefreshCw, TimerReset } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./components/ui/dialog"

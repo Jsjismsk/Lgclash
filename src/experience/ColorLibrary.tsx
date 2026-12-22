@@ -1,5 +1,5 @@
 import { useId,useState } from "react"
-import { ArrowRightLeft, BookHeart, Bookmark, RotateCw, Undo2, X } from "lucide-react"
+import { ArrowRightLeft, BookHeart, Bookmark, RotateCw, Undo2, X } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Field,FieldLabel,FieldDescription } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"

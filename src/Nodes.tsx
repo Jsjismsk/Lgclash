@@ -4,7 +4,7 @@ import {
 } from "@ui-sdk/react/accordion";
 import {
   Activity, ChevronDown, CircleCheck, Globe2, Layers3, LocateFixed, RotateCw, Route, Shuffle, Square, Star, Waypoints, Zap,
-} from "lucide-react";
+} from "@/icons";
 import AnimatedList from "@/components/AnimatedList";
 import { useAppearance } from "@/theme/appearance";
 import { PageTitle } from "@/PageTitle";

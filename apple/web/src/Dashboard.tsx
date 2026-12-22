@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import {
   Activity, ArrowDown, ArrowDownToLine, ArrowRight, ArrowUp, AudioLines, Clock3,
   FileText, GitBranch, Globe2, Power, Server, Shield, Timer, Unplug,
-} from "lucide-react"
+} from "@/icons"
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl"
 import { AnimatedTitle } from "@/effects/library/text-micro"
 import StatusMark from "@/effects/library/text-micro/upstream/StatusMark"

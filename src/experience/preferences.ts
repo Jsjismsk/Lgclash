@@ -1,6 +1,9 @@
+import {iconSets} from "../icons/sets.ts"
+
 // Only registered, enumerated preferences cross the backup boundary.
 // A restore cannot introduce arbitrary storage keys, markup or CSS.
 export const schema={
+  iconSet:iconSets,
   leading:["normal","loose","dense"],
   wrap:["yes","no"],
   glyph:["duo","wire","lens"],

@@ -1,6 +1,6 @@
 import { useI18n, type Language } from "@/i18n";
 import { useVisualEffects } from "@/effects/library/preferences";
-import { ArrowDown, ArrowUp, Cable, LoaderCircle, Pause, Play, SearchX, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Cable, LoaderCircle, Pause, Play, SearchX, X } from "@/icons";
 import { useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { GlassCard } from "@/components/liquid-glass/glass-card";

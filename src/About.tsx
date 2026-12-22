@@ -1,5 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { ArrowUpRight, Download, LoaderCircle, RefreshCw } from "lucide-react";
+import { ArrowUpRight, Download, LoaderCircle, RefreshCw } from "@/icons";
 import { version } from "../package.json";
 import appIcon from "@/assets/icon.webp";
 import { GlassButton, GlassCard } from "@/components/liquid-glass";

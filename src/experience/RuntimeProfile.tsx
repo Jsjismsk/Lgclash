@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useRef,useState,type ReactElement} from "react"
-import { Check,Copy,Eye,EyeOff,FileCode2,LoaderCircle,RefreshCw,Shield } from "lucide-react"
+import { Check,Copy,Eye,EyeOff,FileCode2,LoaderCircle,RefreshCw,Shield } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogTrigger } from "../components/ui/dialog"
 import { SourceReader } from "./SourceReader"

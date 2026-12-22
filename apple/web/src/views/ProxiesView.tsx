@@ -1,4 +1,4 @@
-import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, RotateCw, SearchX, Star, Zap } from "lucide-react";
+import { Activity, Check, ChevronDown, Gauge, Layers3, Network, RefreshCw, RotateCw, SearchX, Star, Zap } from "@/icons";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Button } from "@/components/ui/button";

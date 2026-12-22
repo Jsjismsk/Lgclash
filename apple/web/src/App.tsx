@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   Activity, CircleAlert, Command, FileText, GitBranch, LayoutGrid,
   ListChecks, ScrollText, Settings2, Ellipsis, ChevronRight, Sparkles, SlidersHorizontal,
-} from "lucide-react"
+} from "@/icons"
 import { AppToaster } from "@/components/AppToaster"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { GlassButton } from "@/components/liquid-glass/glass-button"
@@ -16,7 +16,7 @@ import { usePaletteStyles } from "@/effects/palette/theme"
 import { useAppFont } from "@/fonts"
 import {useDaylight} from "../../../src/experience/useDaylight"
 import { CommandPalette,openCommands } from "../../../src/experience/CommandPalette"
-import { Search as SearchFeatures } from "lucide-react"
+import { Search as SearchFeatures } from "@/icons"
 import { useStyleRoot } from "../../../src/experience/preferencesReact";
 import { useMotionSurface } from "../../../src/experience/Studio";
 import { AppearanceView } from "@/effects/AppearanceView"

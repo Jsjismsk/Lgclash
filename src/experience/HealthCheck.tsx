@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ReactElement} from "react"
-import { CircleCheck, Copy, Info, RefreshCw, Stethoscope } from "lucide-react"
+import { CircleCheck, Copy, Info, RefreshCw, Stethoscope } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { DetailSheet } from "./PathMap"

@@ -1,5 +1,5 @@
 import { HealthCheck } from "../../../../src/experience/HealthCheck";
-import { Check, Download, LoaderCircle, RefreshCw } from "lucide-react";
+import { Check, Download, LoaderCircle, RefreshCw } from "@/icons";
 import { useId, useState, type FormEvent } from "react";
 import { SystemProxyControl, TunModeControl } from "@/components/TunModeControl";
 import { GlassButton } from "@/components/liquid-glass/glass-button";

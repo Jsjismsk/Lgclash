@@ -1,5 +1,5 @@
 import { useEffect,useId,useRef,useState } from "react"
-import { Activity,Archive,ClipboardList,CloudCog,FileSliders,Home,Info,LayoutGrid,Palette,Pin,Search,Settings,Shuffle,SlidersHorizontal,Waypoints,Wifi } from "lucide-react"
+import { Activity,Archive,ClipboardList,CloudCog,FileSliders,Home,Info,LayoutGrid,Palette,Pin,Search,Settings,Shuffle,SlidersHorizontal,Waypoints,Wifi } from "@/icons"
 import { Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription } from "../components/ui/dialog"
 import {Button} from "@/components/ui/button"
 import {Input} from "@/components/ui/input"

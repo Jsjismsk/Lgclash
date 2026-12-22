@@ -1,5 +1,5 @@
 import {useId,useRef,useState} from "react"
-import { Cable,Check,LoaderCircle } from "lucide-react"
+import { Cable,Check,LoaderCircle } from "@/icons"
 import {Button} from "@/components/ui/button"
 import {Field,FieldDescription,FieldLabel} from "@/components/ui/field"
 import {Input} from "@/components/ui/input"

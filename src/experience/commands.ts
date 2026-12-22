@@ -19,7 +19,7 @@ export const actions:CommandItem[]=[
  {place:"theme",panel:"motion",zh:"界面动效",en:"Interface motion",tags:"动画 动效 速度 点按 rhythm"},
  {place:"theme",panel:"looks",zh:"外观方案与日夜",en:"Looks and daylight",tags:"深色 日夜 计划 时间表 schedule 外观码 导入外观 分享外观 share code"},
  {place:"theme",panel:"halo",zh:"光球外环",en:"Orb halo",tags:"星轨 旋转 声纹"},
- {place:"theme",panel:"glyphs",zh:"图标与布局",en:"Icons and layout",tags:"菜单 导航 间距 线宽"},
+ {place:"theme",panel:"glyphs",zh:"图标与布局",en:"Icons and layout",tags:"图标包 图标切换 风格 菜单 导航 间距 线宽 icons icon set"},
  {place:"theme",panel:"library",zh:"配色库",en:"Color library",tags:"色板 色彩 主色 HEX palette"},
 ]
 export const keyFor=(action:CommandItem)=>action.place+"/"+(action.panel??"")

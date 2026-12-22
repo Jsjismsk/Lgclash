@@ -1,5 +1,5 @@
 import { useEffect,useId,useRef,useState, type CSSProperties,type ReactNode } from "react"
-import { Orbit, RotateCcw } from "lucide-react"
+import { Orbit, RotateCcw } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field"
 import { Options, Panel, StudioSwitch, type Translate } from "./Studio"

@@ -1,5 +1,5 @@
 import { useI18n } from "@/i18n";
-import { ListFilter, Pause, Play, ScrollText, SearchX } from "lucide-react";
+import { ListFilter, Pause, Play, ScrollText, SearchX } from "@/icons";
 import { useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { AnimatedTitle, MicroEffect } from "@/effects/library/text-micro";

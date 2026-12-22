@@ -1,7 +1,7 @@
 import { t } from "@/locale";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { onBackButtonPress } from "@tauri-apps/api/app";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "@/icons";
 import { HeaderButton } from "@/Toolbar";
 import { PageTitle } from "@/PageTitle";
 import { android } from "@/proxy";

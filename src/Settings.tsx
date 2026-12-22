@@ -2,8 +2,8 @@ import { useState } from "react";
 import {
   Archive, ArrowUpDown, ChartPie, Route, ChevronRight, CloudCog,
   Gavel, Info, Languages, ListChecks, LoaderCircle, Paintbrush, Plus, Settings2, Wrench,
-} from "lucide-react";
-import { Stethoscope } from "lucide-react";
+} from "@/icons";
+import { Stethoscope } from "@/icons";
 import { version } from "../package.json";
 import { HeaderButton } from "./Toolbar";
 import { HealthCheck } from "./experience/HealthCheck";

@@ -1,6 +1,6 @@
 import { t } from "@/locale";
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { ArrowLeftRight, Minus, Plus } from "lucide-react";
+import { ArrowLeftRight, Minus, Plus } from "@/icons";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";

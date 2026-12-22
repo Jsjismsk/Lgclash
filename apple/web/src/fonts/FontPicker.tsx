@@ -1,4 +1,4 @@
-import { Type } from "lucide-react"
+import { Type } from "@/icons"
 import { useId, useState } from "react"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"

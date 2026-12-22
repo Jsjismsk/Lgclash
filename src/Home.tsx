@@ -2,7 +2,7 @@ import { t } from "@/locale";
 import {
   ArrowDownLeft, ArrowUpRight, ChartNoAxesCombined,
   CloudDownload, LoaderCircle, Shield, ShieldCheck, Timer, Waypoints,
-} from "lucide-react";
+} from "@/icons";
 import { MetallicPaint } from "@/components/MetallicPaint";
 import { useEffect, useState } from "react";
 import { OrbControl, type OrbActions } from "./routing/OrbControl";

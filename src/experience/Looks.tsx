@@ -1,5 +1,5 @@
 import { useId,useState } from "react"
-import { BookmarkPlus, Camera, Check, Moon, PenLine, Sun, Trash2, Undo2 } from "lucide-react"
+import { BookmarkPlus, Camera, Check, Moon, PenLine, Sun, Trash2, Undo2 } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Field,FieldLabel,FieldDescription } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"

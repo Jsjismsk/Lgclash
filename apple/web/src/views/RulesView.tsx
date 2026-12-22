@@ -1,6 +1,6 @@
 import { RuleDesk } from "../../../../src/routing/RuleDesk";
 import { useI18n } from "@/i18n";
-import { ListChecks, RefreshCw, SearchX } from "lucide-react";
+import { ListChecks, RefreshCw, SearchX } from "@/icons";
 import { useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
 import { Badge } from "@/components/ui/badge";

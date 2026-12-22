@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { ArrowRight, Pipette } from "lucide-react";
+import { ArrowRight, Pipette } from "@/icons";
 import {
   ColorPicker as Picker, ColorPickerArea, ColorPickerAreaThumb, ColorPickerSlider, ColorPickerSliderThumb,
 } from "@ui-sdk/react/color-picker";

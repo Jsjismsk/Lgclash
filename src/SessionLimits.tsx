@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from "react"
-import { Clock3, Gauge, Plus, TimerOff } from "lucide-react"
+import { Clock3, Gauge, Plus, TimerOff } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"

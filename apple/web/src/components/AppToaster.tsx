@@ -1,5 +1,5 @@
 import { ToastClose } from "@ui-sdk/react/toast"
-import { X } from "lucide-react"
+import { X } from "@/icons"
 import { useEffect, useState } from "react"
 import {
   GlassToaster, GlassToast, GlassToastAction, GlassToastClose,

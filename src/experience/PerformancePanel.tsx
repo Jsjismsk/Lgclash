@@ -1,5 +1,5 @@
 import { useState,useSyncExternalStore } from "react"
-import { Activity, Play, RotateCw, Square, Trash2 } from "lucide-react"
+import { Activity, Play, RotateCw, Square, Trash2 } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { FieldDescription } from "@/components/ui/field"
 import { Panel,Options,type Translate } from "./Studio"

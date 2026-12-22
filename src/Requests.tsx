@@ -1,6 +1,6 @@
 import { t } from "@/locale";
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, AppWindow, ArrowUpToLine, ChartNoAxesColumn, Globe2, Pause, Play, Search, Trash2, Unplug, X } from "lucide-react";
+import { Activity, AppWindow, ArrowUpToLine, ChartNoAxesColumn, Globe2, Pause, Play, Search, Trash2, Unplug, X } from "@/icons";
 import { DnsCacheButton } from "@/DnsCacheButton";
 import { DetailHeader } from "@/Detail";
 import { android, request, type RequestKind } from "@/proxy";

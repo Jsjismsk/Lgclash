@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, Database, Download, Globe, RotateCcw } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Database, Download, Globe, RotateCcw } from "@/icons";
 import { SaveActionButton, successDuration } from "@/SaveButton";
 import { RequestIcon } from "@/RequestFeedback";
 import { GlassCard } from "@/components/liquid-glass";

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileSliders, RotateCcw } from "lucide-react";
+import { FileSliders, RotateCcw } from "@/icons";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";

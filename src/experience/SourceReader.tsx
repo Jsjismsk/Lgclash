@@ -1,6 +1,6 @@
 import { saveVisual, useVisual } from "./preferencesReact"
 import { useDeferredValue,useMemo,useState } from "react"
-import { ChevronDown,ChevronUp,FileSearch,Eye,EyeOff } from "lucide-react"
+import { ChevronDown,ChevronUp,FileSearch,Eye,EyeOff } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DetailSheet } from "./PathMap"

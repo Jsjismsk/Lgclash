@@ -1,5 +1,5 @@
 import { GalleryTools,useGallery } from "../../../../../src/experience/GalleryTools"
-import { Check, Search } from "lucide-react"
+import { Check, Search } from "@/icons"
 import { memo, useEffect, useId, useMemo, useRef, useState } from "react"
 import { GlassLayer } from "@/components/liquid-glass/glass-layer"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"

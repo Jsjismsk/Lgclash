@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { CircleAlert } from "@/icons";
 import type { ReactNode } from "react";
 import type { GlassActionState } from "@/components/liquid-glass";
 

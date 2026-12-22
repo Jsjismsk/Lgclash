@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { Info } from "lucide-react"
+import { Info } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover"
 import type { Translate } from "./model"

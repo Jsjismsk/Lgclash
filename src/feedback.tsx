@@ -1,4 +1,4 @@
-import { CircleAlert, Download } from "lucide-react";
+import { CircleAlert, Download } from "@/icons";
 import {
   createToaster, GlassToast, GlassToastAction, GlassToastDescription, GlassToaster, GlassToastTitle,
 } from "@/components/liquid-glass/glass-toast";

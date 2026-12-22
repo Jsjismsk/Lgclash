@@ -1,5 +1,5 @@
 import { useState, type ReactElement, useRef } from "react"
-import { ArrowDown, CircleDot, Compass, GitBranch, Flag, Home, Waypoints } from "lucide-react"
+import { ArrowDown, CircleDot, Compass, GitBranch, Flag, Home, Waypoints } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle,DialogTrigger } from "../components/ui/dialog"
 import { Options,type Translate } from "./Studio"

@@ -1,7 +1,7 @@
 'use client';
 
 import { memo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { BadgeCheck, Fingerprint } from 'lucide-react';
+import { BadgeCheck, Fingerprint } from "@/icons";
 
 import './ReflectiveCard.css';
 

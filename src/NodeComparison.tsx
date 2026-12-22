@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { ArrowLeft, ArrowRight, ChartNoAxesCombined, Check, CircleHelp, Plus, RotateCw, Square, X } from "lucide-react"
+import { ArrowLeft, ArrowRight, ChartNoAxesCombined, Check, CircleHelp, Plus, RotateCw, Square, X } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./components/ui/dialog"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"

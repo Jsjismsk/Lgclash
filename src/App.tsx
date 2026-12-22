@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { FileSliders, House, Settings2, Waypoints } from "lucide-react";
+import { FileSliders, House, Settings2, Waypoints } from "@/icons";
 import AnimatedContent from "@/components/AnimatedContent";
 import { AdaptiveTabs } from "./theme/AdaptiveTabs";
 import { GlassCard, setGlassTempo } from "@/components/liquid-glass";

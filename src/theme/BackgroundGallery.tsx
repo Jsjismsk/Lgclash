@@ -1,6 +1,6 @@
 import { memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { GalleryTools,useGallery } from "../experience/GalleryTools";
-import { Check, ImagePlus } from "lucide-react";
+import { Check, ImagePlus } from "@/icons";
 import LatticeLoader from "@/components/LatticeLoader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

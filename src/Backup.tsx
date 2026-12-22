@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArchiveRestore, FileDown, FolderOpen, LockKeyhole, ShieldCheck } from "lucide-react";
+import { ArchiveRestore, FileDown, FolderOpen, LockKeyhole, ShieldCheck } from "@/icons";
 import { DetailHeader } from "@/Detail";
 import { t } from "@/locale";
 import { android, request } from "@/proxy";

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react"
 import { Halo } from "../experience/Halo"
-import { Activity, ArrowLeft, ArrowRight, FileSliders, Waypoints } from "lucide-react"
+import { Activity, ArrowLeft, ArrowRight, FileSliders, Waypoints } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "../components/ui/popover"
 import type { Translate } from "./model"

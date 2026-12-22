@@ -1,5 +1,5 @@
 import { useMemo,useState } from "react"
-import { Crosshair, Pause, Pin, Play, RotateCcw } from "lucide-react"
+import { Crosshair, Pause, Pin, Play, RotateCcw } from "@/icons"
 import { Button } from "@/components/ui/button"
 import { displayVolume } from "../timeline"
 import { DetailSheet } from "./PathMap"

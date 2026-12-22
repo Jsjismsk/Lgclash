@@ -1,5 +1,5 @@
 import { useId, useRef, type ComponentProps, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { X } from "@/icons";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,

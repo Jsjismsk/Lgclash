@@ -6,7 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import {
   CalendarClock, CheckCircle2, Circle, ClipboardPaste, CloudDownload, Ellipsis, FileCode2, Files, Link2, Plus,
   Pencil, Pin, PinOff, RefreshCw, Search, SlidersHorizontal, Tag, Trash2, Upload, X,
-} from "lucide-react";
+} from "@/icons";
 import { PageTitle } from "@/PageTitle";
 import { libraryFilters, listProfiles, profileNotice, type LibraryFilter } from "@/profileLibrary";
 import { Choices, ClearableInput } from "@/SettingControls";

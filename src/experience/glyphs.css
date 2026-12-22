@@ -5,11 +5,11 @@
 :root[data-stroke] { --glyph-weight:1.85 }
 :root[data-stroke=fine]{--glyph-weight:1.42}
 :root[data-stroke=bold]{--glyph-weight:2.46}
-:root[data-glyph] .nav-symbol{stroke-width:var(--glyph-weight);overflow:visible;flex-shrink:0}
-:root[data-glyph=duo] .nav-symbol {fill:color-mix(in srgb,currentColor 15%,transparent)}
-:root[data-glyph=duo] .nav-symbol > :last-child:not(:only-child){stroke:var(--studio-first)}
-:root[data-glyph=lens] .nav-symbol {fill:color-mix(in srgb,currentColor 12%,transparent);filter:drop-shadow(0 2px 2px color-mix(in srgb,currentColor 30%,transparent))}
-:root[data-glyph=lens] .nav-symbol > :nth-child(2n){stroke:var(--studio-second)}
+:root[data-icon-set=lucide][data-glyph] .nav-symbol{stroke-width:var(--glyph-weight);overflow:visible;flex-shrink:0}
+:root[data-icon-set=lucide][data-glyph=duo] .nav-symbol {fill:color-mix(in srgb,currentColor 15%,transparent)}
+:root[data-icon-set=lucide][data-glyph=duo] .nav-symbol > :last-child:not(:only-child){stroke:var(--studio-first)}
+:root[data-icon-set=lucide][data-glyph=lens] .nav-symbol {fill:color-mix(in srgb,currentColor 12%,transparent);filter:drop-shadow(0 2px 2px color-mix(in srgb,currentColor 30%,transparent))}
+:root[data-icon-set=lucide][data-glyph=lens] .nav-symbol > :nth-child(2n){stroke:var(--studio-second)}
 :root[data-emphasis=line] :is(.glyph-specimen [aria-pressed=true],nav [aria-current=page],nav [aria-checked=true]) .nav-symbol{
   box-shadow:0 2px 0 -1px currentColor}
 :root[data-emphasis=light] :is(.glyph-specimen [aria-pressed=true],nav [aria-current=page],nav [aria-checked=true]) .nav-symbol{

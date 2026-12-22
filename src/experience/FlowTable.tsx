@@ -1,5 +1,5 @@
 import {useLayoutEffect,useMemo,useRef,useState,type ReactNode} from "react"
-import {ArrowDown,ArrowUp,ChevronsUpDown} from "lucide-react"
+import {ArrowDown,ArrowUp,ChevronsUpDown} from "@/icons"
 import {orderRows,trafficValue,type Sample,type SortValue,type TrafficOrder} from "../connectionRates"
 import {meanDuration,type BreakdownRow} from "../connectionInsights"
 import type {Translate} from "./Studio"

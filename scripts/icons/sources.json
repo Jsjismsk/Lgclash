@@ -1,0 +1,65 @@
+{
+  "fa6-solid": {
+    "version": "1.2.4",
+    "integrity": "sha512-LmDNNdJVyvF5mPm1yxWvL8KjCc/E8LzoqnF1LNTVpyY2ZJRUlGOWuPIThdbuFBF2IovgttkIyumhyqfmlHdwKg==",
+    "license": "CC-BY-4.0",
+    "project": "https://github.com/FortAwesome/Font-Awesome",
+    "sha256": "0943b4b81864b12d85012a1b9b72ea68376e31acea24dea5075e032353347126"
+  },
+  "feather": {
+    "version": "1.2.1",
+    "integrity": "sha512-gURNg2TJYuO1U7DoOGCylm9TwkMfzjOH2BHdWsE0IXLXj/MNkFIJu56Wu1xRws27M8hzDzUDt/biGUa/LfAjdg==",
+    "license": "MIT",
+    "project": "https://github.com/feathericons/feather",
+    "sha256": "a72926eae28d7f2aa2f8d567c1c7291aa1d1b28a49440c9d824fbd018eb90b61"
+  },
+  "fluent": {
+    "version": "1.2.63",
+    "integrity": "sha512-AsuOrEiEuafjzjPrTM2Etv7NpZR+U4Ae3W6Fcp24sFHTGJC2+XbbIDDZmDbmYihmq/5OCED9bSJS29b/wgvxRw==",
+    "license": "MIT",
+    "project": "https://github.com/microsoft/fluentui-system-icons",
+    "sha256": "8b0b3f418888135062fd30b278e888bf858651e4eec8238559f7dfb3ef93c30e"
+  },
+  "heroicons": {
+    "version": "1.2.3",
+    "integrity": "sha512-n+vmCEgTesRsOpp5AB5ILB6srsgsYK+bieoQBNlafvoEhjVXLq8nIGN4B0v/s4DUfa0dOrjwE/cKJgIKdJXOEg==",
+    "license": "MIT",
+    "project": "https://github.com/tailwindlabs/heroicons",
+    "sha256": "a132691d3f539ab797fc009a3467d86f558429612657f1f0cad31b4fdad63cd7"
+  },
+  "ic": {
+    "version": "1.2.4",
+    "integrity": "sha512-pzPMmrZrBQuwT7nmtrYdkttun8KalRGgZPIL1Ny9KpF2zjRGIUPN+npTfuD3lrgO/OnSwAoJWuekQwBpt/Cqrw==",
+    "license": "Apache-2.0",
+    "project": "https://github.com/material-icons/material-icons",
+    "sha256": "984bd565f7d3fc634ccd7a3727beb1d8ee0ff632053a874c4ffe619980def2ad"
+  },
+  "ion": {
+    "version": "1.2.8",
+    "integrity": "sha512-ycrWwp9Z85pXD8foFybi8t7kK6u1PUtl5SWs9sywcNWRVoyL9w5iUwq1QCJzp0oL/VaJOVMEjt00xjKptgwdEQ==",
+    "license": "MIT",
+    "project": "https://github.com/ionic-team/ionicons",
+    "sha256": "da54d934b108358c718c36bc06abc3ef1041c37d41d3b0e69e724574908a9946"
+  },
+  "material-symbols": {
+    "version": "1.2.103",
+    "integrity": "sha512-nRhouSM+NY1KxV6ry2tvn1Tyoo+4V/N077rxOpsS0V09Ml4h1XorbccfWx5B9SQElQLvq6QHYkE1mb039j3gwQ==",
+    "license": "Apache-2.0",
+    "project": "https://github.com/google/material-design-icons",
+    "sha256": "dd92d389275445c65028cd2577368133cbcba2e248144b90ce1a5c2f866e1e9c"
+  },
+  "mdi": {
+    "version": "1.2.3",
+    "integrity": "sha512-O3cLwbDOK7NNDf2ihaQOH5F9JglnulNDFV7WprU2dSoZu3h3cWH//h74uQAB87brHmvFVxIOkuBX2sZSzYhScg==",
+    "license": "Apache-2.0",
+    "project": "https://github.com/Templarian/MaterialDesign",
+    "sha256": "f38bcea6e945f01004384c1dbb66ddb2a538d81b7f6af3cf6b95fc603603833a"
+  },
+  "tabler": {
+    "version": "1.2.54",
+    "integrity": "sha512-OqT3AIC8/WYh4EuqRjDllVa43d1FRfoo5v5RjYICEA5BajuBMAf+SPLU8VXOGmRrFVMlzn+vAWuoe0KlDOQnMA==",
+    "license": "MIT",
+    "project": "https://github.com/tabler/tabler-icons",
+    "sha256": "d1b94bb50e2d84e26a61971c19e1921ffb66a1bf2050817745dfb7e25456c5f5"
+  }
+}
