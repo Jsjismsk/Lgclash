@@ -1,0 +1,64 @@
+.flow-scroller {
+  --flow-height:3.8rem;
+  --flow-paper:var(--studio-paper);
+  --flow-heading:color-mix(in srgb,var(--studio-tone) 6%,var(--flow-paper));
+  --flow-line:color-mix(in srgb,var(--studio-ink) 9%,transparent);
+  width:100%;min-width:0;min-height:0;max-height:clamp(16rem,52dvh,48rem);
+  position:relative;isolation:isolate;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;
+  scrollbar-width:thin;border-radius:17px;border:1px solid var(--flow-line);
+  background:var(--studio-frost);color:var(--studio-ink);
+}
+.flow-measure{position:absolute;visibility:hidden;height:var(--flow-height);pointer-events:none}
+.request-feed>.flow-scroller{flex:1;max-height:none;background:var(--glass-panel-surface)}
+.request-insights>.flow-scroller{max-height:100%}
+.flow-table {width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;
+  font-size:.8rem;font-variant-numeric:tabular-nums;line-height:1.4}
+.flow-table th,.flow-table td {white-space:nowrap;text-align:right;vertical-align:middle;padding:0 .6rem}
+.flow-table [data-text=true]{text-align:left}
+.flow-table th {position:sticky;top:0;background:var(--flow-heading);z-index:2;font-weight:570;
+  color:var(--studio-muted);box-shadow:inset 0 -1px var(--flow-line);padding:0}
+.flow-table th[aria-sort] {color:var(--studio-tone);background:color-mix(in srgb,var(--studio-tone) 11%,var(--flow-paper))}
+.flow-table th button {width:100%;display:flex;justify-content:end;align-items:center;
+  gap:.16rem;min-height:2.8rem;padding:0 .5rem;font-size:.76rem;cursor:pointer}
+.flow-table th[data-text=true] button {justify-content:start;padding-inline-start:.75rem}
+.flow-table th button svg {flex:none;opacity:.6}
+.flow-table th[aria-sort] svg{opacity:1}
+.flow-table th:last-child:not(:has(button)) {text-align:center;font-size:.74rem}
+.flow-table tr.flow-record>td {height:var(--flow-height);box-shadow:inset 0 -1px var(--flow-line)}
+.flow-table .flow-spacer td{line-height:0;font-size:0;border:0;padding:0}
+.flow-table :is(.flow-record,thead tr)>:first-child{position:sticky;left:0;border-right:1px solid var(--flow-line)}
+.flow-table thead th:first-child{z-index:3}
+.flow-table .flow-record td:first-child{background:var(--flow-paper);z-index:1;padding:0}
+.flow-table td[data-metric=close]{padding:0;text-align:center}
+.flow-table td[data-metric=total]{font-weight:600}
+.flow-table td[data-metric=downloadRate]{color:var(--studio-first)}
+.flow-table td[data-metric=uploadRate]{color:var(--studio-second)}
+.flow-table button:focus-visible {outline:2px solid var(--studio-tone);outline-offset:-3px;border-radius:11px}
+.flow-value,.flow-target b,.flow-target small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flow-target {height:var(--flow-height);width:100%;border-radius:12px;display:flex;align-items:center;
+  text-align:start;gap:.45rem;padding:0 .72rem;cursor:pointer}
+.flow-target>span:last-child {min-width:0;flex:1}
+.flow-target b {font-weight:590;font-size:.84rem}
+.flow-target small {color:var(--studio-muted);font-size:.73rem;margin-top:.12rem}
+.flow-target[data-state=failed] small {color:var(--danger-ink,var(--destructive))}
+.flow-target .request-icon,.flow-target .request-icon img{width:1.55rem;height:1.55rem;border-radius:.45rem}
+.flow-share{display:block;background:var(--flow-line);height:4px;border-radius:5px;margin-top:.4rem}
+.flow-share i{display:block;height:100%;background:var(--studio-tone);border-radius:inherit}
+.flow-table :is(.flow-target,th button):active {background:var(--studio-wash)}
+@media (hover:hover){
+  .flow-table .flow-record:hover td:not(:first-child),.flow-table th button:hover{background-color:var(--flow-heading)}
+  .flow-table .flow-record:hover .flow-target {color:var(--studio-tone);background-color:var(--studio-wash)}
+}
+@media (max-width:540px){
+  .flow-target {padding-inline:.55rem;gap:.35rem}
+  .flow-table{font-size:.76rem}
+  .flow-table th button{padding-inline:.4rem}
+  .flow-table td{padding-inline:.5rem}
+}
+
+/* Keep the single-connection action reachable on desktop even when the
+   route and process columns are off screen. */
+.flow-table [data-metric=close]{position:sticky;right:0;border-left:1px solid var(--flow-line)}
+.flow-table td[data-metric=close]{background:var(--flow-paper);z-index:1}
+.flow-table th[data-metric=close]{z-index:3}
+.flow-table td[data-metric=close] button{border-radius:50%}

@@ -46,7 +46,7 @@ export function meanDuration(row: BreakdownRow) {
 }
 
 export function breakdown<T>(
-  rows: readonly T[], key: (item: T) => string, metric: (item: T) => Metric, order: BreakdownOrder,
+  rows: readonly T[], key: (item: T) => string, metric: (item: T) => Metric, order?: BreakdownOrder,
 ) {
   const groups = new Map<string, BreakdownRow>();
   const total = emptyMetrics("");
@@ -66,7 +66,8 @@ export function breakdown<T>(
     if (order === "duration") return row.timed ? row.duration / row.timed : -1;
     return row.upload + row.download;
   };
-  const ranked = [...groups.values()].sort((a, b) =>
+  const ranked = [...groups.values()];
+  if(order)ranked.sort((a, b) =>
     amount(b) - amount(a) || b.count - a.count || a.key.localeCompare(b.key));
   return { total, ranked };
 }

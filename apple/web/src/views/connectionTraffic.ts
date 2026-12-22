@@ -1,5 +1,5 @@
-import type { Connection, ConnectionSnapshot } from "../runtime";
-import { measure, compareTraffic, trafficValue, type TrafficOrder, type Sample } from "../../../../src/connectionRates.ts";
+import type { ConnectionSnapshot } from "../runtime";
+import { measure, type Sample } from "../../../../src/connectionRates.ts";
 
 // Owned by the shared poller, so returning to Connections never treats a
 // cached snapshot as a fresh sample or starts another polling loop.
@@ -23,18 +23,4 @@ export function createConnectionReader(load: () => Promise<ConnectionSnapshot>, 
     }
     return { ...data, rates, traffic };
   };
-}
-
-export type ConnectionOrder = TrafficOrder;
-
-export function sortConnections(items: Connection[], rates: ReadonlyMap<string, Sample>, order: ConnectionOrder, descending: boolean) {
-  return items.map((item) => {
-    const start = Date.parse(item.start);
-    const total = item.download + item.upload;
-    const sample = rates.get(item.id);
-    return { item, start, total, sample, value: trafficValue(item, sample, order, start) };
-  }).sort((a, b) => {
-    return compareTraffic(a.value, b.value, descending) ||
-      (b.start || 0) - (a.start || 0) || a.item.id.localeCompare(b.item.id);
-  });
 }

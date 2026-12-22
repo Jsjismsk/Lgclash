@@ -34,3 +34,20 @@ export function compareTraffic(a: number, b: number, descending: boolean) {
   // First samples and reset counters have no speed yet. Always put them last.
   return Number(Number.isFinite(b)) - Number(Number.isFinite(a)) || (descending ? b - a : a - b) || 0;
 }
+
+export type SortValue = number | string | undefined
+const names = new Intl.Collator(undefined, {numeric:true, sensitivity:"base"})
+
+// Compare raw values, not rounded labels such as "9 MB" and "92 KB". Map
+// once per snapshot so parsing a timestamp or resolving an app runs once.
+export function orderRows<Row>(rows:readonly Row[], read:(row:Row)=>SortValue, descending:boolean) {
+  const entries=rows.map(row=>({row,value:read(row)}))
+  entries.sort(({value:a},{value:b})=>{
+    const emptyA=a==null || a==="" || (typeof a==="number" && !Number.isFinite(a))
+    const emptyB=b==null || b==="" || (typeof b==="number" && !Number.isFinite(b))
+    if(emptyA || emptyB)return Number(emptyA)-Number(emptyB)
+    if(typeof a==="number"&&typeof b==="number")return compareTraffic(a,b,descending)
+    return names.compare(String(a),String(b))*(descending?-1:1)
+  })
+  return entries.map(entry=>entry.row)
+}

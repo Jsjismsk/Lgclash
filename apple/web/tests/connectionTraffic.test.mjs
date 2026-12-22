@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createConnectionReader, sortConnections } from "../src/views/connectionTraffic.ts";
+import { createConnectionReader } from "../src/views/connectionTraffic.ts";
+
+import { orderRows, trafficValue } from "../../../src/connectionRates.ts";
 
 const row = (id, download, upload, start = "2026-01-01T09:00:00Z") => ({ id, download, upload, start });
 const snapshot = (connections, downloadTotal = 0, uploadTotal = 0) => ({ connections, downloadTotal, uploadTotal });
@@ -63,7 +65,7 @@ test("sorts every field across the full list, keeps missing rates last and never
     row("c", 7, 20, "2026-01-01T02:00:00Z"),
   ];
   const rates = new Map([["a", { downloadRate: 0, uploadRate: 20 }], ["c", { downloadRate: 10, uploadRate: 5 }]]);
-  const ids = (order, descending = true) => sortConnections(items, rates, order, descending).map(({ item }) => item.id).join("");
+  const ids = (order, descending = true) => orderRows(items, item=>trafficValue(item,rates.get(item.id),order,Date.parse(item.start)),descending).map(item => item.id).join("");
   assert.equal(ids("start"), "bca");
   assert.equal(ids("start", false), "acb");
   assert.equal(ids("total"), "acb");
@@ -74,4 +76,19 @@ test("sorts every field across the full list, keeps missing rates last and never
   assert.equal(ids("uploadRate"), "acb");
   assert.equal(ids("uploadRate", false), "cab");
   assert.deepEqual(items.map((item) => item.id), ["a", "b", "c"]);
+});
+
+test("header sorting compares numbers, orders host names naturally, and keeps unavailable values last", () => {
+  const names=["host10","host2","","host1",undefined];
+  assert.deepEqual(orderRows(names,v=>v,false),["host1","host2","host10","",undefined]);
+  assert.deepEqual(orderRows(names,v=>v,true),["host10","host2","host1","",undefined]);
+  const values=[NaN, 1048576, 0, 10240, undefined];
+  assert.deepEqual(orderRows(values,v=>v,true),[1048576,10240,0,NaN,undefined]);
+  assert.deepEqual(orderRows(values,v=>v,false),[0,10240,1048576,NaN,undefined]);
+  const mixed=Array.from({length:10000},(_,i)=>({id:i,bytes:i%10}));
+  let reads=0;
+  const ordered=orderRows(mixed,r=>{reads++;return r.bytes},true);
+  assert.equal(reads,10000);
+  assert.equal(ordered[1].id,19);
+  assert.equal(ordered.at(-1).id,9990);
 });

@@ -1,36 +1,20 @@
 import { useI18n, type Language } from "@/i18n";
 import { useVisualEffects } from "@/effects/library/preferences";
-import { ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpNarrowWide, Cable, ChevronRight, LoaderCircle, Pause, Play, SearchX, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Cable, LoaderCircle, Pause, Play, SearchX, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass/glass-button";
-import { GlassLayer } from "@/components/liquid-glass/glass-layer";
 import { GlassCard } from "@/components/liquid-glass/glass-card";
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter,
   GlassDialogTitle, GlassDialogTrigger } from "@/components/liquid-glass/glass-dialog";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { messageOf, runtime, type Connection, type RuntimeStatus } from "@/runtime";
-import { formatBytes, formatTimestamp, matchesSearch, MoreRows, ViewEmpty, ViewError, ViewSearch } from "./common";
-import { ViewEffect } from "./ViewEffect";
+import { formatBytes, formatTimestamp, matchesSearch, ViewEmpty, ViewError, ViewSearch } from "./common";
 import { MotionBytes } from "./BusinessEffects";
-import { MicroEffect } from "@/effects/library/text-micro";
-import { WarmTooltipGroup } from "@/effects/library/text-micro/upstream/WarmTooltip";
 import { useConnections } from "./ConnectionsProvider";
-import { sortConnections, type ConnectionOrder } from "./connectionTraffic";
 import { breakdown, canonicalHost } from "../../../../src/connectionInsights";
 
-const pageSize = 60;
-const orders: Record<ConnectionOrder, [string, string]> = {
-  start: ["开始时间", "Start time"],
-  total: ["总流量", "Total traffic"],
-  download: ["下载量", "Downloaded"],
-  upload: ["上传量", "Uploaded"],
-  downloadRate: ["下载速率", "Download speed"],
-  uploadRate: ["上传速率", "Upload speed"],
-};
-
+import { FlowTable, GroupTable, trafficColumns, type FlowColumn } from "../../../../src/experience/FlowTable"
 import { FlowWatch } from "../../../../src/experience/FlowWatch"
 
 function speed(rate: number | undefined, language: Language) {
@@ -94,15 +78,11 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
   const { liveGlass } = useVisualEffects();
   const unknown = t("未知目标", "Unknown destination");
   const [filter, setFilter] = useState("");
-  const [limit, setLimit] = useState(pageSize);
-  const [order, setOrder] = useState<ConnectionOrder>("start");
-  const [descending, setDescending] = useState(true);
   const [closing, setClosing] = useState<string | null>();
   const [closeError, setCloseError] = useState("");
   const { data: latest, error, loading, reload } = useConnections();
   const [paused, setPaused] = useState<typeof latest>();
   const [view, setView] = useState<Group | "list">("list");
-  const [rankBy, setRankBy] = useState<"count" | "traffic">("traffic");
   const [focus, setFocus] = useState<Focus>();
   const [detail, setDetail] = useState<Connection>();
   const data = paused ?? latest;
@@ -119,13 +99,9 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
       (!query || matchesSearch(query, destination(item, unknown), item.metadata.sourceIP, item.metadata.process,
         item.metadata.destinationIP, item.metadata.network, item.rule, item.rulePayload, item.chains?.join(" "))));
   }, [data, query, unknown, focus]);
-  const filtered = useMemo(() => data && view === "list" ? sortConnections(matching, data.rates, order, descending) : [],
-    [data, matching, order, descending, view]);
   const summary = useMemo(() => view === "list" ? undefined :
-    breakdown(matching, item => connectionKey(item, view), item => item, rankBy), [matching, view, rankBy]);
+    breakdown(matching, item => connectionKey(item, view), item => item), [matching, view]);
   const countLabel = query || focus ? `${matching.length} / ${count}` : count;
-  const direction = descending ? t("降序，切换为升序", "Descending. Switch to ascending") : t("升序，切换为降序", "Ascending. Switch to descending");
-
   async function close(id?: string) {
     setClosing(id ?? null);
     setCloseError("");
@@ -140,26 +116,36 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
     }
   }
 
+  const format=(amount:number)=>formatBytes(amount,language);
+  const columns:FlowColumn<Connection>[]=[
+    {id:"target",label:t("目标","Destination"),width:13,text:true,read:item=>destination(item,""),cell:item=>{
+      const target=destination(item,unknown);
+      const info=[item.metadata.network?.toUpperCase(),item.metadata.process||item.chains?.[0]].filter(Boolean).join(" · ");
+      return <button type="button" className="flow-target" onClick={()=>setDetail(item)} title={target}
+        aria-haspopup="dialog" aria-label={t("查看连接 "+target,"Inspect "+target)}>
+        <span><b>{target}</b>{info&&<small>{info}</small>}</span>
+      </button>;
+    }},
+    ...trafficColumns<Connection>(t,format,item=>data?.rates.get(item.id),item=>Date.parse(item.start),
+      item=>formatTimestamp(item.start,false,language)||"—"),
+    {id:"process",label:t("进程","Process"),width:8.5,text:true,read:item=>item.metadata.process},
+    {id:"route",label:t("代理链","Route"),width:11,text:true,read:item=>item.chains?.join(" → ")},
+    {id:"rule",label:groupLabels.rule,width:10,text:true,read:item=>connectionKey(item,"rule")},
+    {id:"network",label:groupLabels.network,width:6,text:true,read:item=>connectionKey(item,"network")},
+    {id:"close",label:t("关闭","Close"),width:4,cell:item=>{
+      const target=destination(item,unknown);
+      return <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!paused||closing!==undefined||!item.id}
+        aria-label={t("关闭到 "+target+" 的连接","Close connection to "+target)} title={t("关闭此连接","Close this connection")}
+        onClick={()=>void close(item.id)}>
+        {closing===item.id?<LoaderCircle className="motion-safe:animate-spin"/>:<X/>}
+      </Button>;
+    }}
+  ];
+
   return (
     <section className="apple-view" aria-label={t("活动连接", "Active connections")}>
       <div className="apple-view-toolbar apple-connection-toolbar">
-        <ViewSearch query={filter} setQuery={(value) => { setFilter(value); setLimit(pageSize); }} label={t("搜索目标、来源或规则", "Search destinations, sources, or rules")} />
-        {view === "list" && <div className="apple-connection-order">
-          <Select value={order} onValueChange={(value) => { setOrder(value as ConnectionOrder); setLimit(pageSize); }}>
-            <SelectTrigger aria-label={t("连接排序", "Sort connections by")} className="apple-glass-button" data-glass-host="">
-              <GlassLayer material="clear" tint={0.22} blur={12} live={liveGlass} swell={false} pull={false} />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent align="start">
-              <SelectGroup>
-                {Object.entries(orders).map(([key, labels]) => <SelectItem value={key} key={key}>{t(...labels)}</SelectItem>)}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-          <GlassButton type="button" material="tinted" className="apple-glass-button apple-glass-icon" title={direction} aria-label={direction}
-            icon={descending ? <ArrowDownWideNarrow /> : <ArrowUpNarrowWide />}
-            onClick={() => { setDescending((value) => !value); setLimit(pageSize); }} />
-        </div>}
+        <ViewSearch query={filter} setQuery={(value) => { setFilter(value); }} label={t("搜索目标、来源或规则", "Search destinations, sources, or rules")} />
         <div className="apple-view-actions">
           {status.running&&data&&<FlowWatch key={status.startedAt} paused={!!paused} t={t} read={()=>matching.map(row=>({
             id:JSON.stringify([row.id,row.start]),host:destination(row,unknown),protocol:row.metadata.network??"—",
@@ -185,22 +171,15 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
         </div>
       </div>
       <div className="apple-breakdown-options">
-        <Select value={view} onValueChange={value => { setView(value as Group | "list"); setFocus(undefined); setLimit(pageSize); }}>
+        <Select value={view} onValueChange={value => { setView(value as Group | "list"); setFocus(undefined); }}>
           <SelectTrigger aria-label={t("连接视图", "Connection view")}><SelectValue /></SelectTrigger>
           <SelectContent position="popper">
             <SelectGroup>{Object.entries(groupLabels).map(([key, name]) =>
               <SelectItem key={key} value={key}>{key === "list" ? name : t(`按${name}汇总`, `Group by ${name.toLowerCase()}`)}</SelectItem>)}</SelectGroup>
           </SelectContent>
         </Select>
-        {summary && <Select value={rankBy} onValueChange={value => setRankBy(value as "count" | "traffic")}>
-          <SelectTrigger aria-label={t("汇总排序", "Rank groups by")}><SelectValue /></SelectTrigger>
-          <SelectContent position="popper"><SelectGroup>
-            <SelectItem value="traffic">{t("总流量", "Total traffic")}</SelectItem>
-            <SelectItem value="count">{t("连接数", "Connection count")}</SelectItem>
-          </SelectGroup></SelectContent>
-        </Select>}
         {focus && <Button variant="secondary" className="apple-row-action max-w-full" onClick={() => {
-          setView(focus.group); setFocus(undefined); setLimit(pageSize);
+          setView(focus.group); setFocus(undefined);
         }}>
           <span className="truncate">{groupLabels[focus.group]} · {focus.value || t("未知", "Unknown")}</span><X aria-hidden />
         </Button>}
@@ -217,7 +196,6 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
             <dd className="apple-connection-speed">{speed(data.traffic.uploadRate, language)}</dd></dl>
         </GlassCard>
       </div>}
-      <ViewEffect effect="gradual-blur">
         {!matching.length ? (
           <ViewEmpty icon={(query || focus) && count ? SearchX : Cable}
             title={loading ? t("正在读取连接", "Loading connections") : (query || focus) && count ? t("没有匹配的连接", "No matching connections") : t("没有活动连接", "No active connections")}>
@@ -225,82 +203,17 @@ export function ConnectionsView({ status }: { status: RuntimeStatus }) {
               loading ? t("等待代理核心返回连接状态。", "Waiting for the proxy core to report connections.") : (query || focus) && count ? t("试试其他地址或分流规则。", "Try a different address or rule.") : t("当前没有流量经过代理核心。", "No traffic is passing through the proxy core.")}
           </ViewEmpty>
         ) : summary && view !== "list" ? (
-          <Card className="apple-pane apple-reading-pane">
-            <CardHeader><CardTitle>{t(`${summary.ranked.length} 组 · 当前连接`, `${summary.ranked.length} groups · Current flows`)}
-              {" · "}{formatBytes(summary.total.download + summary.total.upload, language)}</CardTitle></CardHeader>
-            <CardContent className="apple-view-card-list">
-              <ul className="apple-view-list">
-                {summary.ranked.slice(0, limit).map(row => {
-                  const volume = row.upload + row.download;
-                  const total = summary.total.download + summary.total.upload;
-                  const ratio = rankBy === "traffic" && total ? volume / total : row.count / summary.total.count;
-                  return <li key={row.key}>
-                    <Button variant="ghost" className="apple-breakdown-row" onClick={() => {
-                      setFocus({ group: view, value: row.key }); setView("list"); setLimit(pageSize);
-                    }}>
-                      <span className="apple-row-copy">
-                        <span className="apple-row-name">{row.key || t("未知", "Unknown")}</span>
-                        <span className="apple-row-caption">{t(`${row.count} 条`, `${row.count} flows`)}
-                          {" · ↓ "}{formatBytes(row.download, language)}{" · ↑ "}{formatBytes(row.upload, language)}</span>
-                        <span className="apple-breakdown-track" aria-hidden><span style={{ width: `${ratio * 100}%` }} /></span>
-                      </span>
-                      <span>{formatBytes(volume, language)}</span><ChevronRight aria-hidden />
-                    </Button>
-                  </li>;
-                })}
-              </ul>
-              <MoreRows remaining={summary.ranked.length - limit} showMore={() => setLimit(value => value + pageSize)} />
-            </CardContent>
-          </Card>
+          <>
+            <p className="apple-view-note">{t(`${summary.ranked.length} 组 · 当前连接`, `${summary.ranked.length} groups · Current flows`)}
+              {" · "}{formatBytes(summary.total.download + summary.total.upload, language)}</p>
+            <GroupTable key={view} t={t} rows={summary.ranked} total={summary.total} label={groupLabels[view]}
+              name={r=>r.key||t("未知", "Unknown")} format={format}
+              drill={row=>{setFocus({group:view,value:row.key});setView("list")}}/>
+          </>
         ) : (
-          <Card className="apple-pane apple-reading-pane">
-            <CardHeader><CardTitle>{t("连接明细", "Connection details")}</CardTitle></CardHeader>
-            <CardContent className="apple-view-card-list">
-              <WarmTooltipGroup>
-                <ul className="apple-view-list">
-                  {filtered.slice(0, limit).map(({ item, sample, total }) => {
-                    const target = destination(item, unknown);
-                    const route = item.chains?.join(" → ");
-                    const rule = [item.rule, item.rulePayload].filter(Boolean).join(" · ");
-                    const network = item.metadata.network?.toUpperCase();
-                    const startedAt = formatTimestamp(item.start, false, language);
-                    return (
-                      <li className="apple-view-row apple-connection-row" key={item.id}>
-                        <button type="button" className="apple-row-copy apple-flow-target" onClick={() => setDetail(item)}
-                          aria-haspopup="dialog" aria-label={t(`查看连接 ${target}`, `Inspect ${target}`)}>
-                          <span className="apple-row-name apple-connection-target">{target}</span>
-                          {route && <span className="apple-row-caption" title={route}>{route}</span>}
-                          {rule && <span className="apple-row-caption" title={rule}>{rule}</span>}
-                          {order === "total" && <span className="apple-connection-total">{t("总流量", "Total traffic")} {formatBytes(total, language)}</span>}
-                          <span className="apple-row-caption apple-connection-mobile-meta">{[network, startedAt].filter(Boolean).join(" · ")}</span>
-                        </button>
-                        <div className="apple-connection-route">
-                          {network && <Badge variant="outline">{network}</Badge>}
-                          <span className="apple-row-caption">{startedAt}</span>
-                        </div>
-                        <div className="apple-connection-bytes">
-                          <span><ArrowDown aria-label={t("下载", "Download")} />{formatBytes(item.download, language)}</span>
-                          <span className="apple-connection-speed" title={t(...orders.downloadRate)}>{speed(sample?.downloadRate, language)}</span>
-                          <span><ArrowUp aria-label={t("上传", "Upload")} />{formatBytes(item.upload, language)}</span>
-                          <span className="apple-connection-speed" title={t(...orders.uploadRate)}>{speed(sample?.uploadRate, language)}</span>
-                        </div>
-                        <MicroEffect effect="warm-tooltip" label={t("关闭此连接", "Close this connection")} tooltipSide="left"
-                          className="apple-connection-route-tooltip">
-                          <Button variant="ghost" size="icon" className="apple-row-action" disabled={!!paused || closing !== undefined || !item.id} aria-label={t(`关闭到 ${target} 的连接`, `Close connection to ${target}`)}
-                            onClick={() => void close(item.id)}>
-                            {closing === item.id ? <LoaderCircle className="motion-safe:animate-spin" /> : <X />}
-                          </Button>
-                        </MicroEffect>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </WarmTooltipGroup>
-              <MoreRows remaining={filtered.length - limit} showMore={() => setLimit((value) => value + pageSize)} />
-            </CardContent>
-          </Card>
+          <FlowTable rows={matching} title={t("连接明细","Connection details")} rowKey={item=>item.id}
+            columns={columns} initialOrder="start"/>
         )}
-      </ViewEffect>
       {detail && <ConnectionDetails item={paused ? detail : activeDetail ?? detail} active={!!activeDetail} dismiss={() => setDetail(undefined)} />}
     </section>
   );

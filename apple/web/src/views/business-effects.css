@@ -19,9 +19,3 @@
   align-items: center;
   gap: 6px;
 }
-
-.apple-connection-route-tooltip {
-  display: inline-flex;
-  justify-self: end;
-  flex: 0 0 auto;
-}
