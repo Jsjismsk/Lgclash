@@ -6,8 +6,9 @@
   <strong>基于 Mihomo v1.19.35 的 Android 与 macOS 代理客户端</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 Android APK</strong></a> ·
-  <a href="https://github.com/Jsjismsk/Lgclash/releases/latest"><strong>下载 macOS DMG</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-v0.7.0-android-arm64-v8a.apk"><strong>下载 Android APK</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-0.7.0-macOS-universal.dmg"><strong>下载 macOS DMG</strong></a> ·
+  <a href="https://github.com/Jsjismsk/Lgclash/releases/tag/v0.7.0">v0.7.0 更新说明</a> ·
   <a href="#动效演示">动效</a> ·
   <a href="#软件特色">特色</a> ·
   <a href="#使用方法">用法</a> ·
@@ -18,12 +19,51 @@
 
 在手机和 Mac 上导入配置、选择节点、按规则分流。遇到网站打不开时，可以查看活动连接、命中的规则和实际经过的节点。
 
-| 平台 | 安装包 | 使用说明 |
-| --- | --- | --- |
-| Android ARM64 | [最新 APK](https://github.com/Jsjismsk/Lgclash/releases/latest) | [首次连接](#首次连接) |
-| macOS 13 及以上，Apple 芯片与 Intel | [通用 DMG](https://github.com/Jsjismsk/Lgclash/releases/latest) | [安装、网络接管和更新](apple/README.md) |
+## 下载 v0.7.0
 
-从 **v0.1.43** 起，Android 和 macOS 使用同一版本号，在同一 [Release](https://github.com/Jsjismsk/Lgclash/releases/latest) 里选择 `.apk` 或 `.dmg`。Mac 旧版 v0.9.1 及更早版本需手动下载一次统一版，之后可在应用内更新。Mac 测试包使用本地签名，未经 Apple 公证。如果首次打开时提示无法验证开发者，先核对来源和校验值，再到「系统设置 → 隐私与安全性」点「仍要打开」。[Apple 官方说明](https://support.apple.com/zh-cn/102445)。
+| 平台 | 安装包 | 校验文件 | 开始使用 |
+| :-- | :-- | :-- | :-- |
+| Android 7.0+ · ARM64 | [![APK · ARM64](https://img.shields.io/badge/APK-ARM64-16734b?style=flat-square&logo=android&logoColor=white)](https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-v0.7.0-android-arm64-v8a.apk) [下载 APK](https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-v0.7.0-android-arm64-v8a.apk) | [SHA-256](https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-v0.7.0-android-arm64-v8a.apk.sha256) | [首次连接](#首次连接) |
+| macOS 13+ · Apple Silicon 和 Intel | [![DMG · Universal](https://img.shields.io/badge/DMG-Universal-2563ac?style=flat-square&logo=apple&logoColor=white)](https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-0.7.0-macOS-universal.dmg) [下载通用 DMG](https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-0.7.0-macOS-universal.dmg) | [SHA-256](https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-0.7.0-macOS-universal.dmg.sha256) | [Mac 安装步骤](#macos) |
+
+两个平台共用[同一个发布页](https://github.com/Jsjismsk/Lgclash/releases/tag/v0.7.0)。仍在使用旧版 Mac 独立客户端（macos-v0.9.1 或更早）的用户，请先手动安装一次通用 DMG，之后即可在应用内更新。
+
+<details>
+<summary>核对安装包的 SHA-256</summary>
+
+从本仓库下载对应的安装包和同名 `.sha256` 文件，放在同一目录中。在 Mac 的终端进入该目录，按所下载的平台运行其中一行。结果应显示 `OK`。也可以使用本机的 SHA-256 校验工具对照下表。
+
+```sh
+shasum -a 256 -c Lgclash-v0.7.0-android-arm64-v8a.apk.sha256
+shasum -a 256 -c Lgclash-0.7.0-macOS-universal.dmg.sha256
+```
+
+| 平台 | SHA-256 |
+| :-- | :-- |
+| Android | `ba6793154ee62fff91f05653b33fb73e750bc0ad5e2e99960804b93044b863cd` |
+| macOS | `fea71a464afc255d7aafa95221c345dafa11e39c2d6744e1f11686206f1a8aed` |
+
+校验值不一致时请停止安装，重新从[本版发布页](https://github.com/Jsjismsk/Lgclash/releases/tag/v0.7.0)下载。
+
+</details>
+
+### 本版新功能
+
+- **核对运行配置**　连接后在「配置 → 运行配置」查看应用覆写后的 YAML。需要更换订阅地址时，直接编辑原订阅，保留名称、置顶、收藏和覆写。
+- **找出占用流量的连接**　在 Mac「连接」或 Android「设置 → 请求 → 普通请求」点「总流量」或「下载速率」，再点同一表头即可反向排序。
+- **调整整套外观**　在「图标与布局」切换默认 Lucide 和 15 套新增离线风格。拖动主色组可以改变光球与背景的配色顺序，上传、下载等六项用途色各自独立。
+
+<details>
+<summary>查看 macOS 图标选择和 Android 连接表</summary>
+
+<p align="center">
+  <img src="docs/images/icons-macos.png" width="73%" alt="macOS 外观页预览 16 套界面图标，已选中 Material Duo">
+  <img src="docs/images/connections-android.png" width="24%" alt="Android 普通请求按总流量升序排列，左侧固定显示连接目标">
+</p>
+
+截图来自 macOS 测试窗口和 Android 模拟器，使用示例配置与本地测试流量。
+
+</details>
 
 ### 项目与反馈
 
@@ -31,11 +71,21 @@
 
 ## macOS
 
+**v0.7.0 仅使用本地签名，未使用 Apple Developer ID 签名，也未经 Apple 公证。**
+
+1. 从[本版发布页](https://github.com/Jsjismsk/Lgclash/releases/tag/v0.7.0)下载通用 DMG，按上方说明核对 SHA-256。
+2. 打开 DMG，将 Lgclash 拖入「应用程序」，从「应用程序」尝试打开一次。
+3. 若系统提示无法验证开发者，先关闭提示。确认来源可信且校验值一致后，进入「系统设置 → 隐私与安全性」，在「安全性」处找到 Lgclash，点「仍要打开」，按提示验证身份并确认打开。
+
+如果系统提示文件已损坏或包含恶意软件，请停止安装。详见 [Apple 官方说明](https://support.apple.com/zh-cn/102445)。
+
+### 首次使用 Mac 版
+
 ![macOS 概览，显示连接状态、代理模式和上下行速率](docs/images/macos.webp)
 
 *截图使用示例配置和模拟流量。*
 
-1. 打开 DMG，将 Lgclash 拖到「应用程序」。进入「配置 → 导入配置」，填写 HTTPS 订阅链接，选择本地文件、粘贴节点列表，或点「手动添加节点」。
+1. 进入「配置 → 导入配置」，填写 HTTPS 订阅链接，选择本地文件、粘贴节点列表，或点「手动添加节点」。
 2. 在「代理」页点击节点旁的仪表图标，或点击「一键测速」。配置中已有的节点在未连接时也能测速。远程提供者的其余节点由内核在连接后加载。
 3. 在「概览」点击「开始连接」。可选系统代理、TUN 或仅开放本地端口。切换页面时，实时流量图会继续记录本次连接的数据。
 
@@ -101,7 +151,7 @@
 
 ### 首次连接
 
-1. **安装应用**　从 [GitHub Releases](https://github.com/Jsjismsk/Lgclash/releases/latest) 下载以 `android-arm64-v8a.apk` 结尾的安装包。适用于 Android 7.0 及以上的 ARM64 设备。请自备可信的订阅、本地配置或代理节点。
+1. **安装应用**　下载 [v0.7.0 Android APK](https://github.com/Jsjismsk/Lgclash/releases/download/v0.7.0/Lgclash-v0.7.0-android-arm64-v8a.apk)，核对校验值后安装。适用于 Android 7.0 及以上的 ARM64 设备。请自备可信的订阅、本地配置或代理节点。
 2. **导入配置**　在「配置」点右上角的「＋」，选择「从链接添加」输入 HTTPS 订阅链接，或选择「文件或粘贴」导入本地配置。支持 Clash／Mihomo 配置、节点提供器、节点数组和常见的纯文本或 Base64 节点列表。文件解压前后均限 4 MiB。导入成功后，底栏会出现「代理」。
 3. **选择模式和节点**　第一次使用建议在主页选「规则」，按配置分流。「全局」使用 GLOBAL 策略组，「直连」直接访问目标。进入「代理」展开手动策略组即可选节点，自动组由内核选择。
 4. **启动代理**　回到主页，向右滑动「滑动启动代理」，按系统提示允许建立 VPN。看到「已连接」后即可使用。要停止时，点主页的「断开代理」或使用通知栏操作。
